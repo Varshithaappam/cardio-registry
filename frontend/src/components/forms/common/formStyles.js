@@ -48,7 +48,7 @@ export const FORM_STYLES = {
   optionCardActive: "flex items-center gap-2 px-3 py-1.5 border border-slate-200 print:border-slate-200 bg-white text-slate-800 rounded-md cursor-pointer transition-colors text-xs font-normal select-none",
   
   // The actual radio/checkbox circle or square - no focus rings
-  checkRadioBase: "w-4 h-4 text-teal-600 bg-white border-slate-300 focus:ring-0 focus:outline-none cursor-pointer"
+  checkRadioBase: "w-4 h-4 text-teal-600 bg-white border-slate-300 focus:ring-0 focus:outline-none cursor-pointer pointer-events-none"
 };
 
 export const THEME_OPTION_ACTIVE_STYLES = {
@@ -58,9 +58,9 @@ export const THEME_OPTION_ACTIVE_STYLES = {
 };
 
 export const THEME_CHECK_RADIO_STYLES = {
-  hf: "w-4 h-4 text-teal-600 bg-white border-slate-300 focus:ring-0 focus:outline-none cursor-pointer accent-teal-600 disabled:opacity-100 disabled:accent-teal-700",
-  stemi: "w-4 h-4 text-red-600 bg-white border-slate-300 focus:ring-0 focus:outline-none cursor-pointer accent-red-600 disabled:opacity-100 disabled:accent-red-700",
-  nstemi: "w-4 h-4 text-orange-500 bg-white border-slate-300 focus:ring-0 focus:outline-none cursor-pointer accent-orange-500 disabled:accent-orange-600"
+  hf: "w-4 h-4 text-teal-600 bg-white border-slate-300 focus:ring-0 focus:outline-none cursor-pointer accent-teal-600 disabled:opacity-100 disabled:accent-teal-700 pointer-events-none",
+  stemi: "w-4 h-4 text-red-600 bg-white border-slate-300 focus:ring-0 focus:outline-none cursor-pointer accent-red-600 disabled:opacity-100 disabled:accent-red-700 pointer-events-none",
+  nstemi: "w-4 h-4 text-orange-500 bg-white border-slate-300 focus:ring-0 focus:outline-none cursor-pointer accent-orange-500 disabled:accent-orange-600 pointer-events-none"
 };
 
 export const getOptionCardActiveStyles = (theme = 'hf') => {

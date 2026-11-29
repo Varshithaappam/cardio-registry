@@ -370,6 +370,14 @@ export default function HFFollowUpForm({
       }
     }
 
+    if (isDeceased === 'Yes' && dateOfDeath) {
+      const todayStr = getLocalDateString();
+      const parsedDeathDate = String(dateOfDeath).split('T')[0];
+      if (parsedDeathDate > todayStr) {
+        validationErrors.push("Date of death cannot be in the future.");
+      }
+    }
+
     if (validationErrors.length > 0) {
       alert(`Please complete the required fields before saving:\n\n• ${validationErrors.join('\n• ')}`);
       return;
@@ -1154,6 +1162,7 @@ export default function HFFollowUpForm({
                     <input
                       type="date"
                       disabled={readOnly}
+                      max={getLocalDateString()}
                       value={dateOfDeath ?? ''}
                       onChange={(e) => setDateOfDeath(e.target.value)}
                       className="w-full px-2 py-1.5 bg-white border border-rose-300 rounded-md text-xs h-8"

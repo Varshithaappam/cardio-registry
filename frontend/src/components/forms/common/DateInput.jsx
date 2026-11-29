@@ -15,7 +15,9 @@ export default function DateInput({
   disabled = false,
   error = null,
   placeholder = 'dd-mm-yyyy',
-  theme = 'hf'
+  theme = 'hf',
+  max = null,
+  min = null
 }) {
   const hiddenDateRef = useRef(null);
   const isDisabled = disabled || readOnly;
@@ -94,6 +96,8 @@ export default function DateInput({
         <input
           ref={hiddenDateRef}
           type="date"
+          max={max || undefined}
+          min={min || undefined}
           value={isoVal && /^\d{4}-\d{2}-\d{2}$/.test(isoVal) ? isoVal : ''}
           onChange={handleDatePick}
           className="sr-only absolute opacity-0 w-0 h-0 pointer-events-none"

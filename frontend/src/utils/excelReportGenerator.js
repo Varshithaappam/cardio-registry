@@ -112,11 +112,12 @@ export function buildSheet1(workbook, patients, sheet1Data = null, wsSheet1 = nu
         .filter(Boolean)
         .map(u => String(u).trim().toUpperCase())
     );
-    const filterActive = Boolean(patients && (allowedHfIds.size > 0 || allowedUhids.size > 0));
+    const filterActive = Array.isArray(patients);
 
-    // If filters are active, match the filtered cohort by HF ID or UHID
+    // If a patient array is provided (even when filtered to 0 rows), match strictly against it
     const filteredRows = sheet1Data.rows.filter(rowVals => {
       if (!filterActive) return true;
+      if (allowedHfIds.size === 0 && allowedUhids.size === 0) return false;
 
       // Check HF ID (column index 4, e.g. "HF00154" or "154")
       const rawHf = String(rowVals[4] || '').replace(/\D/g, '');

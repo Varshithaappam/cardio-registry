@@ -74,105 +74,101 @@ function HFFormWizard({ activeSection, onSectionChange, sectionErrors, viewMode,
   return (
     <div className="space-y-6">
       {isTabularView && (
-      <div id="hf-wizard-top" className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 md:p-5 shadow-xs">
-        {/* Header Summary */}
-        <div className="mb-4 flex items-center justify-between gap-3">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-wide text-slate-800">Heart Failure Assessment</p>
-            <p className="mt-0.5 text-[11px] text-slate-500 font-medium">Step {activeStep + 1} of {totalSteps} • {sections[activeStep]?.props?.title?.replace(/^\d+\.\s*/, '') || ''}</p>
+        <div id="hf-wizard-top" className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 md:p-5 shadow-xs">
+          {/* Header Summary */}
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wide text-slate-800">Heart Failure Assessment</p>
+              <p className="mt-0.5 text-[11px] text-slate-500 font-medium">Step {activeStep + 1} of {totalSteps} • {sections[activeStep]?.props?.title?.replace(/^\d+\.\s*/, '') || ''}</p>
+            </div>
+            <span className="rounded-full bg-teal-50 px-3 py-1 text-[11px] font-bold text-teal-700 ring-1 ring-inset ring-teal-200 shadow-2xs">
+              Step {activeStep + 1} of {totalSteps}
+            </span>
           </div>
-          <span className="rounded-full bg-teal-50 px-3 py-1 text-[11px] font-bold text-teal-700 ring-1 ring-inset ring-teal-200 shadow-2xs">
-            Step {activeStep + 1} of {totalSteps}
-          </span>
-        </div>
 
-        {/* Stepper Flow Track */}
-        <div className="relative flex items-center">
-          {/* Scroll Left Button */}
-          <button
-            type="button"
-            onClick={() => scrollStepper('left')}
-            className="absolute left-0 z-10 p-1.5 rounded-full bg-white/90 border border-slate-200 text-slate-600 hover:text-teal-700 shadow-sm hover:bg-slate-50 transition-all focus:outline-none"
-            title="Scroll Left"
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
+          {/* Stepper Flow Track */}
+          <div className="relative flex items-center">
+            {/* Scroll Left Button */}
+            <button
+              type="button"
+              onClick={() => scrollStepper('left')}
+              className="absolute left-0 z-10 p-1.5 rounded-full bg-white/90 border border-slate-200 text-slate-600 hover:text-teal-700 shadow-sm hover:bg-slate-50 transition-all focus:outline-none"
+              title="Scroll Left"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
 
-          {/* Stepper Track Container (Hidden Native Scrollbars) */}
-          <div
-            ref={scrollRef}
-            className="flex items-start w-full overflow-x-auto px-6 py-2 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden scroll-smooth"
-          >
-            {sections.map((section, index) => {
-              const hasError = sectionErrors.includes(index);
-              const isActive = index === activeStep;
-              const title = String(section.props.title || '').replace(/^\d+\.\s*/, '');
+            {/* Stepper Track Container (Hidden Native Scrollbars) */}
+            <div
+              ref={scrollRef}
+              className="flex items-start w-full overflow-x-auto px-6 py-2 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden scroll-smooth"
+            >
+              {sections.map((section, index) => {
+                const hasError = sectionErrors.includes(index);
+                const isActive = index === activeStep;
+                const title = String(section.props.title || '').replace(/^\d+\.\s*/, '');
 
-              return (
-                <div className="flex flex-col items-center flex-1 min-w-[7.5rem] md:min-w-[8.5rem] shrink-0" key={section.key ?? title}>
-                  {/* Top Row: Left Line + Circle + Right Line */}
-                  <div className="flex items-center w-full">
-                    {/* Left Line */}
-                    <div className={`h-0.5 flex-1 transition-colors ${
-                      index === 0 ? 'invisible' : (index <= activeStep ? 'bg-teal-600' : 'bg-slate-200')
-                    }`} />
+                return (
+                  <div className="flex flex-col items-center flex-1 min-w-[7.5rem] md:min-w-[8.5rem] shrink-0" key={section.key ?? title}>
+                    {/* Top Row: Left Line + Circle + Right Line */}
+                    <div className="flex items-center w-full">
+                      {/* Left Line */}
+                      <div className={`h-0.5 flex-1 transition-colors ${index === 0 ? 'invisible' : (index <= activeStep ? 'bg-teal-600' : 'bg-slate-200')
+                        }`} />
 
-                    {/* Circle Indicator (No Checkmarks) */}
+                      {/* Circle Indicator (No Checkmarks) */}
+                      <button
+                        type="button"
+                        onClick={() => goToSection(index)}
+                        aria-current={isActive ? 'step' : undefined}
+                        className="relative z-10 shrink-0 focus:outline-none rounded-full transition-transform"
+                      >
+                        <span className={`flex h-8 w-8 items-center justify-center rounded-full border-2 text-xs transition-all ${hasError
+                          ? 'border-red-500 bg-red-50 text-red-600 font-bold shadow-xs'
+                          : isActive
+                            ? 'border-teal-600 bg-teal-600 text-white font-black ring-4 ring-teal-100/80 scale-105 shadow-xs'
+                            : 'border-slate-300 bg-white text-slate-500 font-medium hover:border-slate-400 hover:text-slate-700'
+                          }`}>
+                          {hasError ? '!' : index + 1}
+                        </span>
+                      </button>
+
+                      {/* Right Line */}
+                      <div className={`h-0.5 flex-1 transition-colors ${index === totalSteps - 1 ? 'invisible' : (index < activeStep ? 'bg-teal-600' : 'bg-slate-200')
+                        }`} />
+                    </div>
+
+                    {/* Bottom Row: Text Label Centered */}
                     <button
                       type="button"
                       onClick={() => goToSection(index)}
-                      aria-current={isActive ? 'step' : undefined}
-                      className="relative z-10 shrink-0 focus:outline-none rounded-full transition-transform"
+                      className="mt-2 w-full text-center px-1 focus:outline-none"
                     >
-                      <span className={`flex h-8 w-8 items-center justify-center rounded-full border-2 text-xs transition-all ${
-                        hasError
-                          ? 'border-red-500 bg-red-50 text-red-600 font-bold shadow-xs'
-                          : isActive
-                          ? 'border-teal-600 bg-teal-600 text-white font-black ring-4 ring-teal-100/80 scale-105 shadow-xs'
-                          : 'border-slate-300 bg-white text-slate-500 font-medium hover:border-slate-400 hover:text-slate-700'
-                      }`}>
-                        {hasError ? '!' : index + 1}
-                      </span>
-                    </button>
-
-                    {/* Right Line */}
-                    <div className={`h-0.5 flex-1 transition-colors ${
-                      index === totalSteps - 1 ? 'invisible' : (index < activeStep ? 'bg-teal-600' : 'bg-slate-200')
-                    }`} />
-                  </div>
-
-                  {/* Bottom Row: Text Label Centered */}
-                  <button
-                    type="button"
-                    onClick={() => goToSection(index)}
-                    className="mt-2 w-full text-center px-1 focus:outline-none"
-                  >
-                    <span className={`text-[11px] leading-tight block font-medium transition-colors ${
-                      hasError
+                      <span className={`text-[11px] leading-tight block font-medium transition-colors ${hasError
                         ? 'text-red-600 font-bold'
                         : isActive
-                        ? 'text-teal-800 font-extrabold'
-                        : 'text-slate-500 hover:text-slate-700'
-                    }`}>
-                      {title}
-                    </span>
-                  </button>
-                </div>
-              );
-            })}
-          </div>
+                          ? 'text-teal-800 font-extrabold'
+                          : 'text-slate-500 hover:text-slate-700'
+                        }`}>
+                        {title}
+                      </span>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
 
-          {/* Scroll Right Button */}
-          <button
-            type="button"
-            onClick={() => scrollStepper('right')}
-            className="absolute right-0 z-10 p-1.5 rounded-full bg-white/90 border border-slate-200 text-slate-600 hover:text-teal-700 shadow-sm hover:bg-slate-50 transition-all focus:outline-none"
-            title="Scroll Right"
-          >
-            <ChevronRight className="w-4 h-4" />
-          </button>
+            {/* Scroll Right Button */}
+            <button
+              type="button"
+              onClick={() => scrollStepper('right')}
+              className="absolute right-0 z-10 p-1.5 rounded-full bg-white/90 border border-slate-200 text-slate-600 hover:text-teal-700 shadow-sm hover:bg-slate-50 transition-all focus:outline-none"
+              title="Scroll Right"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
         </div>
-      </div>
       )}
 
       {sections.map((section, index) => (
@@ -187,27 +183,27 @@ function HFFormWizard({ activeSection, onSectionChange, sectionErrors, viewMode,
       ))}
 
       {isTabularView && (
-      <div className="flex items-center justify-between gap-3 border-t border-slate-200 pt-5">
-        <button
-          type="button"
-          onClick={() => goToSection(activeStep - 1)}
-          disabled={activeStep === 0}
-          className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
-        >
-          Previous
-        </button>
-        {activeStep < totalSteps - 1 ? (
+        <div className="flex items-center justify-between gap-3 border-t border-slate-200 pt-5">
           <button
             type="button"
-            onClick={() => goToSection(activeStep + 1)}
-            className="rounded-lg bg-teal-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition-colors hover:bg-teal-700"
+            onClick={() => goToSection(activeStep - 1)}
+            disabled={activeStep === 0}
+            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
           >
-            Next
+            Previous
           </button>
-        ) : (
-          <span className="text-[11px] font-semibold text-teal-700">Final step — use Verify &amp; Submit Registry below.</span>
-        )}
-      </div>
+          {activeStep < totalSteps - 1 ? (
+            <button
+              type="button"
+              onClick={() => goToSection(activeStep + 1)}
+              className="rounded-lg bg-teal-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition-colors hover:bg-teal-700"
+            >
+              Next
+            </button>
+          ) : (
+            <span className="text-[11px] font-semibold text-teal-700">Final step — use Verify &amp; Submit Registry below.</span>
+          )}
+        </div>
       )}
     </div>
   );
@@ -386,11 +382,11 @@ const hf = forwardRef(function hf(
   ref
 ) {
   const patient = patientRecord?.patient || {};
-  const isDeleted = editingRecord?.is_deleted === 1 || 
-                    editingRecord?.is_deleted === true || 
-                    editingRecord?.is_deleted === '1' || 
-                    patientRecord?.is_deleted === 1 || 
-                    patientRecord?.is_deleted === true;
+  const isDeleted = editingRecord?.is_deleted === 1 ||
+    editingRecord?.is_deleted === true ||
+    editingRecord?.is_deleted === '1' ||
+    patientRecord?.is_deleted === 1 ||
+    patientRecord?.is_deleted === true;
   const readOnly = propsReadOnly || isDeleted;
 
   const getDocumentUrl = (filePath) => {
@@ -414,7 +410,7 @@ const hf = forwardRef(function hf(
     }
 
     const isMale = !patient?.gender || patient?.gender?.toLowerCase().startsWith('m');
-    
+
     if (fieldName === 'qrs') {
       if (val >= 120 || val < 80) return { status: 'abnormal', classNames: 'border-slate-300 bg-white text-rose-700', message: 'Abnormal' };
       if (val >= 110 && val < 120) return { status: 'borderline', classNames: 'border-slate-300 bg-white text-amber-700 font-semibold', message: 'Borderline' };
@@ -465,7 +461,7 @@ const hf = forwardRef(function hf(
 
     if (fieldName === 'eePrime') {
       if (val > 14) return { status: 'abnormal', classNames: 'border-slate-300 bg-white text-rose-700', message: 'Abnormal (>14)' };
-      if (val >= 8 && val <= 14 ) return { status: 'borderline', classNames: 'border-slate-300 bg-white text-amber-700 font-semibold', message: 'Borderline (8-14)' };
+      if (val >= 8 && val <= 14) return { status: 'borderline', classNames: 'border-slate-300 bg-white text-amber-700 font-semibold', message: 'Borderline (8-14)' };
       return { status: 'normal', classNames: 'border-slate-300 bg-white text-emerald-700', message: 'Normal (<8)' };
     }
 
@@ -496,7 +492,7 @@ const hf = forwardRef(function hf(
     if (fieldName === 'hb') {
       if (val < 10.0) return { status: 'abnormal', classNames: 'border-slate-300 bg-white text-rose-700', message: 'Abnormal (<10.0)' };
       if (val >= 10.0 && val <= 11.9) return { status: 'borderline', classNames: 'border-slate-300 bg-white text-amber-700 font-semibold', message: 'Borderline (10.0-11.9)' };
-      
+
       if (isMale) {
         if (val >= 13.5 && val <= 17.5) return { status: 'normal', classNames: 'border-slate-300 bg-white text-emerald-700', message: 'Normal (Men)' };
       } else {
@@ -524,7 +520,7 @@ const hf = forwardRef(function hf(
     }
 
     if (fieldName === 'hba1c') {
-      if (val< 4.0 || val >= 6.5) return { status: 'abnormal', classNames: 'border-slate-300 bg-white text-rose-700', message: 'Abnormal (>=6.5%)' };
+      if (val < 4.0 || val >= 6.5) return { status: 'abnormal', classNames: 'border-slate-300 bg-white text-rose-700', message: 'Abnormal (>=6.5%)' };
       if (val >= 5.7 && val <= 6.4) return { status: 'borderline', classNames: 'border-slate-300 bg-white text-amber-700 font-semibold', message: 'Borderline (5.7-6.4%)' };
       return { status: 'normal', classNames: 'border-slate-300 bg-white text-emerald-700', message: 'Normal (<5.7%)' };
     }
@@ -944,22 +940,20 @@ const hf = forwardRef(function hf(
                 type="text"
                 value={drug.dose ?? ''}
                 onChange={(e) => handleDoseChange(e.target.value, drug.setDose, errorKey || drug.label)}
-                className={`border rounded p-1 text-xs w-24 focus:ring-teal-600 focus:border-teal-600 focus:outline-none text-right bg-white disabled:bg-slate-100 disabled:text-slate-400 ${
-                  displayErr
-                    ? 'border-red-500 bg-red-50 text-red-800 font-bold'
-                    : 'border-slate-300 text-slate-900'
-                }`}
+                className={`border rounded p-1 text-xs w-24 focus:ring-teal-600 focus:border-teal-600 focus:outline-none text-right bg-white disabled:bg-slate-100 disabled:text-slate-400 ${displayErr
+                  ? 'border-red-500 bg-red-50 text-red-800 font-bold'
+                  : 'border-slate-300 text-slate-900'
+                  }`}
                 placeholder="Dose"
               />
               <span className="text-[10px] text-slate-400 whitespace-nowrap flex-shrink-0 w-12 text-left">{unit}</span>
             </div>
           </div>
           {drug.clsKey && cls.status && (
-            <span className={`text-[8px] px-1 py-0.2 rounded font-bold mt-0.5 whitespace-nowrap leading-none ${
-              cls.status === 'normal' ? 'bg-emerald-100 text-emerald-800' :
+            <span className={`text-[8px] px-1 py-0.2 rounded font-bold mt-0.5 whitespace-nowrap leading-none ${cls.status === 'normal' ? 'bg-emerald-100 text-emerald-800' :
               cls.status === 'borderline' ? 'bg-amber-100 text-amber-800' :
-              'bg-rose-100 text-rose-800'
-            }`}>{cls.message}</span>
+                'bg-rose-100 text-rose-800'
+              }`}>{cls.message}</span>
           )}
           {displayErr && (
             <span className="text-red-500 text-[9px] block font-bold text-right w-full mt-0.5">{displayErr}</span>
@@ -1002,21 +996,19 @@ const hf = forwardRef(function hf(
               }
               setValue(val);
             }}
-            className={`border px-2 py-1 text-xs w-full focus:ring-teal-600 focus:border-teal-600 focus:outline-none rounded text-right font-mono bg-white ${
-              formErrors[errorKey] || cls.status === 'invalid'
-                ? 'bg-red-50 text-red-900 border-red-500 focus:ring-red-500 font-bold'
-                : 'border-slate-300 text-slate-900'
-            }`}
+            className={`border px-2 py-1 text-xs w-full focus:ring-teal-600 focus:border-teal-600 focus:outline-none rounded text-right font-mono bg-white ${formErrors[errorKey] || cls.status === 'invalid'
+              ? 'bg-red-50 text-red-900 border-red-500 focus:ring-red-500 font-bold'
+              : 'border-slate-300 text-slate-900'
+              }`}
           />
           {unit && <span className="text-[10px] text-slate-400 font-medium whitespace-nowrap">{unit}</span>}
         </div>
         {cls.status && (
-          <span className={`text-[9px] font-bold mt-0.5 ${
-            cls.status === 'invalid' ? 'text-red-600' :
+          <span className={`text-[9px] font-bold mt-0.5 ${cls.status === 'invalid' ? 'text-red-600' :
             cls.status === 'normal' ? 'text-emerald-600' :
-            cls.status === 'borderline' ? 'text-amber-600' :
-            'text-rose-600'
-          }`}>{cls.message}</span>
+              cls.status === 'borderline' ? 'text-amber-600' :
+                'text-rose-600'
+            }`}>{cls.message}</span>
         )}
         {displayErr && (
           <span className="text-red-500 text-[9px] block font-bold mt-0.5 leading-tight">{displayErr}</span>
@@ -1028,17 +1020,17 @@ const hf = forwardRef(function hf(
 
   // State Management
   // 1. Patient Profile Fields
-  
+
   const [address, setAddress] = useState(editingRecord?.patient?.address || editingRecord?.address || patient.address || '');
   const [highestEducation, setHighestEducation] = useState(() => {
     return editingRecord?.patient?.highestEducation ||
-           editingRecord?.patient?.higherEducation ||
-           editingRecord?.patient?.higher_education ||
-           editingRecord?.highestEducation ||
-           patient.highestEducation ||
-           patient.higherEducation ||
-           patient.higher_education ||
-           '';
+      editingRecord?.patient?.higherEducation ||
+      editingRecord?.patient?.higher_education ||
+      editingRecord?.highestEducation ||
+      patient.highestEducation ||
+      patient.higherEducation ||
+      patient.higher_education ||
+      '';
   });
   const [monthlyIncome, setMonthlyIncome] = useState(
     formatIndianCurrency(editingRecord?.patient?.monthlyIncome || patient.monthlyIncome || '')
@@ -1063,9 +1055,9 @@ const hf = forwardRef(function hf(
   const [caregiverPhone, setCaregiverPhone] = useState(editingRecord?.patient?.caregiverPhone || patient.caregiverPhone || '');
   const [insuranceMode, setInsuranceMode] = useState(() => {
     const rawMode = editingRecord?.patient?.insuranceMode ||
-                    editingRecord?.patient?.insurance_mode ||
-                    editingRecord?.insuranceMode ||
-                    '';
+      editingRecord?.patient?.insurance_mode ||
+      editingRecord?.insuranceMode ||
+      '';
     return normalizeInsuranceModeForForm(rawMode);
   });
   const [referredFrom, setReferredFrom] = useState(patient.referredFrom || editingRecord?.patient?.referredFrom || editingRecord?.referredFrom || editingRecord?.inpatientDetails?.referredFrom || '');
@@ -1131,7 +1123,7 @@ const hf = forwardRef(function hf(
 
   // 3. Initial Clinical Assessment States
   const [previousDiagnosis, setPreviousDiagnosis] = useState(editingRecord?.previous_diagnosis ?? editingRecord?.previousDiagnosis ?? '');
-  
+
   // Medical History Enums/Flags
   const [historyCabg, setHistoryCabg] = useState(editingRecord?.history_cabg ?? null);
   const [historyPtca, setHistoryPtca] = useState(editingRecord?.history_ptca ?? null);
@@ -1181,7 +1173,7 @@ const hf = forwardRef(function hf(
   const [vBpSittingDiastolic, setVBpSittingDiastolic] = useState(editingRecord?.diastolic_bp_sitting ?? '');
   const [vBpStandingSystolic, setVBpStandingSystolic] = useState(editingRecord?.systolic_bp_standing ?? '');
   const [vBpStandingDiastolic, setVBpStandingDiastolic] = useState(editingRecord?.diastolic_bp_standing ?? '');
-  
+
   const [vMentalAlert, setVMentalAlert] = useState(editingRecord?.mental_status_alert ?? null);
   const [vMentalConfused, setVMentalConfused] = useState(editingRecord?.mental_status_confused ?? null);
   const [vMentalDrowsy, setVMentalDrowsy] = useState(editingRecord?.mental_status_drowsy ?? null);
@@ -1307,12 +1299,12 @@ const hf = forwardRef(function hf(
   );
 
   // --- Lab Test State Structure ---
-  
+
   const formatDateToView = (val) => {
     return formatDateForDisplay(val);
   };
 
-  const renderInlineDate = (val, onChange, customClass = null, error = null) => {
+  const renderInlineDate = (val, onChange, customClass = null, error = null, max = null) => {
     if (readOnly) {
       return <span className="text-slate-900 font-bold text-xs px-1">{formatDateToView(val) || '—'}</span>;
     }
@@ -1336,6 +1328,7 @@ const hf = forwardRef(function hf(
         />
         <input
           type="date"
+          max={max || undefined}
           value={isoVal && /^\d{4}-\d{2}-\d{2}$/.test(isoVal) ? isoVal : ''}
           onChange={(e) => onChange(e.target.value)}
           className="absolute right-1 text-slate-400 cursor-pointer w-4 h-4 opacity-70 hover:opacity-100"
@@ -1451,6 +1444,31 @@ const hf = forwardRef(function hf(
     }
   };
 
+  const handlePastMiYearsAgoChange = (val) => {
+    setPastMiYearsAgo(val);
+    if (val === '' || val === null || val === undefined) {
+      setFormErrors((prev) => {
+        const next = { ...prev };
+        delete next.pastMiYearsAgo;
+        return next;
+      });
+      return;
+    }
+    const num = Number(val);
+    if (isNaN(num) || num >= 125 || num < 0) {
+      setFormErrors((prev) => ({
+        ...prev,
+        pastMiYearsAgo: 'Must be less than 125 years.'
+      }));
+    } else {
+      setFormErrors((prev) => {
+        const next = { ...prev };
+        delete next.pastMiYearsAgo;
+        return next;
+      });
+    }
+  };
+
   const handleDoseChange = (val, setDose, label) => {
     if (val !== '' && !/^[0-9]*\.?[0-9]*$/.test(val)) {
       return;
@@ -1498,11 +1516,11 @@ const hf = forwardRef(function hf(
     return editingRecord?.investigations?.ecgBlockages ?? '';
   });
   const [ecgBlockagesOther, setEcgBlockagesOther] = useState(() => {
-    return editingRecord?.investigations?.ecgBlockagesOther || 
-           editingRecord?.investigations?.blockOtherDetails || 
-           editingRecord?.investigations?.ecg_block_other_details || 
-           editingRecord?.cardiacInvestigations?.ecg_block_other_details || 
-           '';
+    return editingRecord?.investigations?.ecgBlockagesOther ||
+      editingRecord?.investigations?.blockOtherDetails ||
+      editingRecord?.investigations?.ecg_block_other_details ||
+      editingRecord?.cardiacInvestigations?.ecg_block_other_details ||
+      '';
   });
   const [ecgExtraBeats, setEcgExtraBeats] = useState(() => {
     const raw = editingRecord?.investigations?.ecgExtraBeats;
@@ -2420,7 +2438,7 @@ const hf = forwardRef(function hf(
 
   const handleFileSelection = (e) => {
     const files = Array.from(e.target.files);
-    
+
     // 1. Limit check
     if (uploadedDocs.length + selectedFiles.length + files.length > 5) {
       alert(`Upload blocked. A maximum of 5 files can be uploaded per Heart Failure form. Currently has ${uploadedDocs.length} uploaded and ${selectedFiles.length} pending.`);
@@ -2475,7 +2493,7 @@ const hf = forwardRef(function hf(
       alert("Please select at least one document to upload.");
       return;
     }
-    
+
     setUploading(true);
     const formData = new FormData();
     selectedFiles.forEach(file => {
@@ -2575,475 +2593,475 @@ const hf = forwardRef(function hf(
     const activeMrNo = patient.mrNo || patient.mr_no || editingRecord?.care_mr_no || editingRecord?.encounterId || undefined;
 
     return {
-    id: editingRecord?.id ?? `hfa-${Date.now()}`,
-    tempHfId: !editingRecord?.id ? tempHfId : undefined,
-    regPatientId: patient.id || patient.reg_patient_id,
-    visitId: visitId || undefined,
-    visit_id: visitId || undefined,
-    encounterId: encounterId || undefined,
-    care_mr_no: activeMrNo,
-    mr_no: activeMrNo,
-    assessed_by: activeUserId,
-    assessmentDate,
-    visitType,
-    admission_type: admissionType || undefined,
-    admissionType: admissionType || undefined,
-    admission_reason: admissionReason || undefined,
-    admissionReason: admissionReason || undefined,
-    referredFrom: referredFrom || undefined,
-    referred_from: referredFrom || undefined,
-    patient: {
-      mrNo: activeMrNo,
-      mr_no: activeMrNo,
-      highestEducation,
-      monthlyIncome,
-      occupation,
-      caregiverName,
-      caregiverRelationship,
-      caregiverPhone,
-      insuranceMode,
-      referredFrom: referredFrom || undefined,
-      referred_from: referredFrom || undefined,
-      presentDiagnosis,
-      address
-    },
-    inpatientDetails: {
-      treatingCardiologist,
-      referringDoctor,
-      referredFrom: referredFrom || undefined,
-      referred_from: referredFrom || undefined,
-      dischargeDate: dischargeDate || undefined,
+      id: editingRecord?.id ?? `hfa-${Date.now()}`,
+      tempHfId: !editingRecord?.id ? tempHfId : undefined,
+      regPatientId: patient.id || patient.reg_patient_id,
+      visitId: visitId || undefined,
+      visit_id: visitId || undefined,
       encounterId: encounterId || undefined,
-      precipitatingFactors,
-      otherPrecipitatingFactor: otherPrecipitatingFactor || undefined,
+      care_mr_no: activeMrNo,
+      mr_no: activeMrNo,
+      assessed_by: activeUserId,
+      assessmentDate,
+      visitType,
       admission_type: admissionType || undefined,
       admissionType: admissionType || undefined,
       admission_reason: admissionReason || undefined,
       admissionReason: admissionReason || undefined,
-      nonHfAdmissionReason: admissionReason || nonHfAdmissionReason || undefined,
-      daysHospitalized: daysHospitalized !== '' ? Number(daysHospitalized) : undefined
-    },
-    
-    previous_diagnosis: previousDiagnosis || null,
-    previousDiagnosis: previousDiagnosis || null,
-    history_cabg: toNullableYesNo(historyCabg),
-    history_ptca: toNullableYesNo(historyPtca),
-    history_stroke: toNullableYesNo(historyStroke),
-    history_major_bleed: toNullableYesNo(historyMajorBleed),
-    history_thrombolysis: toNullableYesNo(historyThrombolysis),
-    history_past_mi: toNullableYesNo(historyPastMi),
-    past_mi_years_ago: historyPastMi === 'Yes' && pastMiYearsAgo !== '' ? Number(pastMiYearsAgo) : null,
-    past_mi_location: historyPastMi === 'Yes' ? pastMiLocation : null,
-    history_other: historyOther || null,
-    previous_hf_hospitalization: toNullableYesNo(previousHfHospitalization),
-    recent_hospitalization_dates: recentHospitalizationDates || null,
-    recent_hospitalization_reasons: recentHospitalizationReasons || null,
-    documented_vt_vf: toNullableYesNo(documentedVtVf),
-    complaints_syncope: (complaintsSyncope === 'Yes' || (syncopeFrequency && String(syncopeFrequency).trim() !== '')) ? 'Yes' : (complaintsSyncope === 'No' ? 'No' : null),
-    complaints_syncope_presyncope: (complaintsSyncope === 'Yes' || (syncopeFrequency && String(syncopeFrequency).trim() !== '')) ? 'Yes' : (complaintsSyncope === 'No' ? 'No' : null),
-    syncope_frequency: syncopeFrequency || null,
-    syncopeFrequency: syncopeFrequency || null,
-    documented_pvcs: toNullableYesNo(documentedPvcs),
-    pvc_count: documentedPvcs === 'Yes' && pvcCount !== '' ? Number(pvcCount) : null,
-    pvc_frequency: documentedPvcs === 'Yes' ? pvcFrequency : null,
-    documented_nsvt: toNullableYesNo(documentedNsvt),
-    nsvt_frequency: documentedNsvt === 'Yes' ? nsvtFrequency : null,
-    
-    weight: vUnableToWeigh === 'Yes' ? null : (vWeight ? Number(vWeight) : null),
-    unable_to_weigh: toNullableYesNo(vUnableToWeigh),
-    unable_to_weigh_reason: vUnableToWeigh === 'Yes' ? vUnableToWeighReason : null,
-    height: vHeight ? Number(vHeight) : null,
-    bmi: vBmi ? Number(vBmi) : null,
-    heart_rate: vHr ? Number(vHr) : null,
-    heart_rate_regular: toNullableYesNo(vHrRegular),
-    heart_rate_irregular: toNullableYesNo(vHrIrregular),
-    respiratory_rate: vRr ? Number(vRr) : null,
-    oxygen_saturation: vO2 ? Number(vO2) : null,
-    systolic_bp_sitting: vBpSittingSystolic ? Number(vBpSittingSystolic) : null,
-    diastolic_bp_sitting: vBpSittingDiastolic ? Number(vBpSittingDiastolic) : null,
-    systolic_bp_standing: vBpStandingSystolic ? Number(vBpStandingSystolic) : null,
-    diastolic_bp_standing: vBpStandingDiastolic ? Number(vBpStandingDiastolic) : null,
-    mental_status_alert: toNullableYesNo(vMentalAlert),
-    mental_status_confused: toNullableYesNo(vMentalConfused),
-    mental_status_drowsy: toNullableYesNo(vMentalDrowsy),
-    
-    dyspnea_at_rest: toNullableYesNo(symptomDyspneaAtRest),
-    dyspnea_with_exertion: toNullableYesNo(symptomDyspneaWithExertion),
-    fatigue: toNullableYesNo(symptomFatigue),
-    orthopnea: toNullableYesNo(symptomOrthopnea),
-    loss_of_appetite_bloating: toNullableYesNo(symptomLossOfAppetite),
-    decreased_exercise_tolerance: toNullableYesNo(symptomDecreasedExercise),
-    weight_gain: toNullableYesNo(symptomWeightGain),
-    weight_loss: toNullableYesNo(symptomWeightLoss),
-    syncope: toNullableYesNo(symptomSyncope),
-    pnd: toNullableYesNo(symptomPnd),
-    muscle_cramps: toNullableYesNo(symptomMuscleCramps),
-    wheeze: toNullableYesNo(symptomWheeze),
-    giddiness: toNullableYesNo(symptomGiddiness),
-    symptom_other: toNullableYesNo(symptomOther),
-    symptom_other_details: symptomOther === 'Yes' ? symptomOtherDetails : null,
-    
-    peripheral_edema: toNullableYesNo(signPeripheralEdema),
-    rales: toNullableYesNo(signRales),
-    hepatomegaly: toNullableYesNo(signHepatomegaly),
-    ascites: toNullableYesNo(signAscites),
-    jugular_venous_pressure: toNullableYesNo(signJvp),
-    clinical_sign_other: toNullableYesNo(signClinicalOther),
-    clinical_sign_other_details: signClinicalOther === 'Yes' ? signClinicalOtherDetails : null,
+      referredFrom: referredFrom || undefined,
+      referred_from: referredFrom || undefined,
+      patient: {
+        mrNo: activeMrNo,
+        mr_no: activeMrNo,
+        highestEducation,
+        monthlyIncome,
+        occupation,
+        caregiverName,
+        caregiverRelationship,
+        caregiverPhone,
+        insuranceMode,
+        referredFrom: referredFrom || undefined,
+        referred_from: referredFrom || undefined,
+        presentDiagnosis,
+        address
+      },
+      inpatientDetails: {
+        treatingCardiologist,
+        referringDoctor,
+        referredFrom: referredFrom || undefined,
+        referred_from: referredFrom || undefined,
+        dischargeDate: dischargeDate || undefined,
+        encounterId: encounterId || undefined,
+        precipitatingFactors,
+        otherPrecipitatingFactor: otherPrecipitatingFactor || undefined,
+        admission_type: admissionType || undefined,
+        admissionType: admissionType || undefined,
+        admission_reason: admissionReason || undefined,
+        admissionReason: admissionReason || undefined,
+        nonHfAdmissionReason: admissionReason || nonHfAdmissionReason || undefined,
+        daysHospitalized: daysHospitalized !== '' ? Number(daysHospitalized) : undefined
+      },
 
-    typeOfHF: hfType || finalHfType,
-    hfEtiology: {
-      cardiovascular: hfEtiologyCv,
-      nonCardiac: hfEtiologyNonCv,
-      pulmonary: hfEtiologyPulm
-    },
-    stageOfHF: hfStage || finalStage,
-    nyhaClass: hfNyha || finalNyha,
-    afStatus: hfAf,
-    finalAssessment: {
-      finalNyhaClass: hfNyha,
-      finalStage: hfStage,
-      finalTypeOfHF: hfType,
-      comorbidities,
-      otherComorbidity,
-      riskFactors,
-      otherRiskFactor,
-      etiologyOther,
-      etiologyOtherDetails,
-      maceNone,
-      maceHospitalization,
-      maceStroke,
-      maceProcedures,
-      maceMajorBleed,
-      maceSevereArrhythmia,
-      maceOther,
-      maceOtherDetails,
-      maceDeath,
-      maceDeathDate: maceDeath === 'Yes' ? maceDeathDate : undefined,
-      maceDeathLocation: maceDeath === 'Yes' ? maceDeathLocation : undefined,
-      maceDeathReason: maceDeath === 'Yes' ? maceDeathReason : undefined,
-      hospNote: maceHospitalization === 'Yes' ? hospNote : undefined,
-      strokeNote: maceStroke === 'Yes' ? strokeNote : undefined,
-      bleedNote: maceMajorBleed === 'Yes' ? bleedNote : undefined,
-      arrhythmiaNote: maceSevereArrhythmia === 'Yes' ? arrhythmiaNote : undefined,
-      procedureNote: maceProcedures === 'Yes' ? procedureNote : undefined,
-      otherNote: maceOther === 'Yes' ? otherNote : undefined,
-      deathNote: maceDeath === 'Yes' ? deathNote : undefined,
-      clinicalNotes: finalClinicalNotes
-    },
-    investigations: {
-      vacPneumococcal: (vacPneumococcal || vacPneumococcalDate) ? 'Yes' : null,
-      vacPneumococcalDate: vacPneumococcalDate || null,
-      vacInfluenza: (vacInfluenza || vacInfluenzaDate) ? 'Yes' : null,
-      vacInfluenzaDate: vacInfluenzaDate || null,
-      bloodGroup: bloodGroup || null,
-      labTests: finalLabTests,
-      ecgDate,
-      ecgQrsDuration,
-      ecgRhythm,
-      ecgRhythmOther,
-      ecgAvConduction,
-      ecgQWaves,
-      ecgQWavesLeads,
-      ecgBlockages,
-      ecgBlockagesOther,
-      lbbb: ecgBlockages === 'LBBB',
-      rbbb: ecgBlockages === 'RBBB',
-      blockOther: ecgBlockages === 'Other',
-      blockOtherDetails: ecgBlockages === 'Other' ? ecgBlockagesOther : null,
-      ecg_lbbb: ecgBlockages ? (ecgBlockages === 'LBBB' ? 'Yes' : 'No') : null,
-      ecg_rbbb: ecgBlockages ? (ecgBlockages === 'RBBB' ? 'Yes' : 'No') : null,
-      ecg_block_other: ecgBlockages ? (ecgBlockages === 'Other' ? 'Yes' : 'No') : null,
-      ecg_block_other_details: ecgBlockages === 'Other' ? ecgBlockagesOther : null,
-      ecgExtraBeats,
-      ecgQt,
-      ecgQtc,
-      cxrDate,
-      cxrCtRatio,
-      cxrPvh,
-      cxrPulmonaryEdema,
-      cxrPleuralEffusion,
-      cxrOthers,
-      echoDate,
-      echoEfPercent,
-      echoEaRatio,
-      echoRvTapsv,
-      echoEePrimeRatio,
-      echoEDecelTime,
-      echoLaDimension,
-      echoLvSystole,
-      echoLvDiastole,
-      echoMrMitralRegurg,
-      echoOtherValves,
-      echoRvSystolicPressure,
-      echoRvFunction,
-      echoRwmi,
-      holterDate,
-      holterVpcChecked,
-      holterVentricularArrhythmia,
-      holterAtrialArrhythmias,
-      holterHrv,
-      stressStatus,
-      stressDate,
-      stressMets,
-      stressTargetHr,
-      stressIschemicChanges,
-      stressArrhythmias,
-      mriLvef,
-      mriScar,
-      mriDate,
-      petDate,
-      sixMwtStatus,
-      sixMwtDate,
-      sixMwtDistance,
-      sixMwtHrRecovery,
-      sixMwtNotDoneReason,
-      anaerobicDate,
-      angioStatus,
-      angioDate,
-      angioFinding,
-      biopsyStatus,
-      biopsyDate
-    },
-    medicalTherapy: {
-      recommended_consults: recommendedConsults || null,
-      drug_intolerance_contraindications: drugIntoleranceContraindications || null,
-      carvedilol: (carvedilol === 'Yes' || carvedilolDose) ? 'Yes' : (carvedilol === 'No' ? 'No' : null),
-      carvedilol_dose: carvedilolDose || null,
-      bisoprolol: (bisoprolol === 'Yes' || bisoprololDose) ? 'Yes' : (bisoprolol === 'No' ? 'No' : null),
-      bisoprolol_dose: bisoprololDose || null,
-      metoprolol_succinate: (metoprololSuccinate === 'Yes' || metoprololSuccinateDose) ? 'Yes' : (metoprololSuccinate === 'No' ? 'No' : null),
-      metoprolol_succinate_dose: metoprololSuccinateDose || null,
-      nebivolol: (nebivolol === 'Yes' || nebivololDose) ? 'Yes' : (nebivolol === 'No' ? 'No' : null),
-      nebivolol_dose: nebivololDose || null,
-      beta_blocker_other: (betaBlockerOther === 'Yes' || betaBlockerOtherDose || betaBlockerOtherName) ? 'Yes' : (betaBlockerOther === 'No' ? 'No' : null),
-      beta_blocker_other_name: betaBlockerOtherName || null,
-      beta_blocker_other_dose: betaBlockerOtherDose || null,
-      beta_not_used_bradycardia: toNullableYesNo(betaNotUsedBradycardia),
-      beta_not_used_heart_blocks: toNullableYesNo(betaNotUsedHeartBlocks),
-      beta_not_used_copd_asthma: toNullableYesNo(betaNotUsedCopdAsthma),
-      beta_not_used_hypotension: toNullableYesNo(betaNotUsedHypotension),
-      beta_not_used_other: toNullableYesNo(betaNotUsedOther),
-      beta_not_used_other_reason: betaNotUsedOther === 'Yes' ? (betaNotUsedOtherReason || null) : null,
-      enalapril: (enalapril === 'Yes' || enalaprilDose) ? 'Yes' : (enalapril === 'No' ? 'No' : null),
-      enalapril_dose: enalaprilDose || null,
-      ramipril: (ramipril === 'Yes' || ramiprilDose) ? 'Yes' : (ramipril === 'No' ? 'No' : null),
-      ramipril_dose: ramiprilDose || null,
-      lisinopril: (lisinopril === 'Yes' || lisinoprilDose) ? 'Yes' : (lisinopril === 'No' ? 'No' : null),
-      lisinopril_dose: lisinoprilDose || null,
-      perindopril: (perindopril === 'Yes' || perindoprilDose) ? 'Yes' : (perindopril === 'No' ? 'No' : null),
-      perindopril_dose: perindoprilDose || null,
-      ace_other: (aceOther === 'Yes' || aceOtherDose || aceOtherName) ? 'Yes' : (aceOther === 'No' ? 'No' : null),
-      ace_other_name: aceOtherName || null,
-      ace_other_dose: aceOtherDose || null,
-      ace_not_used_elevated_creatinine: toNullableYesNo(aceNotUsedElevatedCreatinine),
-      ace_not_used_hyperkalemia: toNullableYesNo(aceNotUsedHyperkalemia),
-      ace_not_used_cough: toNullableYesNo(aceNotUsedCough),
-      ace_not_used_hypotension: toNullableYesNo(aceNotUsedHypotension),
-      ace_not_used_other: toNullableYesNo(aceNotUsedOther),
-      ace_not_used_other_reason: aceNotUsedOther === 'Yes' ? (aceNotUsedOtherReason || null) : null,
-      valsartan: (valsartan === 'Yes' || valsartanDose) ? 'Yes' : (valsartan === 'No' ? 'No' : null),
-      valsartan_dose: valsartanDose || null,
-      losartan: (losartan === 'Yes' || losartanDose) ? 'Yes' : (losartan === 'No' ? 'No' : null),
-      losartan_dose: losartanDose || null,
-      telmisartan: (telmisartan === 'Yes' || telmisartanDose) ? 'Yes' : (telmisartan === 'No' ? 'No' : null),
-      telmisartan_dose: telmisartanDose || null,
-      olmesartan: (olmesartan === 'Yes' || olmesartanDose) ? 'Yes' : (olmesartan === 'No' ? 'No' : null),
-      olmesartan_dose: olmesartanDose || null,
-      arb_other: (arbOther === 'Yes' || arbOtherDose || arbOtherName) ? 'Yes' : (arbOther === 'No' ? 'No' : null),
-      arb_other_name: arbOtherName || null,
-      arb_other_dose: arbOtherDose || null,
-      arb_not_used_elevated_creatinine: toNullableYesNo(arbNotUsedElevatedCreatinine),
-      arb_not_used_hyperkalemia: toNullableYesNo(arbNotUsedHyperkalemia),
-      arb_not_used_hypotension: toNullableYesNo(arbNotUsedHypotension),
-      arb_not_used_other: toNullableYesNo(arbNotUsedOther),
-      arb_not_used_other_reason: arbNotUsedOther === 'Yes' ? (arbNotUsedOtherReason || null) : null,
-      spironolactone: (spironolactone === 'Yes' || spironolactoneDose) ? 'Yes' : (spironolactone === 'No' ? 'No' : null),
-      spironolactone_dose: spironolactoneDose || null,
-      eplerenone: (eplerenone === 'Yes' || eplerenoneDose) ? 'Yes' : (eplerenone === 'No' ? 'No' : null),
-      eplerenone_dose: eplerenoneDose || null,
-      aldosterone_not_used_hyperkalemia: toNullableYesNo(aldosteroneNotUsedHyperkalemia),
-      aldosterone_not_used_hyponatremia: toNullableYesNo(aldosteroneNotUsedHyponatremia),
-      aldosterone_not_used_elevated_creatinine: toNullableYesNo(aldosteroneNotUsedElevatedCreatinine),
-      aldosterone_not_used_other: toNullableYesNo(aldosteroneNotUsedOther),
-      aldosterone_not_used_other_reason: aldosteroneNotUsedOther === 'Yes' ? (aldosteroneNotUsedOtherReason || null) : null,
-      hydralazine: (hydralazine === 'Yes' || hydralazineDose || hydralazineName) ? 'Yes' : (hydralazine === 'No' ? 'No' : null),
-      hydralazine_name: hydralazineName || null,
-      hydralazine_dose: hydralazineDose || null,
-      nitrate_1: (nitrate1 === 'Yes' || nitrate1Dose || nitrate1Name) ? 'Yes' : (nitrate1 === 'No' ? 'No' : null),
-      nitrate_1_name: nitrate1Name || null,
-      nitrate_1_dose: nitrate1Dose || null,
-      nitrate_2: (nitrate2 === 'Yes' || nitrate2Dose || nitrate2Name) ? 'Yes' : (nitrate2 === 'No' ? 'No' : null),
-      nitrate_2_name: nitrate2Name || null,
-      nitrate_2_dose: nitrate2Dose || null,
-      warfarin: (warfarin === 'Yes' || warfarinInr || warfarinTargetInr) ? 'Yes' : (warfarin === 'No' ? 'No' : null),
-      warfarin_inr: warfarinInr || null,
-      warfarin_target_inr: warfarinTargetInr || null,
-      vitamin_k_inhibitor: (vitaminKInhibitor === 'Yes' || vitaminKInhibitorDose || vitaminKInhibitorName) ? 'Yes' : (vitaminKInhibitor === 'No' ? 'No' : null),
-      vitamin_k_inhibitor_name: vitaminKInhibitorName || null,
-      vitamin_k_inhibitor_dose: vitaminKInhibitorDose || null,
-      noac: (noac === 'Yes' || noacDose || noacName) ? 'Yes' : (noac === 'No' ? 'No' : null),
-      noac_name: noacName || null,
-      noac_dose: noacDose || null,
-      acitrom: (acitrom === 'Yes' || acitromDose) ? 'Yes' : (acitrom === 'No' ? 'No' : null),
-      acitrom_dose: acitromDose || null,
-      ufh: (ufh === 'Yes' || ufhDose) ? 'Yes' : (ufh === 'No' ? 'No' : null),
-      ufh_dose: ufhDose || null,
-      lmwh: (lmwh === 'Yes' || lmwhDose) ? 'Yes' : (lmwh === 'No' ? 'No' : null),
-      lmwh_dose: lmwhDose || null,
-      aspirin: (aspirin === 'Yes' || aspirinDose) ? 'Yes' : (aspirin === 'No' ? 'No' : null),
-      aspirin_dose: aspirinDose || null,
-      clopidogrel: (clopidogrel === 'Yes' || clopidogrelDose) ? 'Yes' : (clopidogrel === 'No' ? 'No' : null),
-      clopidogrel_dose: clopidogrelDose || null,
-      prasugrel: (prasugrel === 'Yes' || prasugrelDose) ? 'Yes' : (prasugrel === 'No' ? 'No' : null),
-      prasugrel_dose: prasugrelDose || null,
-      ticagrelor: (ticagrelor === 'Yes' || ticagrelorDose) ? 'Yes' : (ticagrelor === 'No' ? 'No' : null),
-      ticagrelor_dose: ticagrelorDose || null,
-      amiodarone: (amiodarone === 'Yes' || amiodaroneDose) ? 'Yes' : (amiodarone === 'No' ? 'No' : null),
-      amiodarone_dose: amiodaroneDose || null,
-      antiarrhythmic_other: (antiarrhythmicOther === 'Yes' || antiarrhythmicOtherDose || antiarrhythmicOtherName) ? 'Yes' : (antiarrhythmicOther === 'No' ? 'No' : null),
-      antiarrhythmic_other_name: antiarrhythmicOtherName || null,
-      antiarrhythmic_other_dose: antiarrhythmicOtherDose || null,
-      furosemide: (furosemide === 'Yes' || furosemideDose) ? 'Yes' : (furosemide === 'No' ? 'No' : null),
-      furosemide_dose: furosemideDose || null,
-      torsemide: (torsemide === 'Yes' || torsemideDose) ? 'Yes' : (torsemide === 'No' ? 'No' : null),
-      torsemide_dose: torsemideDose || null,
-      metolazone: (metolazone === 'Yes' || metolazoneDose) ? 'Yes' : (metolazone === 'No' ? 'No' : null),
-      metolazone_dose: metolazoneDose || null,
-      diuretic_other: (diureticOther === 'Yes' || diureticOtherDose || diureticOtherName) ? 'Yes' : (diureticOther === 'No' ? 'No' : null),
-      diuretic_other_name: diureticOtherName || null,
-      diuretic_other_dose: diureticOtherDose || null,
-      diuretic_not_used_hyponatremia: toNullableYesNo(diureticNotUsedHyponatremia),
-      diuretic_not_used_hypokalemia: toNullableYesNo(diureticNotUsedHypokalemia),
-      diuretic_not_used_worsening_renal_failure: toNullableYesNo(diureticNotUsedWorseningRenalFailure),
-      diuretic_not_used_hypotension: toNullableYesNo(diureticNotUsedHypotension),
-      diuretic_not_used_other: toNullableYesNo(diureticNotUsedOther),
-      diuretic_not_used_other_reason: diureticNotUsedOther === 'Yes' ? (diureticNotUsedOtherReason || null) : null,
-      digoxin: (digoxin === 'Yes' || digoxinDose || digoxinName) ? 'Yes' : (digoxin === 'No' ? 'No' : null),
-      digoxin_name: digoxinName || null,
-      digoxin_dose: digoxinDose || null,
-      ivabradine: (ivabradine === 'Yes' || ivabradineDose) ? 'Yes' : (ivabradine === 'No' ? 'No' : null),
-      ivabradine_dose: ivabradineDose || null,
-      atorvastatin: (atorvastatin === 'Yes' || atorvastatinDose) ? 'Yes' : (atorvastatin === 'No' ? 'No' : null),
-      atorvastatin_dose: atorvastatinDose || null,
-      simvastatin: (simvastatin === 'Yes' || simvastatinDose) ? 'Yes' : (simvastatin === 'No' ? 'No' : null),
-      simvastatin_dose: simvastatinDose || null,
-      rosuvastatin: (rosuvastatin === 'Yes' || rosuvastatinDose) ? 'Yes' : (rosuvastatin === 'No' ? 'No' : null),
-      rosuvastatin_dose: rosuvastatinDose || null,
-      sulfonylureas: (sulfonylureas === 'Yes' || sulfonylureasDose) ? 'Yes' : (sulfonylureas === 'No' ? 'No' : null),
-      sulfonylureas_dose: sulfonylureasDose || null,
-      metformin: (metformin === 'Yes' || metforminDose) ? 'Yes' : (metformin === 'No' ? 'No' : null),
-      metformin_dose: metforminDose || null,
-      glitazone: (glitazone === 'Yes' || glitazoneDose) ? 'Yes' : (glitazone === 'No' ? 'No' : null),
-      glitazone_dose: glitazoneDose || null,
-      gliptin: (gliptin === 'Yes' || gliptinDose) ? 'Yes' : (gliptin === 'No' ? 'No' : null),
-      gliptin_dose: gliptinDose || null,
-      acarbose_derivative: (acarboseDerivative === 'Yes' || acarboseDerivativeDose) ? 'Yes' : (acarboseDerivative === 'No' ? 'No' : null),
-      acarbose_derivative_dose: acarboseDerivativeDose || null,
-      human_insulin: (humanInsulin === 'Yes' || humanInsulinDose) ? 'Yes' : (humanInsulin === 'No' ? 'No' : null),
-      human_insulin_dose: humanInsulinDose || null,
-      synthetic_insulin: (syntheticInsulin === 'Yes' || syntheticInsulinDose) ? 'Yes' : (syntheticInsulin === 'No' ? 'No' : null),
-      synthetic_insulin_dose: syntheticInsulinDose || null,
-      antihypertensive: (antihypertensive === 'Yes' || antihypertensiveDose || antihypertensiveName) ? 'Yes' : (antihypertensive === 'No' ? 'No' : null),
-      antihypertensive_name: antihypertensiveName || null,
-      antihypertensive_dose: antihypertensiveDose || null,
-      thyroxine: (thyroxine === 'Yes' || thyroxineDose) ? 'Yes' : (thyroxine === 'No' ? 'No' : null),
-      thyroxine_dose: thyroxineDose || null,
-      other_medication_1: (otherMedication1 === 'Yes' || otherMedication1Dose || otherMedication1Name) ? 'Yes' : (otherMedication1 === 'No' ? 'No' : null),
-      other_medication_1_name: otherMedication1Name || null,
-      other_medication_1_dose: otherMedication1Dose || null,
-      other_medication_2: (otherMedication2 === 'Yes' || otherMedication2Dose || otherMedication2Name) ? 'Yes' : (otherMedication2 === 'No' ? 'No' : null),
-      other_medication_2_name: otherMedication2Name || null,
-      other_medication_2_dose: otherMedication2Dose || null,
-      other_medication_3: (otherMedication3 === 'Yes' || otherMedication3Dose || otherMedication3Name) ? 'Yes' : (otherMedication3 === 'No' ? 'No' : null),
-      other_medication_3_name: otherMedication3Name || null,
-      other_medication_3_dose: otherMedication3Dose || null,
-      other_medication_4: (otherMedication4 === 'Yes' || otherMedication4Dose || otherMedication4Name) ? 'Yes' : (otherMedication4 === 'No' ? 'No' : null),
-      other_medication_4_name: otherMedication4Name || null,
-      other_medication_4_dose: otherMedication4Dose || null
-    },
-    deviceTherapy: {
-      current_device_none: toNullableYesNo(currentDeviceNone),
-      current_device_yes: toNullableYesNo(currentDeviceYes),
-      current_crt_p: toNullableYesNo(currentCrtP),
-      current_crt_d: toNullableYesNo(currentCrtD),
-      current_icd_sc: toNullableYesNo(currentIcdSc),
-      current_icd_dc: toNullableYesNo(currentIcdDc),
-      current_dual_chamber_pacemaker: toNullableYesNo(currentDualChamberPacemaker),
-      current_single_chamber_pacemaker: toNullableYesNo(currentSingleChamberPacemaker),
-      current_device_other: toNullableYesNo(currentDeviceOther),
-      current_device_other_name: currentDeviceOther === 'Yes' ? (currentDeviceOtherName || null) : null,
-      current_device_brand: currentDeviceBrand || null,
-      eligible_no: toNullableYesNo(eligibleNo),
-      eligible_yes: toNullableYesNo(eligibleYes),
-      eligible_crt_p: toNullableYesNo(eligibleCrtP),
-      eligible_crt_d: toNullableYesNo(eligibleCrtD),
-      eligible_icd_sc: toNullableYesNo(eligibleIcdSc),
-      eligible_icd_dc: toNullableYesNo(eligibleIcdDc),
-      eligible_dual_chamber_pacemaker: toNullableYesNo(eligibleDualChamberPacemaker),
-      eligible_single_chamber_pacemaker: toNullableYesNo(eligibleSingleChamberPacemaker),
-      eligible_other: toNullableYesNo(eligibleOther),
-      eligible_other_name: eligibleOther === 'Yes' ? (eligibleOtherName || null) : null,
-      eligible_device_brand: eligibleDeviceBrand || null,
-      patient_acceptance_yes: toNullableYesNo(patientAcceptanceYes),
-      patient_acceptance_no: toNullableYesNo(patientAcceptanceNo),
-      patient_acceptance_reason: patientAcceptanceNo === 'Yes' ? (patientAcceptanceReason || null) : null,
-      implant_date: implantDate || null,
-      icd_shock: (icdShock === 'Yes' || numberOfShocks !== '' || appropriateShocks !== '' || inappropriateShocks !== '' || causeOfShocks !== '') ? 'Yes' : (icdShock === 'No' ? 'No' : null),
-      number_of_shocks: numberOfShocks !== '' ? Number(numberOfShocks) : null,
-      appropriate_shocks: appropriateShocks !== '' ? Number(appropriateShocks) : null,
-      inappropriate_shocks: inappropriateShocks !== '' ? Number(inappropriateShocks) : null,
-      cause_of_shocks: causeOfShocks || null,
-      atp: (atp === 'Yes' || atpTimes !== '' || atpSuccessAlways === 'Yes' || atpSuccessMostTimes === 'Yes' || atpSuccessSometimes === 'Yes' || atpSuccessNotSuccessful === 'Yes') ? 'Yes' : (atp === 'No' ? 'No' : null),
-      atp_times: atpTimes !== '' ? Number(atpTimes) : null,
-      atp_success_always: toNullableYesNo(atpSuccessAlways),
-      atp_success_most_times: toNullableYesNo(atpSuccessMostTimes),
-      atp_success_sometimes: toNullableYesNo(atpSuccessSometimes),
-      atp_success_not_successful: toNullableYesNo(atpSuccessNotSuccessful),
-      biv_pacing_percent: bivPacingPercent !== '' ? Number(bivPacingPercent) : null,
-      afib_burden: afibBurden || null,
-      nsvt_episodes: nsvtEpisodes !== '' ? Number(nsvtEpisodes) : null,
-      svt_episodes: svtEpisodes !== '' ? Number(svtEpisodes) : null,
-      device_volume_alert: deviceVolumeAlert || null,
-      notes: deviceNotes || null
-    },
-    patientEducation: {
-      diet_2000mg_salt_restriction: toNullableYesNo(eduDiet),
-      exercise_activity_promoted: toNullableYesNo(eduExercise),
-      daily_weight_monitoring: toNullableYesNo(eduWeight),
-      disease_process_explained: toNullableYesNo(eduDisease),
-      smoking_cessation: toNullableYesNo(eduSmoking),
-      alcohol_cessation: toNullableYesNo(eduAlcohol),
-      medication_compliance: toNullableYesNo(eduCompliance),
-      worsened_symptoms_education: toNullableYesNo(eduWorsened),
-      device_therapy_education: toNullableYesNo(eduDevice),
-      education_other: toNullableYesNo(eduOther),
-      education_other_details: eduOther === 'Yes' ? (eduOtherDetails || null) : null
-    },
-    recommendations: {
-      fluid_and_diet: (recFluidDiet === 'Yes' || (recFluidDietDetails && String(recFluidDietDetails).trim() !== '')) ? 'Yes' : (recFluidDiet === 'No' ? 'No' : null),
-      fluid_and_diet_details: recFluidDietDetails || null,
-      fluidAndDiet: recFluidDietDetails || null,
-      exercise: (recExercise === 'Yes' || (recExerciseDetails && String(recExerciseDetails).trim() !== '')) ? 'Yes' : (recExercise === 'No' ? 'No' : null),
-      exercise_details: recExerciseDetails || null,
-      yoga: (recYoga === 'Yes' || (recYogaDetails && String(recYogaDetails).trim() !== '')) ? 'Yes' : (recYoga === 'No' ? 'No' : null),
-      yoga_details: recYogaDetails || null,
-      smoking_cessation: (recSmokingCessation === 'Yes' || (recSmokingCessationDetails && String(recSmokingCessationDetails).trim() !== '')) ? 'Yes' : (recSmokingCessation === 'No' ? 'No' : null),
-      smoking_cessation_details: recSmokingCessationDetails || null,
-      stress_management: (recStressManagement === 'Yes' || (recStressManagementDetails && String(recStressManagementDetails).trim() !== '')) ? 'Yes' : (recStressManagement === 'No' ? 'No' : null),
-      stress_management_details: recStressManagementDetails || null,
-      drugs: (recDrugs === 'Yes' || (recDrugsDetails && String(recDrugsDetails).trim() !== '')) ? 'Yes' : (recDrugs === 'No' ? 'No' : null),
-      drugs_details: recDrugsDetails || null,
-      investigations: (recInvestigations === 'Yes' || (recInvestigationsDetails && String(recInvestigationsDetails).trim() !== '')) ? 'Yes' : (recInvestigations === 'No' ? 'No' : null),
-      investigations_details: recInvestigationsDetails || null,
-      procedures: (recProcedures === 'Yes' || (recProceduresDetails && String(recProceduresDetails).trim() !== '')) ? 'Yes' : (recProcedures === 'No' ? 'No' : null),
-      procedures_details: recProceduresDetails || null,
-      other_recommendation: (recOther === 'Yes' || (recOtherDetails && String(recOtherDetails).trim() !== '')) ? 'Yes' : (recOther === 'No' ? 'No' : null),
-      other_recommendation_details: recOtherDetails || null
-    },
-    followupAssessment: followupAssessmentRef.current?.getAssessmentPayload() || followupAssessment || null
+      previous_diagnosis: previousDiagnosis || null,
+      previousDiagnosis: previousDiagnosis || null,
+      history_cabg: toNullableYesNo(historyCabg),
+      history_ptca: toNullableYesNo(historyPtca),
+      history_stroke: toNullableYesNo(historyStroke),
+      history_major_bleed: toNullableYesNo(historyMajorBleed),
+      history_thrombolysis: toNullableYesNo(historyThrombolysis),
+      history_past_mi: toNullableYesNo(historyPastMi),
+      past_mi_years_ago: historyPastMi === 'Yes' && pastMiYearsAgo !== '' ? Number(pastMiYearsAgo) : null,
+      past_mi_location: historyPastMi === 'Yes' ? pastMiLocation : null,
+      history_other: historyOther || null,
+      previous_hf_hospitalization: toNullableYesNo(previousHfHospitalization),
+      recent_hospitalization_dates: recentHospitalizationDates || null,
+      recent_hospitalization_reasons: recentHospitalizationReasons || null,
+      documented_vt_vf: toNullableYesNo(documentedVtVf),
+      complaints_syncope: (complaintsSyncope === 'Yes' || (syncopeFrequency && String(syncopeFrequency).trim() !== '')) ? 'Yes' : (complaintsSyncope === 'No' ? 'No' : null),
+      complaints_syncope_presyncope: (complaintsSyncope === 'Yes' || (syncopeFrequency && String(syncopeFrequency).trim() !== '')) ? 'Yes' : (complaintsSyncope === 'No' ? 'No' : null),
+      syncope_frequency: syncopeFrequency || null,
+      syncopeFrequency: syncopeFrequency || null,
+      documented_pvcs: toNullableYesNo(documentedPvcs),
+      pvc_count: documentedPvcs === 'Yes' && pvcCount !== '' ? Number(pvcCount) : null,
+      pvc_frequency: documentedPvcs === 'Yes' ? pvcFrequency : null,
+      documented_nsvt: toNullableYesNo(documentedNsvt),
+      nsvt_frequency: documentedNsvt === 'Yes' ? nsvtFrequency : null,
+
+      weight: vUnableToWeigh === 'Yes' ? null : (vWeight ? Number(vWeight) : null),
+      unable_to_weigh: toNullableYesNo(vUnableToWeigh),
+      unable_to_weigh_reason: vUnableToWeigh === 'Yes' ? vUnableToWeighReason : null,
+      height: vHeight ? Number(vHeight) : null,
+      bmi: vBmi ? Number(vBmi) : null,
+      heart_rate: vHr ? Number(vHr) : null,
+      heart_rate_regular: toNullableYesNo(vHrRegular),
+      heart_rate_irregular: toNullableYesNo(vHrIrregular),
+      respiratory_rate: vRr ? Number(vRr) : null,
+      oxygen_saturation: vO2 ? Number(vO2) : null,
+      systolic_bp_sitting: vBpSittingSystolic ? Number(vBpSittingSystolic) : null,
+      diastolic_bp_sitting: vBpSittingDiastolic ? Number(vBpSittingDiastolic) : null,
+      systolic_bp_standing: vBpStandingSystolic ? Number(vBpStandingSystolic) : null,
+      diastolic_bp_standing: vBpStandingDiastolic ? Number(vBpStandingDiastolic) : null,
+      mental_status_alert: toNullableYesNo(vMentalAlert),
+      mental_status_confused: toNullableYesNo(vMentalConfused),
+      mental_status_drowsy: toNullableYesNo(vMentalDrowsy),
+
+      dyspnea_at_rest: toNullableYesNo(symptomDyspneaAtRest),
+      dyspnea_with_exertion: toNullableYesNo(symptomDyspneaWithExertion),
+      fatigue: toNullableYesNo(symptomFatigue),
+      orthopnea: toNullableYesNo(symptomOrthopnea),
+      loss_of_appetite_bloating: toNullableYesNo(symptomLossOfAppetite),
+      decreased_exercise_tolerance: toNullableYesNo(symptomDecreasedExercise),
+      weight_gain: toNullableYesNo(symptomWeightGain),
+      weight_loss: toNullableYesNo(symptomWeightLoss),
+      syncope: toNullableYesNo(symptomSyncope),
+      pnd: toNullableYesNo(symptomPnd),
+      muscle_cramps: toNullableYesNo(symptomMuscleCramps),
+      wheeze: toNullableYesNo(symptomWheeze),
+      giddiness: toNullableYesNo(symptomGiddiness),
+      symptom_other: toNullableYesNo(symptomOther),
+      symptom_other_details: symptomOther === 'Yes' ? symptomOtherDetails : null,
+
+      peripheral_edema: toNullableYesNo(signPeripheralEdema),
+      rales: toNullableYesNo(signRales),
+      hepatomegaly: toNullableYesNo(signHepatomegaly),
+      ascites: toNullableYesNo(signAscites),
+      jugular_venous_pressure: toNullableYesNo(signJvp),
+      clinical_sign_other: toNullableYesNo(signClinicalOther),
+      clinical_sign_other_details: signClinicalOther === 'Yes' ? signClinicalOtherDetails : null,
+
+      typeOfHF: hfType || finalHfType,
+      hfEtiology: {
+        cardiovascular: hfEtiologyCv,
+        nonCardiac: hfEtiologyNonCv,
+        pulmonary: hfEtiologyPulm
+      },
+      stageOfHF: hfStage || finalStage,
+      nyhaClass: hfNyha || finalNyha,
+      afStatus: hfAf,
+      finalAssessment: {
+        finalNyhaClass: hfNyha,
+        finalStage: hfStage,
+        finalTypeOfHF: hfType,
+        comorbidities,
+        otherComorbidity,
+        riskFactors,
+        otherRiskFactor,
+        etiologyOther,
+        etiologyOtherDetails,
+        maceNone,
+        maceHospitalization,
+        maceStroke,
+        maceProcedures,
+        maceMajorBleed,
+        maceSevereArrhythmia,
+        maceOther,
+        maceOtherDetails,
+        maceDeath,
+        maceDeathDate: maceDeath === 'Yes' ? maceDeathDate : undefined,
+        maceDeathLocation: maceDeath === 'Yes' ? maceDeathLocation : undefined,
+        maceDeathReason: maceDeath === 'Yes' ? maceDeathReason : undefined,
+        hospNote: maceHospitalization === 'Yes' ? hospNote : undefined,
+        strokeNote: maceStroke === 'Yes' ? strokeNote : undefined,
+        bleedNote: maceMajorBleed === 'Yes' ? bleedNote : undefined,
+        arrhythmiaNote: maceSevereArrhythmia === 'Yes' ? arrhythmiaNote : undefined,
+        procedureNote: maceProcedures === 'Yes' ? procedureNote : undefined,
+        otherNote: maceOther === 'Yes' ? otherNote : undefined,
+        deathNote: maceDeath === 'Yes' ? deathNote : undefined,
+        clinicalNotes: finalClinicalNotes
+      },
+      investigations: {
+        vacPneumococcal: (vacPneumococcal || vacPneumococcalDate) ? 'Yes' : null,
+        vacPneumococcalDate: vacPneumococcalDate || null,
+        vacInfluenza: (vacInfluenza || vacInfluenzaDate) ? 'Yes' : null,
+        vacInfluenzaDate: vacInfluenzaDate || null,
+        bloodGroup: bloodGroup || null,
+        labTests: finalLabTests,
+        ecgDate,
+        ecgQrsDuration,
+        ecgRhythm,
+        ecgRhythmOther,
+        ecgAvConduction,
+        ecgQWaves,
+        ecgQWavesLeads,
+        ecgBlockages,
+        ecgBlockagesOther,
+        lbbb: ecgBlockages === 'LBBB',
+        rbbb: ecgBlockages === 'RBBB',
+        blockOther: ecgBlockages === 'Other',
+        blockOtherDetails: ecgBlockages === 'Other' ? ecgBlockagesOther : null,
+        ecg_lbbb: ecgBlockages ? (ecgBlockages === 'LBBB' ? 'Yes' : 'No') : null,
+        ecg_rbbb: ecgBlockages ? (ecgBlockages === 'RBBB' ? 'Yes' : 'No') : null,
+        ecg_block_other: ecgBlockages ? (ecgBlockages === 'Other' ? 'Yes' : 'No') : null,
+        ecg_block_other_details: ecgBlockages === 'Other' ? ecgBlockagesOther : null,
+        ecgExtraBeats,
+        ecgQt,
+        ecgQtc,
+        cxrDate,
+        cxrCtRatio,
+        cxrPvh,
+        cxrPulmonaryEdema,
+        cxrPleuralEffusion,
+        cxrOthers,
+        echoDate,
+        echoEfPercent,
+        echoEaRatio,
+        echoRvTapsv,
+        echoEePrimeRatio,
+        echoEDecelTime,
+        echoLaDimension,
+        echoLvSystole,
+        echoLvDiastole,
+        echoMrMitralRegurg,
+        echoOtherValves,
+        echoRvSystolicPressure,
+        echoRvFunction,
+        echoRwmi,
+        holterDate,
+        holterVpcChecked,
+        holterVentricularArrhythmia,
+        holterAtrialArrhythmias,
+        holterHrv,
+        stressStatus,
+        stressDate,
+        stressMets,
+        stressTargetHr,
+        stressIschemicChanges,
+        stressArrhythmias,
+        mriLvef,
+        mriScar,
+        mriDate,
+        petDate,
+        sixMwtStatus,
+        sixMwtDate,
+        sixMwtDistance,
+        sixMwtHrRecovery,
+        sixMwtNotDoneReason,
+        anaerobicDate,
+        angioStatus,
+        angioDate,
+        angioFinding,
+        biopsyStatus,
+        biopsyDate
+      },
+      medicalTherapy: {
+        recommended_consults: recommendedConsults || null,
+        drug_intolerance_contraindications: drugIntoleranceContraindications || null,
+        carvedilol: (carvedilol === 'Yes' || carvedilolDose) ? 'Yes' : (carvedilol === 'No' ? 'No' : null),
+        carvedilol_dose: carvedilolDose || null,
+        bisoprolol: (bisoprolol === 'Yes' || bisoprololDose) ? 'Yes' : (bisoprolol === 'No' ? 'No' : null),
+        bisoprolol_dose: bisoprololDose || null,
+        metoprolol_succinate: (metoprololSuccinate === 'Yes' || metoprololSuccinateDose) ? 'Yes' : (metoprololSuccinate === 'No' ? 'No' : null),
+        metoprolol_succinate_dose: metoprololSuccinateDose || null,
+        nebivolol: (nebivolol === 'Yes' || nebivololDose) ? 'Yes' : (nebivolol === 'No' ? 'No' : null),
+        nebivolol_dose: nebivololDose || null,
+        beta_blocker_other: (betaBlockerOther === 'Yes' || betaBlockerOtherDose || betaBlockerOtherName) ? 'Yes' : (betaBlockerOther === 'No' ? 'No' : null),
+        beta_blocker_other_name: betaBlockerOtherName || null,
+        beta_blocker_other_dose: betaBlockerOtherDose || null,
+        beta_not_used_bradycardia: toNullableYesNo(betaNotUsedBradycardia),
+        beta_not_used_heart_blocks: toNullableYesNo(betaNotUsedHeartBlocks),
+        beta_not_used_copd_asthma: toNullableYesNo(betaNotUsedCopdAsthma),
+        beta_not_used_hypotension: toNullableYesNo(betaNotUsedHypotension),
+        beta_not_used_other: toNullableYesNo(betaNotUsedOther),
+        beta_not_used_other_reason: betaNotUsedOther === 'Yes' ? (betaNotUsedOtherReason || null) : null,
+        enalapril: (enalapril === 'Yes' || enalaprilDose) ? 'Yes' : (enalapril === 'No' ? 'No' : null),
+        enalapril_dose: enalaprilDose || null,
+        ramipril: (ramipril === 'Yes' || ramiprilDose) ? 'Yes' : (ramipril === 'No' ? 'No' : null),
+        ramipril_dose: ramiprilDose || null,
+        lisinopril: (lisinopril === 'Yes' || lisinoprilDose) ? 'Yes' : (lisinopril === 'No' ? 'No' : null),
+        lisinopril_dose: lisinoprilDose || null,
+        perindopril: (perindopril === 'Yes' || perindoprilDose) ? 'Yes' : (perindopril === 'No' ? 'No' : null),
+        perindopril_dose: perindoprilDose || null,
+        ace_other: (aceOther === 'Yes' || aceOtherDose || aceOtherName) ? 'Yes' : (aceOther === 'No' ? 'No' : null),
+        ace_other_name: aceOtherName || null,
+        ace_other_dose: aceOtherDose || null,
+        ace_not_used_elevated_creatinine: toNullableYesNo(aceNotUsedElevatedCreatinine),
+        ace_not_used_hyperkalemia: toNullableYesNo(aceNotUsedHyperkalemia),
+        ace_not_used_cough: toNullableYesNo(aceNotUsedCough),
+        ace_not_used_hypotension: toNullableYesNo(aceNotUsedHypotension),
+        ace_not_used_other: toNullableYesNo(aceNotUsedOther),
+        ace_not_used_other_reason: aceNotUsedOther === 'Yes' ? (aceNotUsedOtherReason || null) : null,
+        valsartan: (valsartan === 'Yes' || valsartanDose) ? 'Yes' : (valsartan === 'No' ? 'No' : null),
+        valsartan_dose: valsartanDose || null,
+        losartan: (losartan === 'Yes' || losartanDose) ? 'Yes' : (losartan === 'No' ? 'No' : null),
+        losartan_dose: losartanDose || null,
+        telmisartan: (telmisartan === 'Yes' || telmisartanDose) ? 'Yes' : (telmisartan === 'No' ? 'No' : null),
+        telmisartan_dose: telmisartanDose || null,
+        olmesartan: (olmesartan === 'Yes' || olmesartanDose) ? 'Yes' : (olmesartan === 'No' ? 'No' : null),
+        olmesartan_dose: olmesartanDose || null,
+        arb_other: (arbOther === 'Yes' || arbOtherDose || arbOtherName) ? 'Yes' : (arbOther === 'No' ? 'No' : null),
+        arb_other_name: arbOtherName || null,
+        arb_other_dose: arbOtherDose || null,
+        arb_not_used_elevated_creatinine: toNullableYesNo(arbNotUsedElevatedCreatinine),
+        arb_not_used_hyperkalemia: toNullableYesNo(arbNotUsedHyperkalemia),
+        arb_not_used_hypotension: toNullableYesNo(arbNotUsedHypotension),
+        arb_not_used_other: toNullableYesNo(arbNotUsedOther),
+        arb_not_used_other_reason: arbNotUsedOther === 'Yes' ? (arbNotUsedOtherReason || null) : null,
+        spironolactone: (spironolactone === 'Yes' || spironolactoneDose) ? 'Yes' : (spironolactone === 'No' ? 'No' : null),
+        spironolactone_dose: spironolactoneDose || null,
+        eplerenone: (eplerenone === 'Yes' || eplerenoneDose) ? 'Yes' : (eplerenone === 'No' ? 'No' : null),
+        eplerenone_dose: eplerenoneDose || null,
+        aldosterone_not_used_hyperkalemia: toNullableYesNo(aldosteroneNotUsedHyperkalemia),
+        aldosterone_not_used_hyponatremia: toNullableYesNo(aldosteroneNotUsedHyponatremia),
+        aldosterone_not_used_elevated_creatinine: toNullableYesNo(aldosteroneNotUsedElevatedCreatinine),
+        aldosterone_not_used_other: toNullableYesNo(aldosteroneNotUsedOther),
+        aldosterone_not_used_other_reason: aldosteroneNotUsedOther === 'Yes' ? (aldosteroneNotUsedOtherReason || null) : null,
+        hydralazine: (hydralazine === 'Yes' || hydralazineDose || hydralazineName) ? 'Yes' : (hydralazine === 'No' ? 'No' : null),
+        hydralazine_name: hydralazineName || null,
+        hydralazine_dose: hydralazineDose || null,
+        nitrate_1: (nitrate1 === 'Yes' || nitrate1Dose || nitrate1Name) ? 'Yes' : (nitrate1 === 'No' ? 'No' : null),
+        nitrate_1_name: nitrate1Name || null,
+        nitrate_1_dose: nitrate1Dose || null,
+        nitrate_2: (nitrate2 === 'Yes' || nitrate2Dose || nitrate2Name) ? 'Yes' : (nitrate2 === 'No' ? 'No' : null),
+        nitrate_2_name: nitrate2Name || null,
+        nitrate_2_dose: nitrate2Dose || null,
+        warfarin: (warfarin === 'Yes' || warfarinInr || warfarinTargetInr) ? 'Yes' : (warfarin === 'No' ? 'No' : null),
+        warfarin_inr: warfarinInr || null,
+        warfarin_target_inr: warfarinTargetInr || null,
+        vitamin_k_inhibitor: (vitaminKInhibitor === 'Yes' || vitaminKInhibitorDose || vitaminKInhibitorName) ? 'Yes' : (vitaminKInhibitor === 'No' ? 'No' : null),
+        vitamin_k_inhibitor_name: vitaminKInhibitorName || null,
+        vitamin_k_inhibitor_dose: vitaminKInhibitorDose || null,
+        noac: (noac === 'Yes' || noacDose || noacName) ? 'Yes' : (noac === 'No' ? 'No' : null),
+        noac_name: noacName || null,
+        noac_dose: noacDose || null,
+        acitrom: (acitrom === 'Yes' || acitromDose) ? 'Yes' : (acitrom === 'No' ? 'No' : null),
+        acitrom_dose: acitromDose || null,
+        ufh: (ufh === 'Yes' || ufhDose) ? 'Yes' : (ufh === 'No' ? 'No' : null),
+        ufh_dose: ufhDose || null,
+        lmwh: (lmwh === 'Yes' || lmwhDose) ? 'Yes' : (lmwh === 'No' ? 'No' : null),
+        lmwh_dose: lmwhDose || null,
+        aspirin: (aspirin === 'Yes' || aspirinDose) ? 'Yes' : (aspirin === 'No' ? 'No' : null),
+        aspirin_dose: aspirinDose || null,
+        clopidogrel: (clopidogrel === 'Yes' || clopidogrelDose) ? 'Yes' : (clopidogrel === 'No' ? 'No' : null),
+        clopidogrel_dose: clopidogrelDose || null,
+        prasugrel: (prasugrel === 'Yes' || prasugrelDose) ? 'Yes' : (prasugrel === 'No' ? 'No' : null),
+        prasugrel_dose: prasugrelDose || null,
+        ticagrelor: (ticagrelor === 'Yes' || ticagrelorDose) ? 'Yes' : (ticagrelor === 'No' ? 'No' : null),
+        ticagrelor_dose: ticagrelorDose || null,
+        amiodarone: (amiodarone === 'Yes' || amiodaroneDose) ? 'Yes' : (amiodarone === 'No' ? 'No' : null),
+        amiodarone_dose: amiodaroneDose || null,
+        antiarrhythmic_other: (antiarrhythmicOther === 'Yes' || antiarrhythmicOtherDose || antiarrhythmicOtherName) ? 'Yes' : (antiarrhythmicOther === 'No' ? 'No' : null),
+        antiarrhythmic_other_name: antiarrhythmicOtherName || null,
+        antiarrhythmic_other_dose: antiarrhythmicOtherDose || null,
+        furosemide: (furosemide === 'Yes' || furosemideDose) ? 'Yes' : (furosemide === 'No' ? 'No' : null),
+        furosemide_dose: furosemideDose || null,
+        torsemide: (torsemide === 'Yes' || torsemideDose) ? 'Yes' : (torsemide === 'No' ? 'No' : null),
+        torsemide_dose: torsemideDose || null,
+        metolazone: (metolazone === 'Yes' || metolazoneDose) ? 'Yes' : (metolazone === 'No' ? 'No' : null),
+        metolazone_dose: metolazoneDose || null,
+        diuretic_other: (diureticOther === 'Yes' || diureticOtherDose || diureticOtherName) ? 'Yes' : (diureticOther === 'No' ? 'No' : null),
+        diuretic_other_name: diureticOtherName || null,
+        diuretic_other_dose: diureticOtherDose || null,
+        diuretic_not_used_hyponatremia: toNullableYesNo(diureticNotUsedHyponatremia),
+        diuretic_not_used_hypokalemia: toNullableYesNo(diureticNotUsedHypokalemia),
+        diuretic_not_used_worsening_renal_failure: toNullableYesNo(diureticNotUsedWorseningRenalFailure),
+        diuretic_not_used_hypotension: toNullableYesNo(diureticNotUsedHypotension),
+        diuretic_not_used_other: toNullableYesNo(diureticNotUsedOther),
+        diuretic_not_used_other_reason: diureticNotUsedOther === 'Yes' ? (diureticNotUsedOtherReason || null) : null,
+        digoxin: (digoxin === 'Yes' || digoxinDose || digoxinName) ? 'Yes' : (digoxin === 'No' ? 'No' : null),
+        digoxin_name: digoxinName || null,
+        digoxin_dose: digoxinDose || null,
+        ivabradine: (ivabradine === 'Yes' || ivabradineDose) ? 'Yes' : (ivabradine === 'No' ? 'No' : null),
+        ivabradine_dose: ivabradineDose || null,
+        atorvastatin: (atorvastatin === 'Yes' || atorvastatinDose) ? 'Yes' : (atorvastatin === 'No' ? 'No' : null),
+        atorvastatin_dose: atorvastatinDose || null,
+        simvastatin: (simvastatin === 'Yes' || simvastatinDose) ? 'Yes' : (simvastatin === 'No' ? 'No' : null),
+        simvastatin_dose: simvastatinDose || null,
+        rosuvastatin: (rosuvastatin === 'Yes' || rosuvastatinDose) ? 'Yes' : (rosuvastatin === 'No' ? 'No' : null),
+        rosuvastatin_dose: rosuvastatinDose || null,
+        sulfonylureas: (sulfonylureas === 'Yes' || sulfonylureasDose) ? 'Yes' : (sulfonylureas === 'No' ? 'No' : null),
+        sulfonylureas_dose: sulfonylureasDose || null,
+        metformin: (metformin === 'Yes' || metforminDose) ? 'Yes' : (metformin === 'No' ? 'No' : null),
+        metformin_dose: metforminDose || null,
+        glitazone: (glitazone === 'Yes' || glitazoneDose) ? 'Yes' : (glitazone === 'No' ? 'No' : null),
+        glitazone_dose: glitazoneDose || null,
+        gliptin: (gliptin === 'Yes' || gliptinDose) ? 'Yes' : (gliptin === 'No' ? 'No' : null),
+        gliptin_dose: gliptinDose || null,
+        acarbose_derivative: (acarboseDerivative === 'Yes' || acarboseDerivativeDose) ? 'Yes' : (acarboseDerivative === 'No' ? 'No' : null),
+        acarbose_derivative_dose: acarboseDerivativeDose || null,
+        human_insulin: (humanInsulin === 'Yes' || humanInsulinDose) ? 'Yes' : (humanInsulin === 'No' ? 'No' : null),
+        human_insulin_dose: humanInsulinDose || null,
+        synthetic_insulin: (syntheticInsulin === 'Yes' || syntheticInsulinDose) ? 'Yes' : (syntheticInsulin === 'No' ? 'No' : null),
+        synthetic_insulin_dose: syntheticInsulinDose || null,
+        antihypertensive: (antihypertensive === 'Yes' || antihypertensiveDose || antihypertensiveName) ? 'Yes' : (antihypertensive === 'No' ? 'No' : null),
+        antihypertensive_name: antihypertensiveName || null,
+        antihypertensive_dose: antihypertensiveDose || null,
+        thyroxine: (thyroxine === 'Yes' || thyroxineDose) ? 'Yes' : (thyroxine === 'No' ? 'No' : null),
+        thyroxine_dose: thyroxineDose || null,
+        other_medication_1: (otherMedication1 === 'Yes' || otherMedication1Dose || otherMedication1Name) ? 'Yes' : (otherMedication1 === 'No' ? 'No' : null),
+        other_medication_1_name: otherMedication1Name || null,
+        other_medication_1_dose: otherMedication1Dose || null,
+        other_medication_2: (otherMedication2 === 'Yes' || otherMedication2Dose || otherMedication2Name) ? 'Yes' : (otherMedication2 === 'No' ? 'No' : null),
+        other_medication_2_name: otherMedication2Name || null,
+        other_medication_2_dose: otherMedication2Dose || null,
+        other_medication_3: (otherMedication3 === 'Yes' || otherMedication3Dose || otherMedication3Name) ? 'Yes' : (otherMedication3 === 'No' ? 'No' : null),
+        other_medication_3_name: otherMedication3Name || null,
+        other_medication_3_dose: otherMedication3Dose || null,
+        other_medication_4: (otherMedication4 === 'Yes' || otherMedication4Dose || otherMedication4Name) ? 'Yes' : (otherMedication4 === 'No' ? 'No' : null),
+        other_medication_4_name: otherMedication4Name || null,
+        other_medication_4_dose: otherMedication4Dose || null
+      },
+      deviceTherapy: {
+        current_device_none: toNullableYesNo(currentDeviceNone),
+        current_device_yes: toNullableYesNo(currentDeviceYes),
+        current_crt_p: toNullableYesNo(currentCrtP),
+        current_crt_d: toNullableYesNo(currentCrtD),
+        current_icd_sc: toNullableYesNo(currentIcdSc),
+        current_icd_dc: toNullableYesNo(currentIcdDc),
+        current_dual_chamber_pacemaker: toNullableYesNo(currentDualChamberPacemaker),
+        current_single_chamber_pacemaker: toNullableYesNo(currentSingleChamberPacemaker),
+        current_device_other: toNullableYesNo(currentDeviceOther),
+        current_device_other_name: currentDeviceOther === 'Yes' ? (currentDeviceOtherName || null) : null,
+        current_device_brand: currentDeviceBrand || null,
+        eligible_no: toNullableYesNo(eligibleNo),
+        eligible_yes: toNullableYesNo(eligibleYes),
+        eligible_crt_p: toNullableYesNo(eligibleCrtP),
+        eligible_crt_d: toNullableYesNo(eligibleCrtD),
+        eligible_icd_sc: toNullableYesNo(eligibleIcdSc),
+        eligible_icd_dc: toNullableYesNo(eligibleIcdDc),
+        eligible_dual_chamber_pacemaker: toNullableYesNo(eligibleDualChamberPacemaker),
+        eligible_single_chamber_pacemaker: toNullableYesNo(eligibleSingleChamberPacemaker),
+        eligible_other: toNullableYesNo(eligibleOther),
+        eligible_other_name: eligibleOther === 'Yes' ? (eligibleOtherName || null) : null,
+        eligible_device_brand: eligibleDeviceBrand || null,
+        patient_acceptance_yes: toNullableYesNo(patientAcceptanceYes),
+        patient_acceptance_no: toNullableYesNo(patientAcceptanceNo),
+        patient_acceptance_reason: patientAcceptanceNo === 'Yes' ? (patientAcceptanceReason || null) : null,
+        implant_date: implantDate || null,
+        icd_shock: (icdShock === 'Yes' || numberOfShocks !== '' || appropriateShocks !== '' || inappropriateShocks !== '' || causeOfShocks !== '') ? 'Yes' : (icdShock === 'No' ? 'No' : null),
+        number_of_shocks: numberOfShocks !== '' ? Number(numberOfShocks) : null,
+        appropriate_shocks: appropriateShocks !== '' ? Number(appropriateShocks) : null,
+        inappropriate_shocks: inappropriateShocks !== '' ? Number(inappropriateShocks) : null,
+        cause_of_shocks: causeOfShocks || null,
+        atp: (atp === 'Yes' || atpTimes !== '' || atpSuccessAlways === 'Yes' || atpSuccessMostTimes === 'Yes' || atpSuccessSometimes === 'Yes' || atpSuccessNotSuccessful === 'Yes') ? 'Yes' : (atp === 'No' ? 'No' : null),
+        atp_times: atpTimes !== '' ? Number(atpTimes) : null,
+        atp_success_always: toNullableYesNo(atpSuccessAlways),
+        atp_success_most_times: toNullableYesNo(atpSuccessMostTimes),
+        atp_success_sometimes: toNullableYesNo(atpSuccessSometimes),
+        atp_success_not_successful: toNullableYesNo(atpSuccessNotSuccessful),
+        biv_pacing_percent: bivPacingPercent !== '' ? Number(bivPacingPercent) : null,
+        afib_burden: afibBurden || null,
+        nsvt_episodes: nsvtEpisodes !== '' ? Number(nsvtEpisodes) : null,
+        svt_episodes: svtEpisodes !== '' ? Number(svtEpisodes) : null,
+        device_volume_alert: deviceVolumeAlert || null,
+        notes: deviceNotes || null
+      },
+      patientEducation: {
+        diet_2000mg_salt_restriction: toNullableYesNo(eduDiet),
+        exercise_activity_promoted: toNullableYesNo(eduExercise),
+        daily_weight_monitoring: toNullableYesNo(eduWeight),
+        disease_process_explained: toNullableYesNo(eduDisease),
+        smoking_cessation: toNullableYesNo(eduSmoking),
+        alcohol_cessation: toNullableYesNo(eduAlcohol),
+        medication_compliance: toNullableYesNo(eduCompliance),
+        worsened_symptoms_education: toNullableYesNo(eduWorsened),
+        device_therapy_education: toNullableYesNo(eduDevice),
+        education_other: toNullableYesNo(eduOther),
+        education_other_details: eduOther === 'Yes' ? (eduOtherDetails || null) : null
+      },
+      recommendations: {
+        fluid_and_diet: (recFluidDiet === 'Yes' || (recFluidDietDetails && String(recFluidDietDetails).trim() !== '')) ? 'Yes' : (recFluidDiet === 'No' ? 'No' : null),
+        fluid_and_diet_details: recFluidDietDetails || null,
+        fluidAndDiet: recFluidDietDetails || null,
+        exercise: (recExercise === 'Yes' || (recExerciseDetails && String(recExerciseDetails).trim() !== '')) ? 'Yes' : (recExercise === 'No' ? 'No' : null),
+        exercise_details: recExerciseDetails || null,
+        yoga: (recYoga === 'Yes' || (recYogaDetails && String(recYogaDetails).trim() !== '')) ? 'Yes' : (recYoga === 'No' ? 'No' : null),
+        yoga_details: recYogaDetails || null,
+        smoking_cessation: (recSmokingCessation === 'Yes' || (recSmokingCessationDetails && String(recSmokingCessationDetails).trim() !== '')) ? 'Yes' : (recSmokingCessation === 'No' ? 'No' : null),
+        smoking_cessation_details: recSmokingCessationDetails || null,
+        stress_management: (recStressManagement === 'Yes' || (recStressManagementDetails && String(recStressManagementDetails).trim() !== '')) ? 'Yes' : (recStressManagement === 'No' ? 'No' : null),
+        stress_management_details: recStressManagementDetails || null,
+        drugs: (recDrugs === 'Yes' || (recDrugsDetails && String(recDrugsDetails).trim() !== '')) ? 'Yes' : (recDrugs === 'No' ? 'No' : null),
+        drugs_details: recDrugsDetails || null,
+        investigations: (recInvestigations === 'Yes' || (recInvestigationsDetails && String(recInvestigationsDetails).trim() !== '')) ? 'Yes' : (recInvestigations === 'No' ? 'No' : null),
+        investigations_details: recInvestigationsDetails || null,
+        procedures: (recProcedures === 'Yes' || (recProceduresDetails && String(recProceduresDetails).trim() !== '')) ? 'Yes' : (recProcedures === 'No' ? 'No' : null),
+        procedures_details: recProceduresDetails || null,
+        other_recommendation: (recOther === 'Yes' || (recOtherDetails && String(recOtherDetails).trim() !== '')) ? 'Yes' : (recOther === 'No' ? 'No' : null),
+        other_recommendation_details: recOtherDetails || null
+      },
+      followupAssessment: followupAssessmentRef.current?.getAssessmentPayload() || followupAssessment || null
+    };
   };
-};
 
   const isFormCompletelyEmpty = () => {
     const isValFilled = (val) => {
@@ -3101,6 +3119,23 @@ const hf = forwardRef(function hf(
       showDuplicateModal('visit_id', 'Visit ID / IP No');
       return;
     }
+    if (historyPastMi === 'Yes' && pastMiYearsAgo !== '' && pastMiYearsAgo !== null && pastMiYearsAgo !== undefined) {
+      const years = Number(pastMiYearsAgo);
+      if (isNaN(years) || years >= 125 || years < 0) {
+        alert('No. of years ago for Past MI must be less than 125 years.');
+        setFormErrors(prev => ({ ...prev, pastMiYearsAgo: 'Must be less than 125 years.' }));
+        return;
+      }
+    }
+    if (maceDeath === 'Yes' && maceDeathDate) {
+      const todayStr = getLocalDateString();
+      const parsedDeathDate = String(maceDeathDate).split('T')[0];
+      if (parsedDeathDate > todayStr) {
+        alert('Date of death cannot be in the future.');
+        setFormErrors(prev => ({ ...prev, maceDeathDate: 'Date of death cannot be in the future.' }));
+        return;
+      }
+    }
     if (isFormCompletelyEmpty()) {
       alert("Please fill out at least one field to submit.");
       return;
@@ -3157,6 +3192,23 @@ const hf = forwardRef(function hf(
       alert('Date of Discharge must be greater than Date of Visit / Admission.');
       setFormErrors(prev => ({ ...prev, dischargeDate: 'Discharge date must be greater than admission date.' }));
       return false;
+    }
+    if (historyPastMi === 'Yes' && pastMiYearsAgo !== '' && pastMiYearsAgo !== null && pastMiYearsAgo !== undefined) {
+      const years = Number(pastMiYearsAgo);
+      if (isNaN(years) || years >= 125 || years < 0) {
+        alert('No. of years ago for Past MI must be less than 125 years.');
+        setFormErrors(prev => ({ ...prev, pastMiYearsAgo: 'Must be less than 125 years.' }));
+        return false;
+      }
+    }
+    if (maceDeath === 'Yes' && maceDeathDate) {
+      const todayStr = getLocalDateString();
+      const parsedDeathDate = String(maceDeathDate).split('T')[0];
+      if (parsedDeathDate > todayStr) {
+        alert('Date of death cannot be in the future.');
+        setFormErrors(prev => ({ ...prev, maceDeathDate: 'Date of death cannot be in the future.' }));
+        return false;
+      }
     }
     if (!isDraft && isFormCompletelyEmpty()) {
       alert("Please fill out at least one field to submit.");
@@ -3230,15 +3282,15 @@ const hf = forwardRef(function hf(
     setPvcFrequency('Frequent');
     setDocumentedNsvt('Yes');
     setNsvtFrequency('Occasional');
-    
+
     setComorbidities(['Diabetes Mellitus', 'Hypertension', 'Associated CAD']);
     setOtherComorbidity('');
     setHasOtherComorbidity(false);
-    
+
     setRiskFactors(['Smoking', 'Alcohol']);
     setOtherRiskFactor('');
     setHasOtherRiskFactor(false);
-    
+
     setMaceHospitalization('Yes');
     setHospNote('Routine checkup');
     setMaceStroke('No');
@@ -3259,13 +3311,13 @@ const hf = forwardRef(function hf(
     setEcgExtraBeats('None');
     setEcgQt('400');
     setEcgQtc('420');
-    
+
     setCxrDate('2026-07-01');
     setCxrCtRatio('0.45');
     setCxrPvh(false);
     setCxrPulmonaryEdema(false);
     setCxrPleuralEffusion(false);
-    
+
     setEchoDate('2026-07-02');
     setChkEchoEfPercent(true);
     setEchoEfPercent('45');
@@ -3285,34 +3337,34 @@ const hf = forwardRef(function hf(
     setEchoRvSystolicPressure('30');
     setEchoRvFunction('Normal');
     setEchoRwmi('None');
-    
+
     setHolterDate('2026-07-03');
     setHolterVpcChecked(true);
     setHolterVentricularArrhythmia('Yes');
     setHolterAtrialArrhythmias('None');
     setHolterHrv('120');
-    
+
     setChkMriLvef(true);
     setMriLvef('45');
     setMriScar('Absent');
     setMriDate('2026-07-04');
-    
+
     setPetDate('2026-07-04');
-    
+
     setSixMwtStatus('Done');
     setSixMwtDate('2026-07-04');
     setSixMwtDistance('350');
     setSixMwtHrRecovery('15');
-    
+
     setAnaerobicDate('2026-07-04');
     setAngioStatus('Not Done');
     setBiopsyStatus('Not Done');
-    
+
     setVacPneumococcal(true);
     setVacPneumococcalDate('2026-07-05');
     setVacInfluenza(true);
     setVacInfluenzaDate('2026-07-05');
-    
+
     setLabTests({
       potassium: { checked: true, result: '4.2', date: '2026-07-05' },
       creatinine: { checked: true, result: '0.9', date: '2026-07-05' },
@@ -3341,24 +3393,24 @@ const hf = forwardRef(function hf(
     setMetoprololSuccinate('No');
     setNebivolol('No');
     setBetaBlockerOther('No');
-    
+
     setEnalapril('Yes');
     setEnalaprilDose('10');
     setRamipril('No');
     setLisinopril('No');
     setPerindopril('No');
     setAceOther('No');
-    
+
     setValsartan('No');
     setLosartan('No');
     setTelmisartan('No');
     setOlmesartan('No');
     setArbOther('No');
-    
+
     setSpironolactone('Yes');
     setSpironolactoneDose('25');
     setEplerenone('No');
-    
+
     setWarfarin('No');
     setVitaminKInhibitor('No');
     setNoac('No');
@@ -3366,37 +3418,37 @@ const hf = forwardRef(function hf(
     setAcitromDose('4');
     setUfh('No');
     setLmwh('No');
-    
+
     setNitrate1('Yes');
     setNitrate1Name('Isosorbide Dinitrate');
     setNitrate1Dose('30');
     setNitrate2('No');
     setNitrate2Name('');
     setNitrate2Dose('');
-    
+
     setAspirin('Yes');
     setAspirinDose('75');
     setClopidogrel('No');
     setPrasugrel('No');
     setTicagrelor('No');
-    
+
     setAmiodarone('No');
     setAntiarrhythmicOther('No');
-    
+
     setFurosemide('Yes');
     setFurosemideDose('40');
     setTorsemide('No');
     setMetolazone('No');
     setDiureticOther('No');
-    
+
     setDigoxin('No');
     setIvabradine('No');
-    
+
     setAtorvastatin('Yes');
     setAtorvastatinDose('40');
     setSimvastatin('No');
     setRosuvastatin('No');
-    
+
     setSulfonylureas('No');
     setMetformin('No');
     setGlitazone('No');
@@ -3404,12 +3456,12 @@ const hf = forwardRef(function hf(
     setAcarboseDerivative('No');
     setHumanInsulin('No');
     setSyntheticInsulin('No');
-    
+
     setOtherMedication1('No');
     setOtherMedication2('No');
     setOtherMedication3('No');
     setOtherMedication4('No');
-    
+
     setRecommendedConsults('Cardiology follow-up');
 
     // Section 7
@@ -3422,7 +3474,7 @@ const hf = forwardRef(function hf(
     setCurrentDualChamberPacemaker('No');
     setCurrentSingleChamberPacemaker('No');
     setCurrentDeviceOther('No');
-    
+
     setEligibleNo('Yes');
     setEligibleYes('No');
     setEligibleCrtP('No');
@@ -3432,7 +3484,7 @@ const hf = forwardRef(function hf(
     setEligibleDualChamberPacemaker('No');
     setEligibleSingleChamberPacemaker('No');
     setEligibleOther('No');
-    
+
     setIcdShock('No');
     setAtp('No');
 
@@ -3495,10 +3547,10 @@ const hf = forwardRef(function hf(
     const currentStep = currentStepIndex !== undefined ? (currentStepIndex < 11 ? currentStepIndex + 1 : currentStepIndex) : (activeSection + 1);
     const stepsVisited = customVisitedSteps || visitedSteps;
 
-    const isVisited = Array.isArray(stepsVisited) 
+    const isVisited = Array.isArray(stepsVisited)
       ? stepsVisited.includes(stepId) || stepsVisited.includes(stepId - 1)
       : (stepsVisited && (stepsVisited.has(stepId) || stepsVisited.has(stepId - 1)));
-    
+
     const isNavigatedAway = currentStep !== stepId;
 
     switch (stepId) {
@@ -3638,309 +3690,307 @@ const hf = forwardRef(function hf(
         </div>
       )}
       <fieldset disabled={readOnly} className={`contents border-none p-0 m-0 ${isDeleted ? 'opacity-60 pointer-events-none select-none filter grayscale-[30%]' : ''}`}>
-      <HFFormWizard
-        activeSection={activeSection}
-        onSectionChange={handleSectionChange}
-        sectionErrors={sectionErrors}
-        isSectionComplete={isSectionComplete}
-        viewMode={viewMode}
-      >
-      {/* 1. Patient Profile */}
-      <SectionCard title="1. Patient Profile">
-        <div className="flex items-center justify-between pb-2 mb-3 border-b border-slate-100">
-          <span className="text-xs font-bold text-slate-500 uppercase tracking-wide">Registry Demographics</span>
-        </div>
-
-        {/* Top Demographics Grid (4-Column Layout) */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3.5 mb-4">
-          
-          {/* HF ID */}
-          <div>
-            <label className={LABEL_STYLES}>HF Registry ID</label>
-            <input
-              type="text"
-              readOnly
-              disabled
-              value={editingRecord?.hf_registry_no || editingRecord?.hfRegistryNo || 'New'}
-              className={INPUT_DISABLED_STYLES}
-            />
-          </div>
-
-          {/* CARE MR No. */}
-          <div>
-            <label className={LABEL_STYLES}>CARE MR No.</label>
-            <input
-              type="text"
-              readOnly
-              disabled
-              value={patient.mrNo || '—'}
-              className={INPUT_DISABLED_STYLES}
-            />
-          </div>
-
-          {/* Visit Type */}
-          <div className="sm:col-span-2 md:col-span-2">
-            <RadioGroup theme="hf" readOnly={readOnly}
-              id="visitType"
-              label="Visit Type"
-              name="hf-visit-type"
-              value={visitType}
-              onChange={setVisitType}
-              options={['Inpatient', 'Outpatient', 'Home']}
-              columns={3}
-              error={formErrors.visitType}
-            />
-          </div>
-
-          {/* Visit ID */}
-          <div>
-            <div className="flex justify-between items-center mb-1">
-              <label className={LABEL_STYLES}>Visit ID / IP No</label>
-              {!readOnly && (
-                <span className={`text-[10px] select-none ${
-                  Math.max(0, 10 - (visitId || '').length) <= 3
-                    ? 'text-rose-500 font-bold animate-pulse'
-                    : 'text-slate-400 font-medium'
-                }`}>
-                  {Math.max(0, 10 - (visitId || '').length)} left
-                </span>
-              )}
+        <HFFormWizard
+          activeSection={activeSection}
+          onSectionChange={handleSectionChange}
+          sectionErrors={sectionErrors}
+          isSectionComplete={isSectionComplete}
+          viewMode={viewMode}
+        >
+          {/* 1. Patient Profile */}
+          <SectionCard title="1. Patient Profile">
+            <div className="flex items-center justify-between pb-2 mb-3 border-b border-slate-100">
+              <span className="text-xs font-bold text-slate-500 uppercase tracking-wide">Registry Demographics</span>
             </div>
-            <div className="relative">
-              <input
-                id="visit_id"
-                name="visit_id"
-                data-field="visit_id"
-                type="text"
-                readOnly={readOnly}
-                value={visitId || ''}
-                maxLength={10}
-                onChange={(e) => {
-                  setVisitId(e.target.value.slice(0, 10));
-                  clearUniqueError('visit_id');
-                }}
-                onBlur={() => {
-                  if (visitId && String(visitId).trim()) {
-                    verifyFieldUnique('visit_id', {
-                      table: 'hf_administrative',
-                      column: 'visit_id',
-                      value: visitId,
-                      excludeId: currentHfId,
-                      label: 'Visit ID'
-                    });
+
+            {/* Top Demographics Grid (4-Column Layout) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3.5 mb-4">
+
+              {/* HF ID */}
+              <div>
+                <label className={LABEL_STYLES}>HF Registry ID</label>
+                <input
+                  type="text"
+                  readOnly
+                  disabled
+                  value={editingRecord?.hf_registry_no || editingRecord?.hfRegistryNo || 'New'}
+                  className={INPUT_DISABLED_STYLES}
+                />
+              </div>
+
+              {/* CARE MR No. */}
+              <div>
+                <label className={LABEL_STYLES}>CARE MR No.</label>
+                <input
+                  type="text"
+                  readOnly
+                  disabled
+                  value={patient.mrNo || '—'}
+                  className={INPUT_DISABLED_STYLES}
+                />
+              </div>
+
+              {/* Visit Type */}
+              <div className="sm:col-span-2 md:col-span-2">
+                <RadioGroup theme="hf" readOnly={readOnly}
+                  id="visitType"
+                  label="Visit Type"
+                  name="hf-visit-type"
+                  value={visitType}
+                  onChange={setVisitType}
+                  options={['Inpatient', 'Outpatient', 'Home']}
+                  columns={3}
+                  error={formErrors.visitType}
+                />
+              </div>
+
+              {/* Visit ID */}
+              <div>
+                <div className="flex justify-between items-center mb-1">
+                  <label className={LABEL_STYLES}>Visit ID / IP No</label>
+                  {!readOnly && (
+                    <span className={`text-[10px] select-none ${Math.max(0, 10 - (visitId || '').length) <= 3
+                      ? 'text-rose-500 font-bold animate-pulse'
+                      : 'text-slate-400 font-medium'
+                      }`}>
+                      {Math.max(0, 10 - (visitId || '').length)} left
+                    </span>
+                  )}
+                </div>
+                <div className="relative">
+                  <input
+                    id="visit_id"
+                    name="visit_id"
+                    data-field="visit_id"
+                    type="text"
+                    readOnly={readOnly}
+                    value={visitId || ''}
+                    maxLength={10}
+                    onChange={(e) => {
+                      setVisitId(e.target.value.slice(0, 10));
+                      clearUniqueError('visit_id');
+                    }}
+                    onBlur={() => {
+                      if (visitId && String(visitId).trim()) {
+                        verifyFieldUnique('visit_id', {
+                          table: 'hf_administrative',
+                          column: 'visit_id',
+                          value: visitId,
+                          excludeId: currentHfId,
+                          label: 'Visit ID'
+                        });
+                      }
+                    }}
+                    placeholder="E.g. 1"
+                    className={`w-full p-2 border rounded-md text-xs font-medium text-slate-900 font-mono pr-8 ${uniqueErrors.visit_id
+                      ? 'border-red-500 bg-red-50/50 focus:ring-red-500 focus:border-red-500'
+                      : 'border-slate-300 focus:border-teal-600 focus:ring-teal-600 focus:outline-none'
+                      }`}
+                  />
+                  {uniqueLoading.visit_id && (
+                    <Loader2 className="w-4 h-4 text-teal-600 animate-spin absolute right-2.5 top-2.5" />
+                  )}
+                </div>
+                {uniqueErrors.visit_id && (
+                  <span className="text-red-500 text-[10px] block mt-1 font-bold flex items-center gap-1">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    {uniqueErrors.visit_id}
+                  </span>
+                )}
+              </div>
+
+              {/* Patient Name */}
+              <div className="sm:col-span-2 md:col-span-2">
+                <label className={LABEL_STYLES}>Patient Name</label>
+                <input
+                  type="text"
+                  readOnly
+                  disabled
+                  value={patient.name || '—'}
+                  className={INPUT_DISABLED_STYLES}
+                />
+              </div>
+
+              {/* Gender */}
+              <div>
+                <label className={LABEL_STYLES}>Gender</label>
+                <input
+                  type="text"
+                  readOnly
+                  disabled
+                  value={patient.gender || '—'}
+                  className={INPUT_DISABLED_STYLES}
+                />
+              </div>
+
+              {/* Age & Date of Birth */}
+              <div>
+                <label className={LABEL_STYLES}>Age & Date of Birth</label>
+                <input
+                  type="text"
+                  readOnly
+                  disabled
+                  value={`${patientAge ?? '—'} yrs / ${patient.dob ? formatDateForDisplay(patient.dob) : '—'}`}
+                  className={INPUT_DISABLED_STYLES}
+                />
+              </div>
+
+              {/* Phone No */}
+              <div>
+                <label className={LABEL_STYLES}>Phone No.</label>
+                <input
+                  type="text"
+                  readOnly
+                  disabled
+                  value={patient.phone || '—'}
+                  className={INPUT_DISABLED_STYLES}
+                />
+              </div>
+
+              {/* Education Level */}
+              <div>
+                <label className={LABEL_STYLES}>Highest Education</label>
+                <input
+                  type="text"
+                  readOnly
+                  disabled
+                  value={patient.higherEducation || highestEducation || '—'}
+                  className={INPUT_DISABLED_STYLES}
+                />
+              </div>
+
+              {/* Occupation */}
+              <div>
+                <label className={LABEL_STYLES}>Occupation</label>
+                <input
+                  type="text"
+                  readOnly
+                  disabled
+                  value={patient.occupation || occupation || '—'}
+                  className={INPUT_DISABLED_STYLES}
+                />
+              </div>
+
+              {/* Monthly Income */}
+              <div>
+                <TextInput readOnly={readOnly}
+                  id="monthlyIncome"
+                  label="Monthly Income"
+                  value={monthlyIncome}
+                  maxLength={15}
+                  onChange={(val) => handleFieldChange('monthlyIncome', val, setMonthlyIncome, setMonthlyIncomeError)}
+                  placeholder="E.g. 10,000"
+                  validateAlphabetical={false}
+                  error={monthlyIncomeError}
+                />
+              </div>
+
+              {/* Address */}
+              <div className="sm:col-span-2 md:col-span-4">
+                <label className={LABEL_STYLES}>Address</label>
+                <input
+                  type="text"
+                  readOnly
+                  disabled
+                  value={patient.address || address || editingRecord?.address || editingRecord?.patient?.address || '—'}
+                  className={INPUT_DISABLED_STYLES}
+                />
+              </div>
+
+              {/* Caregiver Details */}
+              <div>
+                <TextInput readOnly={readOnly}
+                  id="caregiverName"
+                  label="Caregiver Name"
+                  value={caregiverName}
+                  maxLength={50}
+                  onChange={(val) => handleFieldChange('caregiverName', val, setCaregiverName, setCaregiverNameError)}
+                  placeholder="Caregiver Name"
+                  error={formErrors.caregiverName || caregiverNameError}
+                />
+              </div>
+
+              <div>
+                <TextInput readOnly={readOnly}
+                  id="caregiverRelationship"
+                  label="Relationship to Patient"
+                  value={caregiverRelationship}
+                  maxLength={30}
+                  onChange={setCaregiverRelationship}
+                  placeholder=""
+                  error={formErrors.caregiverRelationship}
+                />
+              </div>
+
+              <div>
+                <TextInput readOnly={readOnly}
+                  id="caregiverPhone"
+                  label="Caregiver Phone No."
+                  value={caregiverPhone}
+                  onChange={(val) => handleFieldChange('caregiverPhone', val, setCaregiverPhone, setCaregiverPhoneError)}
+                  placeholder="Caregiver Phone number"
+                  error={formErrors.caregiverPhone || caregiverPhoneError}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 mb-4">
+              <RadioGroup theme="hf" readOnly={readOnly}
+                id="insuranceMode"
+                label="Insurance / Payment Mode"
+                name="hf-insurance"
+                value={insuranceMode}
+                onChange={setInsuranceMode}
+                options={INSURANCE_OPTIONS}
+                columns={5}
+                error={formErrors.insuranceMode}
+              />
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+              <DateInput readOnly={readOnly}
+                id="assessmentDate"
+                label="Date of Visit / Hospitalization"
+                value={assessmentDate}
+                onChange={(val) => {
+                  setAssessmentDate(val);
+                  if (dischargeDate && val && new Date(dischargeDate) <= new Date(val)) {
+                    alert('Date of Discharge must be greater than Date of Visit / Admission.');
+                    setFormErrors(prev => ({ ...prev, dischargeDate: 'Discharge date must be greater than admission date.' }));
+                  } else {
+                    setFormErrors(prev => ({ ...prev, dischargeDate: undefined }));
                   }
                 }}
-                placeholder="E.g. 1"
-                className={`w-full p-2 border rounded-md text-xs font-medium text-slate-900 font-mono pr-8 ${
-                  uniqueErrors.visit_id
-                    ? 'border-red-500 bg-red-50/50 focus:ring-red-500 focus:border-red-500'
-                    : 'border-slate-300 focus:border-teal-600 focus:ring-teal-600 focus:outline-none'
-                }`}
+                error={formErrors.assessmentDate}
               />
-              {uniqueLoading.visit_id && (
-                <Loader2 className="w-4 h-4 text-teal-600 animate-spin absolute right-2.5 top-2.5" />
-              )}
+              <DateInput readOnly={readOnly}
+                id="dischargeDate"
+                label="Date of Discharge"
+                value={dischargeDate}
+                min={assessmentDate || undefined}
+                onChange={(val) => {
+                  setDischargeDate(val);
+                  if (assessmentDate && val && new Date(val) <= new Date(assessmentDate)) {
+                    alert('Date of Discharge must be greater than Date of Visit / Admission.');
+                    setFormErrors(prev => ({ ...prev, dischargeDate: 'Discharge date must be greater than admission date.' }));
+                  } else {
+                    setFormErrors(prev => ({ ...prev, dischargeDate: undefined }));
+                  }
+                }}
+                error={formErrors.dischargeDate}
+              />
             </div>
-            {uniqueErrors.visit_id && (
-              <span className="text-red-500 text-[10px] block mt-1 font-bold flex items-center gap-1">
-                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                {uniqueErrors.visit_id}
-              </span>
-            )}
-          </div>
 
-          {/* Patient Name */}
-          <div className="sm:col-span-2 md:col-span-2">
-            <label className={LABEL_STYLES}>Patient Name</label>
-            <input
-              type="text"
-              readOnly
-              disabled
-              value={patient.name || '—'}
-              className={INPUT_DISABLED_STYLES}
-            />
-          </div>
-
-          {/* Gender */}
-          <div>
-            <label className={LABEL_STYLES}>Gender</label>
-            <input
-              type="text"
-              readOnly
-              disabled
-              value={patient.gender || '—'}
-              className={INPUT_DISABLED_STYLES}
-            />
-          </div>
-
-          {/* Age & Date of Birth */}
-          <div>
-            <label className={LABEL_STYLES}>Age & Date of Birth</label>
-            <input
-              type="text"
-              readOnly
-              disabled
-              value={`${patientAge ?? '—'} yrs / ${patient.dob ? formatDateForDisplay(patient.dob) : '—'}`}
-              className={INPUT_DISABLED_STYLES}
-            />
-          </div>
-
-          {/* Phone No */}
-          <div>
-            <label className={LABEL_STYLES}>Phone No.</label>
-            <input
-              type="text"
-              readOnly
-              disabled
-              value={patient.phone || '—'}
-              className={INPUT_DISABLED_STYLES}
-            />
-          </div>
-
-          {/* Education Level */}
-          <div>
-            <label className={LABEL_STYLES}>Highest Education</label>
-            <input
-              type="text"
-              readOnly
-              disabled
-              value={patient.higherEducation || highestEducation || '—'}
-              className={INPUT_DISABLED_STYLES}
-            />
-          </div>
-
-          {/* Occupation */}
-          <div>
-            <label className={LABEL_STYLES}>Occupation</label>
-            <input
-              type="text"
-              readOnly
-              disabled
-              value={patient.occupation || occupation || '—'}
-              className={INPUT_DISABLED_STYLES}
-            />
-          </div>
-
-          {/* Monthly Income */}
-          <div>
-            <TextInput readOnly={readOnly}
-              id="monthlyIncome"
-              label="Monthly Income"
-              value={monthlyIncome}
-              maxLength={15}
-              onChange={(val) => handleFieldChange('monthlyIncome', val, setMonthlyIncome, setMonthlyIncomeError)}
-              placeholder="E.g. 10,000"
-              validateAlphabetical={false}
-              error={monthlyIncomeError}
-            />
-          </div>
-
-          {/* Address */}
-          <div className="sm:col-span-2 md:col-span-4">
-            <label className={LABEL_STYLES}>Address</label>
-            <input
-              type="text"
-              readOnly
-              disabled
-              value={patient.address || address || editingRecord?.address || editingRecord?.patient?.address || '—'}
-              className={INPUT_DISABLED_STYLES}
-            />
-          </div>
-
-          {/* Caregiver Details */}
-          <div>
-            <TextInput readOnly={readOnly}
-              id="caregiverName"
-              label="Caregiver Name"
-              value={caregiverName}
-              maxLength={50}
-              onChange={(val) => handleFieldChange('caregiverName', val, setCaregiverName, setCaregiverNameError)}
-              placeholder="Caregiver Name"
-              error={formErrors.caregiverName || caregiverNameError}
-            />
-          </div>
-
-          <div>
-            <TextInput readOnly={readOnly}
-              id="caregiverRelationship"
-              label="Relationship to Patient"
-              value={caregiverRelationship}
-              maxLength={30}
-              onChange={setCaregiverRelationship}
-              placeholder=""
-              error={formErrors.caregiverRelationship}
-            />
-          </div>
-
-          <div>
-            <TextInput readOnly={readOnly}
-              id="caregiverPhone"
-              label="Caregiver Phone No."
-              value={caregiverPhone}
-              onChange={(val) => handleFieldChange('caregiverPhone', val, setCaregiverPhone, setCaregiverPhoneError)}
-              placeholder="Caregiver Phone number"
-              error={formErrors.caregiverPhone || caregiverPhoneError}
-            />
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 mb-4">
-          <RadioGroup theme="hf" readOnly={readOnly}
-            id="insuranceMode"
-            label="Insurance / Payment Mode"
-            name="hf-insurance"
-            value={insuranceMode}
-            onChange={setInsuranceMode}
-            options={INSURANCE_OPTIONS}
-            columns={5}
-            error={formErrors.insuranceMode}
-          />
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-          <DateInput readOnly={readOnly}
-            id="assessmentDate"
-            label="Date of Visit / Hospitalization"
-            value={assessmentDate}
-            onChange={(val) => {
-              setAssessmentDate(val);
-              if (dischargeDate && val && new Date(dischargeDate) <= new Date(val)) {
-                alert('Date of Discharge must be greater than Date of Visit / Admission.');
-                setFormErrors(prev => ({ ...prev, dischargeDate: 'Discharge date must be greater than admission date.' }));
-              } else {
-                setFormErrors(prev => ({ ...prev, dischargeDate: undefined }));
-              }
-            }}
-            error={formErrors.assessmentDate}
-          />
-          <DateInput readOnly={readOnly}
-            id="dischargeDate"
-            label="Date of Discharge"
-            value={dischargeDate}
-            min={assessmentDate || undefined}
-            onChange={(val) => {
-              setDischargeDate(val);
-              if (assessmentDate && val && new Date(val) <= new Date(assessmentDate)) {
-                alert('Date of Discharge must be greater than Date of Visit / Admission.');
-                setFormErrors(prev => ({ ...prev, dischargeDate: 'Discharge date must be greater than admission date.' }));
-              } else {
-                setFormErrors(prev => ({ ...prev, dischargeDate: undefined }));
-              }
-            }}
-            error={formErrors.dischargeDate}
-          />
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-          <Select readOnly={readOnly}
-            id="treatingCardiologist"
-            label="Treating Cardiologist"
-            value={treatingCardiologist}
-            onChange={setTreatingCardiologist}
-            options={CARDIOLOGISTS}
-            error={formErrors.treatingCardiologist}
-          />
-          {/* Referring Doctor - Temporarily hidden
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+              <Select readOnly={readOnly}
+                id="treatingCardiologist"
+                label="Treating Cardiologist"
+                value={treatingCardiologist}
+                onChange={setTreatingCardiologist}
+                options={CARDIOLOGISTS}
+                error={formErrors.treatingCardiologist}
+              />
+              {/* Referring Doctor - Temporarily hidden
           <Select readOnly={readOnly}
             id="hf-referring-doctor"
             label="Referring Doctor"
@@ -3949,9 +3999,9 @@ const hf = forwardRef(function hf(
             options={REFERRING_DOCTORS}
           />
           */}
-        </div>
+            </div>
 
-        {/* Referred From – Temporarily hidden
+            {/* Referred From – Temporarily hidden
         <div className="grid grid-cols-1 gap-4 mb-4">
           <TextInput readOnly={readOnly}
             id="hf-referred-from"
@@ -3963,913 +4013,942 @@ const hf = forwardRef(function hf(
         </div>
         */}
 
-        <div className="grid grid-cols-1 gap-4 mb-4">
-          <TextArea readOnly={readOnly}
-            id="presentDiagnosis"
-            label="Present Diagnosis"
-            value={presentDiagnosis}
-            onChange={setPresentDiagnosis}
-            placeholder="Enter active diagnoses, comorbidities, and main reasons for admission/consultation..."
-            rows={4}
-            error={formErrors.presentDiagnosis}
-          />
-        </div>
-      </SectionCard>
-
-      {/* 2. Inpatient Details Section */}
-      <SectionCard 
-        title="2. Inpatient & Visit Details" 
-        disabled={visitType !== 'Inpatient'}
-      >
-        <fieldset disabled={readOnly || visitType !== 'Inpatient'} className="space-y-4">
-          <CheckboxGroup theme="hf" readOnly={readOnly || visitType !== 'Inpatient'}
-            label="If admission for heart failure, please select precipitating factors for admission:"
-            options={PRECIPITATING_FACTORS_OPTIONS}
-            values={precipitatingFactors}
-            onChange={setPrecipitatingFactors}
-            columns={3}
-            error={formErrors.precipitatingFactors}
-          />
-
-          <div className="grid grid-cols-1 gap-4">
-            <TextInput readOnly={readOnly || visitType !== 'Inpatient'}
-              id="hf-precipitating-other"
-              label="Other Precipitating Factor"
-              value={otherPrecipitatingFactor}
-              onChange={setOtherPrecipitatingFactor}
-              placeholder="Specify other precipitating factors if any"
-            />
-          </div>
-
-          <hr className="border-slate-200 my-2" />
-
-          {/* Admission Type & Reason for Admission/Readmission */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="form-field-label flex items-center gap-1 font-semibold text-slate-700">
-                <span>Admission Type</span>
-                <span className="text-red-500 font-bold text-[11px]">(Required)</span>
-              </label>
-              <div className="flex items-center gap-6 p-2 bg-slate-50 border border-slate-200 rounded-md min-h-[42px] mt-1">
-                <label className="inline-flex items-center gap-2 cursor-pointer select-none">
-                  <input
-                    type="radio"
-                    name="hf_admission_type"
-                    value="Admission"
-                    disabled={readOnly || visitType !== 'Inpatient'}
-                    checked={admissionType === 'Admission'}
-                    onChange={() => handleAdmissionTypeChange('Admission')}
-                    className="w-4 h-4 text-teal-600 border-slate-300 focus:ring-teal-500 cursor-pointer"
-                  />
-                  <span className="text-xs md:text-sm font-medium text-slate-800">Admission</span>
-                </label>
-                <label className="inline-flex items-center gap-2 cursor-pointer select-none">
-                  <input
-                    type="radio"
-                    name="hf_admission_type"
-                    value="Readmission"
-                    disabled={readOnly || visitType !== 'Inpatient'}
-                    checked={admissionType === 'Readmission'}
-                    onChange={() => handleAdmissionTypeChange('Readmission')}
-                    className="w-4 h-4 text-teal-600 border-slate-300 focus:ring-teal-500 cursor-pointer"
-                  />
-                  <span className="text-xs md:text-sm font-medium text-slate-800">Readmission</span>
-                </label>
-              </div>
-              {formErrors.admissionType && (
-                <span className="text-[10px] font-bold text-red-600 mt-1 block">
-                  ⚠️ {formErrors.admissionType}
-                </span>
-              )}
-            </div>
-
-            <div>
-              <label className="form-field-label font-semibold text-slate-700 block">
-                Reason for Admission/Readmission
-              </label>
-              <select
-                id="hf_admission_reason"
-                disabled={readOnly || visitType !== 'Inpatient' || !admissionType}
-                value={admissionReason}
-                onChange={(e) => setAdmissionReason(e.target.value)}
-                className={`w-full p-2 border rounded-md text-xs md:text-sm font-medium transition-all mt-1 ${
-                  !admissionType
-                    ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
-                    : readOnly
-                      ? 'bg-slate-50 border-slate-200 text-slate-900 cursor-default opacity-100'
-                      : 'bg-white border-slate-300 text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500'
-                }`}
-              >
-                <option value="">{admissionType ? '-- Select Reason --' : (readOnly ? '— None Selected —' : '-- Select Admission Type First --')}</option>
-                {admissionReason && ![
-                  'Heart Failure Exacerbation',
-                  'Recurrent Angina / Ischemia',
-                  'Arrhythmia',
-                  'Bleeding Complication',
-                  'Stent Thrombosis',
-                  'Infection',
-                  'Medication Non-adherence',
-                  'Non-cardiovascular / Other',
-                  'Acute Coronary Syndrome',
-                  'Acute Decompensated Heart Failure',
-                  'Cardiogenic Shock',
-                  'Elective Procedure',
-                  'Syncope / Bradyarrhythmia',
-                  'Uncontrolled Hypertension'
-                ].includes(admissionReason) && (
-                  <option value={admissionReason}>{admissionReason}</option>
-                )}
-                <option value="Heart Failure Exacerbation">Heart Failure Exacerbation / Volume Overload</option>
-                <option value="Recurrent Angina / Ischemia">Recurrent Angina / Ischemia</option>
-                <option value="Arrhythmia">Arrhythmia (VT/VF/AF)</option>
-                <option value="Bleeding Complication">Bleeding Complication</option>
-                <option value="Stent Thrombosis">Stent Thrombosis / Target Lesion Failure</option>
-                <option value="Infection">Infection / Sepsis</option>
-                <option value="Medication Non-adherence">Medication Non-adherence / Adverse Drug Reaction</option>
-                <option value="Non-cardiovascular / Other">Non-cardiovascular / Other Medical Reason</option>
-                <optgroup label="Other Clinical Indications">
-                  <option value="Acute Coronary Syndrome">Acute Coronary Syndrome</option>
-                  <option value="Acute Decompensated Heart Failure">Acute Decompensated Heart Failure</option>
-                  <option value="Cardiogenic Shock">Cardiogenic Shock</option>
-                  <option value="Elective Procedure">Elective Procedure</option>
-                  <option value="Syncope / Bradyarrhythmia">Syncope / Bradyarrhythmia</option>
-                  <option value="Uncontrolled Hypertension">Uncontrolled Hypertension</option>
-                </optgroup>
-              </select>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-2">
-            <div>
-              <NumberInput readOnly={readOnly || visitType !== 'Inpatient'}
-                id="daysHospitalized"
-                label="No. of days hospitalized"
-                value={daysHospitalized}
-                onChange={setDaysHospitalized}
-                placeholder="Number of days"
-                error={formErrors.daysHospitalized}
+            <div className="grid grid-cols-1 gap-4 mb-4">
+              <TextArea readOnly={readOnly}
+                id="presentDiagnosis"
+                label="Present Diagnosis"
+                value={presentDiagnosis}
+                onChange={setPresentDiagnosis}
+                placeholder="Enter active diagnoses, comorbidities, and main reasons for admission/consultation..."
+                rows={4}
+                error={formErrors.presentDiagnosis}
               />
-              <span className="text-[10px] text-slate-400 block mt-1">
-                Note: Update LOS & date of discharge upon receiving info.
-              </span>
             </div>
-          </div>
-        </fieldset>
-      </SectionCard>
+          </SectionCard>
 
-      {/* 3. Initial Clinical Assessment Dashboard */}
-      <SectionCard title="3. Initial Clinical Assessment">
-        <div className="space-y-5">
-          
-          {/* Subsection: Previous Diagnosis */}
-          <div className="bg-white p-4 border border-slate-200 rounded-xl">
-            <TextInput readOnly={readOnly}
-              id="previousDiagnosis"
-              label="Previous Diagnosis"
-              value={previousDiagnosis}
-              onChange={setPreviousDiagnosis}
-              placeholder="Specify historical diagnostic parameters..."
-              error={formErrors.previousDiagnosis}
-            />
-          </div>
+          {/* 2. Inpatient Details Section */}
+          <SectionCard
+            title="2. Inpatient & Visit Details"
+            disabled={visitType !== 'Inpatient'}
+          >
+            <fieldset disabled={readOnly || visitType !== 'Inpatient'} className="space-y-4">
+              <CheckboxGroup theme="hf" readOnly={readOnly || visitType !== 'Inpatient'}
+                label="If admission for heart failure, please select precipitating factors for admission:"
+                options={PRECIPITATING_FACTORS_OPTIONS}
+                values={precipitatingFactors}
+                onChange={setPrecipitatingFactors}
+                columns={3}
+                error={formErrors.precipitatingFactors}
+              />
 
-          {/* Subsection: Medical History Layout Panel */}
-          <div className={`bg-white p-4 border rounded-xl space-y-3 ${formErrors.medicalHistory ? 'border-red-500 bg-red-50/20' : 'border-slate-200'}`} id="medicalHistoryBlock">
-            <span className="form-subsection-heading">Medical History</span>
-            {formErrors.medicalHistory && (
-              <span className="text-red-500 text-[10px] font-bold block mt-1">{formErrors.medicalHistory}</span>
-            )}
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 text-xs">
-              <label className="flex items-center gap-2 p-2 bg-white rounded-lg border border-slate-200 cursor-pointer">
-                <input disabled={readOnly} type="checkbox" checked={historyCabg === 'Yes'} onChange={(e) => setHistoryCabg(e.target.checked ? 'Yes' : 'No')} />
-                <span className="font-medium text-slate-700">CABG</span>
-              </label>
-              <label className="flex items-center gap-2 p-2 bg-white rounded-lg border border-slate-200 cursor-pointer">
-                <input disabled={readOnly} type="checkbox" checked={historyPtca === 'Yes'} onChange={(e) => setHistoryPtca(e.target.checked ? 'Yes' : 'No')} />
-                <span className="font-medium text-slate-700">PTCA</span>
-              </label>
-              <label className="flex items-center gap-2 p-2 bg-white rounded-lg border border-slate-200 cursor-pointer">
-                <input disabled={readOnly} type="checkbox" checked={historyStroke === 'Yes'} onChange={(e) => setHistoryStroke(e.target.checked ? 'Yes' : 'No')} />
-                <span className="font-medium text-slate-700">Stroke</span>
-              </label>
-              <label className="flex items-center gap-2 p-2 bg-white rounded-lg border border-slate-200 cursor-pointer">
-                <input disabled={readOnly} type="checkbox" checked={historyMajorBleed === 'Yes'} onChange={(e) => setHistoryMajorBleed(e.target.checked ? 'Yes' : 'No')} />
-                <span className="font-medium text-slate-700">Major Bleed</span>
-              </label>
-              <label className="flex items-center gap-2 p-2 bg-white rounded-lg border border-slate-200 cursor-pointer">
-                <input disabled={readOnly} type="checkbox" checked={historyThrombolysis === 'Yes'} onChange={(e) => setHistoryThrombolysis(e.target.checked ? 'Yes' : 'No')} />
-                <span className="font-medium text-slate-700">Thrombolysis</span>
-              </label>
-            </div>
-
-            <div className="p-3 bg-white rounded-lg border border-slate-200 grid grid-cols-1 md:grid-cols-3 gap-3">
-              <div className="flex items-center h-full">
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input disabled={readOnly} type="checkbox" checked={historyPastMi === 'Yes'} onChange={(e) => setHistoryPastMi(e.target.checked ? 'Yes' : 'No')} />
-                  <span>Past MI</span>
-                </label>
+              <div className="grid grid-cols-1 gap-4">
+                <TextInput readOnly={readOnly || visitType !== 'Inpatient'}
+                  id="hf-precipitating-other"
+                  label="Other Precipitating Factor"
+                  value={otherPrecipitatingFactor}
+                  onChange={setOtherPrecipitatingFactor}
+                  placeholder="Specify other precipitating factors if any"
+                />
               </div>
-              <div className={`contents ${historyPastMi === 'Yes' ? '' : 'opacity-60'}`}>
-                <NumberInput readOnly={readOnly} disabled={historyPastMi !== 'Yes'} id="pastMiYearsAgo" label="No. of years ago" value={pastMiYearsAgo} onChange={setPastMiYearsAgo} placeholder="Years" error={formErrors.pastMiYearsAgo} />
-                <TextInput readOnly={readOnly} disabled={historyPastMi !== 'Yes'} id="pastMiLocation" label="Location of MI" value={pastMiLocation} onChange={setPastMiLocation} placeholder="Anterior / Inferior etc." error={formErrors.pastMiLocation} />
-              </div>
-            </div>
-            <TextInput readOnly={readOnly} id="hf-history-other" label="Others (Specify separate medical histories)" value={historyOther} onChange={setHistoryOther} placeholder="E.g. Dyslipidemia, PVD" />
-          </div>
 
-          {/* Subsection: Recent Hospitalization logs */}
-          <div className="bg-white p-4 border border-slate-200 rounded-xl space-y-3">
-            <span className="form-subsection-heading">Recent Hospitalization(s)</span>
-            <RadioGroup theme="hf" readOnly={readOnly}
-              id="previousHfHospitalization"
-              label="History of hospitalization for heart failure:"
-              name="hf-history-hosp"
-              value={previousHfHospitalization}
-              onChange={setPreviousHfHospitalization}
-              options={['Yes', 'No']}
-              columns={2}
-              error={formErrors.previousHfHospitalization}
-            />
-            <div className={`grid grid-cols-1 md:grid-cols-2 gap-4 ${previousHfHospitalization === 'Yes' ? '' : 'opacity-60'}`}>
-              <TextInput readOnly={readOnly} disabled={previousHfHospitalization !== 'Yes'} id="recentHospitalizationDates" label="Date(s)" value={recentHospitalizationDates} onChange={setRecentHospitalizationDates} placeholder="E.g. March 2026, Dec 2025" error={formErrors.recentHospitalizationDates} />
-              <TextInput readOnly={readOnly} disabled={previousHfHospitalization !== 'Yes'} id="recentHospitalizationReasons" label="Reason(s)" value={recentHospitalizationReasons} onChange={setRecentHospitalizationReasons} placeholder="" error={formErrors.recentHospitalizationReasons} />
-            </div>
-          </div>
+              <hr className="border-slate-200 my-2" />
 
-          {/* Subsection: VT/VF Risk Panel */}
-          <div className="bg-white p-4 border border-slate-200 rounded-xl space-y-4">
-            <span className="form-subsection-heading">VT/VF Risk Assessment</span>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              
-              <div className="space-y-3 bg-white p-3 rounded-lg border border-slate-200">
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input disabled={readOnly} type="checkbox" checked={documentedVtVf === 'Yes'} onChange={(e) => setDocumentedVtVf(e.target.checked ? 'Yes' : 'No')} />
-                  <span>Documented episode of VT/VF</span>
-                </label>
-                
-                <hr className="border-slate-100" />
-                
-                <div className="space-y-2">
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input disabled={readOnly} type="checkbox" checked={complaintsSyncope === 'Yes'} onChange={(e) => setComplaintsSyncope(e.target.checked ? 'Yes' : 'No')} />
-                    <span>Complaints of Syncope / Pre-syncope</span>
+              {/* Admission Type & Reason for Admission/Readmission */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="form-field-label flex items-center gap-1 font-semibold text-slate-700">
+                    <span>Admission Type</span>
+                    <span className="text-red-500 font-bold text-[11px]">(Required)</span>
                   </label>
-                  <div className={`${complaintsSyncope === 'Yes' ? '' : 'opacity-60'}`}>
-                    <TextInput readOnly={readOnly} disabled={complaintsSyncope !== 'Yes'} id="syncopeFrequency" label="Frequency of episodes" value={syncopeFrequency} onChange={setSyncopeFrequency} placeholder="" error={formErrors.syncopeFrequency} />
+                  <div className="flex items-center gap-6 p-2 bg-slate-50 border border-slate-200 rounded-md min-h-[42px] mt-1">
+                    <label className="inline-flex items-center gap-2 cursor-pointer select-none">
+                      <input
+                        type="radio"
+                        name="hf_admission_type"
+                        value="Admission"
+                        disabled={readOnly || visitType !== 'Inpatient'}
+                        checked={admissionType === 'Admission'}
+                        onChange={() => handleAdmissionTypeChange('Admission')}
+                        className="w-4 h-4 text-teal-600 border-slate-300 focus:ring-teal-500 cursor-pointer pointer-events-none"
+                      />
+                      <span className="text-xs md:text-sm font-medium text-slate-800">Admission</span>
+                    </label>
+                    <label className="inline-flex items-center gap-2 cursor-pointer select-none">
+                      <input
+                        type="radio"
+                        name="hf_admission_type"
+                        value="Readmission"
+                        disabled={readOnly || visitType !== 'Inpatient'}
+                        checked={admissionType === 'Readmission'}
+                        onChange={() => handleAdmissionTypeChange('Readmission')}
+                        className="w-4 h-4 text-teal-600 border-slate-300 focus:ring-teal-500 cursor-pointer pointer-events-none"
+                      />
+                      <span className="text-xs md:text-sm font-medium text-slate-800">Readmission</span>
+                    </label>
                   </div>
+                  {formErrors.admissionType && (
+                    <span className="text-[10px] font-bold text-red-600 mt-1 block">
+                      ⚠️ {formErrors.admissionType}
+                    </span>
+                  )}
                 </div>
-              </div>
 
-              <div className="space-y-3 bg-white p-3 rounded-lg border border-slate-200">
-                <div className="space-y-2">
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input disabled={readOnly} type="checkbox" checked={documentedPvcs === 'Yes'} onChange={(e) => setDocumentedPvcs(e.target.checked ? 'Yes' : 'No')} />
-                    <span>Documented PVCs</span>
+                <div>
+                  <label className="form-field-label font-semibold text-slate-700 block">
+                    Reason for Admission/Readmission
                   </label>
-                  <div className={`${documentedPvcs === 'Yes' ? '' : 'opacity-60'}`}>
-                    <div className="grid grid-cols-2 gap-2">
-                      <NumberInput readOnly={readOnly} disabled={documentedPvcs !== 'Yes'} id="pvcCount" label="Number of PVCs" value={pvcCount} onChange={setPvcCount} error={formErrors.pvcCount} />
-                      <TextInput readOnly={readOnly} disabled={documentedPvcs !== 'Yes'} id="pvcFrequency" label="Frequency / Pattern" value={pvcFrequency} onChange={setPvcFrequency} placeholder="E.g. Bigeminy" error={formErrors.pvcFrequency} />
-                    </div>
-                  </div>
+                  <select
+                    id="hf_admission_reason"
+                    disabled={readOnly || visitType !== 'Inpatient' || !admissionType}
+                    value={admissionReason}
+                    onChange={(e) => setAdmissionReason(e.target.value)}
+                    className={`w-full p-2 border rounded-md text-xs md:text-sm font-medium transition-all mt-1 ${!admissionType
+                      ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
+                      : readOnly
+                        ? 'bg-slate-50 border-slate-200 text-slate-900 cursor-default opacity-100'
+                        : 'bg-white border-slate-300 text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500'
+                      }`}
+                  >
+                    <option value="">{admissionType ? '-- Select Reason --' : (readOnly ? '— None Selected —' : '-- Select Admission Type First --')}</option>
+                    {admissionReason && ![
+                      'Heart Failure Exacerbation',
+                      'Recurrent Angina / Ischemia',
+                      'Arrhythmia',
+                      'Bleeding Complication',
+                      'Stent Thrombosis',
+                      'Infection',
+                      'Medication Non-adherence',
+                      'Non-cardiovascular / Other',
+                      'Acute Coronary Syndrome',
+                      'Acute Decompensated Heart Failure',
+                      'Cardiogenic Shock',
+                      'Elective Procedure',
+                      'Syncope / Bradyarrhythmia',
+                      'Uncontrolled Hypertension'
+                    ].includes(admissionReason) && (
+                        <option value={admissionReason}>{admissionReason}</option>
+                      )}
+                    <option value="Heart Failure Exacerbation">Heart Failure Exacerbation / Volume Overload</option>
+                    <option value="Recurrent Angina / Ischemia">Recurrent Angina / Ischemia</option>
+                    <option value="Arrhythmia">Arrhythmia (VT/VF/AF)</option>
+                    <option value="Bleeding Complication">Bleeding Complication</option>
+                    <option value="Stent Thrombosis">Stent Thrombosis / Target Lesion Failure</option>
+                    <option value="Infection">Infection / Sepsis</option>
+                    <option value="Medication Non-adherence">Medication Non-adherence / Adverse Drug Reaction</option>
+                    <option value="Non-cardiovascular / Other">Non-cardiovascular / Other Medical Reason</option>
+                    <optgroup label="Other Clinical Indications">
+                      <option value="Acute Coronary Syndrome">Acute Coronary Syndrome</option>
+                      <option value="Acute Decompensated Heart Failure">Acute Decompensated Heart Failure</option>
+                      <option value="Cardiogenic Shock">Cardiogenic Shock</option>
+                      <option value="Elective Procedure">Elective Procedure</option>
+                      <option value="Syncope / Bradyarrhythmia">Syncope / Bradyarrhythmia</option>
+                      <option value="Uncontrolled Hypertension">Uncontrolled Hypertension</option>
+                    </optgroup>
+                  </select>
                 </div>
+              </div>
 
-                <hr className="border-slate-100" />
-
-                <div className="space-y-2">
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input disabled={readOnly} type="checkbox" checked={documentedNsvt === 'Yes'} onChange={(e) => setDocumentedNsvt(e.target.checked ? 'Yes' : 'No')} />
-                    <span>Documented NSVT</span>
-                  </label>
-                  <div className={`${documentedNsvt === 'Yes' ? '' : 'opacity-60'}`}>
-                    <TextInput readOnly={readOnly} disabled={documentedNsvt !== 'Yes'} id="nsvtFrequency" label="Frequency of episodes" value={nsvtFrequency} onChange={setNsvtFrequency} placeholder="Runs / duration" error={formErrors.nsvtFrequency} />
-                  </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-2">
+                <div>
+                  <NumberInput readOnly={readOnly || visitType !== 'Inpatient'}
+                    id="daysHospitalized"
+                    label="No. of days hospitalized"
+                    value={daysHospitalized}
+                    onChange={setDaysHospitalized}
+                    placeholder="Number of days"
+                    error={formErrors.daysHospitalized}
+                  />
+                  <span className="text-[10px] text-slate-400 block mt-1">
+                    Note: Update LOS & date of discharge upon receiving info.
+                  </span>
                 </div>
               </div>
+            </fieldset>
+          </SectionCard>
 
-            </div>
-          </div>
+          {/* 3. Initial Clinical Assessment Dashboard */}
+          <SectionCard title="3. Initial Clinical Assessment">
+            <div className="space-y-5">
 
-          {/* Subsection: Physical Vitals Panels */}
-          <div className="bg-white p-4 border border-slate-200 rounded-xl space-y-4">
-            <span className="form-subsection-heading">Vitals Metrics</span>
-            
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              <div>
-                <NumberInput readOnly={readOnly} id="vWeight" label="Weight (kg)" disabled={vUnableToWeigh === 'Yes'} value={vWeight} onChange={(val) => handleFieldChange('weight', val, setVWeight, setVWeightError)} error={formErrors.vWeight || vWeightError} warning={getVitalsWarning('weight', vWeight)} />
-                <label className="flex items-center gap-1.5 mt-1.5 cursor-pointer">
-                  <input disabled={readOnly} type="checkbox" checked={vUnableToWeigh === 'Yes'} onChange={(e) => setVUnableToWeigh(e.target.checked ? 'Yes' : 'No')} />
-                  <span>Unable to weigh (Measure at earliest opportunity)</span>
-                </label>
-                <div className={`mt-2 ${vUnableToWeigh === 'Yes' ? '' : 'opacity-60'}`}>
-                  <TextInput readOnly={readOnly} disabled={vUnableToWeigh !== 'Yes'} id="vUnableToWeighReason" label="Specify Reason" value={vUnableToWeighReason} onChange={setVUnableToWeighReason} error={formErrors.vUnableToWeighReason} />
-                </div>
+              {/* Subsection: Previous Diagnosis */}
+              <div className="bg-white p-4 border border-slate-200 rounded-xl">
+                <TextInput readOnly={readOnly}
+                  id="previousDiagnosis"
+                  label="Previous Diagnosis"
+                  value={previousDiagnosis}
+                  onChange={setPreviousDiagnosis}
+                  placeholder="Specify historical diagnostic parameters..."
+                  error={formErrors.previousDiagnosis}
+                />
               </div>
-              <div>
-                <NumberInput readOnly={readOnly} id="vHeight" label="Height (Cm)" value={vHeight} onChange={(val) => handleFieldChange('height', val, setVHeight, setVHeightError)} error={formErrors.vHeight || vHeightError} warning={getVitalsWarning('height', vHeight)} />
-              </div>
-              <div className="p-3 bg-white rounded-lg border border-slate-200 flex flex-col justify-center">
-                <span className="text-slate-400 font-semibold text-[10px] uppercase block">Calculated BMI</span>
-                <span className="text-slate-800 font-bold text-sm block mt-0.5">{vBmi ?? '—'}</span>
-              </div>
-            </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div>
-                <NumberInput readOnly={readOnly} id="vHr" label="Heart Rate (resting) (Bpm)" value={vHr} onChange={(val) => handleFieldChange('heartRate', val, setVHr, setVHrError)} error={formErrors.vHr || vHrError} warning={getVitalsWarning('heartRate', vHr)} />
-              </div>
-              <div className="md:col-span-2">
-                <label className="form-field-label mb-2">Regularity</label>
-                <div className="grid grid-cols-2 gap-4">
-                  <label className={`flex items-center gap-2 cursor-pointer p-2 bg-white rounded-lg border ${formErrors.vHrRegular ? 'border-red-500' : 'border-slate-200'}`}>
-                    <input disabled={readOnly} type="checkbox" checked={vHrRegular === 'Yes'} onChange={(e) => {
-                      setVHrRegular(e.target.checked ? 'Yes' : 'No');
-                      if(e.target.checked) setVHrIrregular('No');
-                    }} />
-                    <span>Regular</span>
-                  </label>
-                  <label className={`flex items-center gap-2 cursor-pointer p-2 bg-white rounded-lg border ${formErrors.vHrRegular ? 'border-red-500' : 'border-slate-200'}`}>
-                    <input disabled={readOnly} type="checkbox" checked={vHrIrregular === 'Yes'} onChange={(e) => {
-                      setVHrIrregular(e.target.checked ? 'Yes' : 'No');
-                      if(e.target.checked) setVHrRegular('No');
-                    }} />
-                    <span>Irregular</span>
-                  </label>
-                </div>
-                {formErrors.vHrRegular && (
-                  <span className="text-red-500 text-[10px] font-bold block mt-1">{formErrors.vHrRegular}</span>
+              {/* Subsection: Medical History Layout Panel */}
+              <div className={`bg-white p-4 border rounded-xl space-y-3 ${formErrors.medicalHistory ? 'border-red-500 bg-red-50/20' : 'border-slate-200'}`} id="medicalHistoryBlock">
+                <span className="form-subsection-heading">Medical History</span>
+                {formErrors.medicalHistory && (
+                  <span className="text-red-500 text-[10px] font-bold block mt-1">{formErrors.medicalHistory}</span>
                 )}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <NumberInput readOnly={readOnly} id="vRr" label="Respiratory Rate" value={vRr} onChange={setVRr} error={formErrors.vRr} warning={getVitalsWarning('rr', vRr)} />
-              <NumberInput readOnly={readOnly} id="vO2" label="O₂ Saturation (%)" value={vO2} onChange={(val) => handleFieldChange('o2Saturation', val, setVO2, setVO2Error)} error={formErrors.vO2 || vO2Error} warning={getVitalsWarning('o2', vO2)} />
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="p-3 bg-white rounded-lg border border-slate-200">
-                <label className="form-field-label mb-1">Blood Pressure: Sitting / Supine (mmHg)</label>
-                <div className="flex gap-2">
-                  <NumberInput readOnly={readOnly} id="vBpSittingSystolic" value={vBpSittingSystolic} onChange={(val) => handleFieldChange('systolicBp', val, setVBpSittingSystolic, setVBpSittingSystolicError)} placeholder="Sys" error={formErrors.vBpSittingSystolic || vBpSittingSystolicError} warning={getVitalsWarning('sysBp', vBpSittingSystolic)} />
-                  <span className="self-center text-slate-400">/</span>
-                  <NumberInput readOnly={readOnly} id="vBpSittingDiastolic" value={vBpSittingDiastolic} onChange={(val) => handleFieldChange('diastolicBp', val, setVBpSittingDiastolic, setVBpSittingDiastolicError)} placeholder="Dia" error={formErrors.vBpSittingDiastolic || vBpSittingDiastolicError} warning={getVitalsWarning('diaBp', vBpSittingDiastolic)} />
+                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 text-xs">
+                  <label className="flex items-center gap-2 p-2 bg-white rounded-lg border border-slate-200 cursor-pointer">
+                    <input disabled={readOnly} type="checkbox" checked={historyCabg === 'Yes'} onChange={(e) => setHistoryCabg(e.target.checked ? 'Yes' : 'No')} />
+                    <span className="font-medium text-slate-700">CABG</span>
+                  </label>
+                  <label className="flex items-center gap-2 p-2 bg-white rounded-lg border border-slate-200 cursor-pointer">
+                    <input disabled={readOnly} type="checkbox" checked={historyPtca === 'Yes'} onChange={(e) => setHistoryPtca(e.target.checked ? 'Yes' : 'No')} />
+                    <span className="font-medium text-slate-700">PTCA</span>
+                  </label>
+                  <label className="flex items-center gap-2 p-2 bg-white rounded-lg border border-slate-200 cursor-pointer">
+                    <input disabled={readOnly} type="checkbox" checked={historyStroke === 'Yes'} onChange={(e) => setHistoryStroke(e.target.checked ? 'Yes' : 'No')} />
+                    <span className="font-medium text-slate-700">Stroke</span>
+                  </label>
+                  <label className="flex items-center gap-2 p-2 bg-white rounded-lg border border-slate-200 cursor-pointer">
+                    <input disabled={readOnly} type="checkbox" checked={historyMajorBleed === 'Yes'} onChange={(e) => setHistoryMajorBleed(e.target.checked ? 'Yes' : 'No')} />
+                    <span className="font-medium text-slate-700">Major Bleed</span>
+                  </label>
+                  <label className="flex items-center gap-2 p-2 bg-white rounded-lg border border-slate-200 cursor-pointer">
+                    <input disabled={readOnly} type="checkbox" checked={historyThrombolysis === 'Yes'} onChange={(e) => setHistoryThrombolysis(e.target.checked ? 'Yes' : 'No')} />
+                    <span className="font-medium text-slate-700">Thrombolysis</span>
+                  </label>
                 </div>
-              </div>
-              <div className="p-3 bg-white rounded-lg border border-slate-200">
-                <label className="form-field-label mb-1">Blood Pressure: Standing (mmHg)</label>
-                <div className="flex gap-2">
-                  <NumberInput readOnly={readOnly} id="vBpStandingSystolic" value={vBpStandingSystolic} onChange={setVBpStandingSystolic} placeholder="Sys" error={formErrors.vBpStandingSystolic} warning={getVitalsWarning('sysBp', vBpStandingSystolic)} />
-                  <span className="self-center text-slate-400">/</span>
-                  <NumberInput readOnly={readOnly} id="vBpStandingDiastolic" value={vBpStandingDiastolic} onChange={setVBpStandingDiastolic} placeholder="Dia" error={formErrors.vBpStandingDiastolic} warning={getVitalsWarning('diaBp', vBpStandingDiastolic)} />
-                </div>
-              </div>
-            </div>
 
-            <div className="space-y-2" id="mentalStatusBlock">
-              <label className="form-field-label">Mental Status</label>
-              <div className={`grid grid-cols-3 gap-3 text-xs p-1 rounded ${formErrors.mentalStatus ? 'border border-red-500 bg-red-50/20' : ''}`}>
-                <label className="flex items-center gap-2 p-2 bg-white rounded-lg border border-slate-200 cursor-pointer">
-                  <input disabled={readOnly} type="checkbox" checked={vMentalAlert === 'Yes'} onChange={(e) => {
-                    setVMentalAlert(e.target.checked ? 'Yes' : 'No');
-                    if(e.target.checked) { setVMentalConfused('No'); setVMentalDrowsy('No'); }
-                  }} />
-                  <span>Alert / Oriented</span>
-                </label>
-                <label className="flex items-center gap-2 p-2 bg-white rounded-lg border border-slate-200 cursor-pointer">
-                  <input disabled={readOnly} type="checkbox" checked={vMentalConfused === 'Yes'} onChange={(e) => {
-                    setVMentalConfused(e.target.checked ? 'Yes' : 'No');
-                    if(e.target.checked) { setVMentalAlert('No'); setVMentalDrowsy('No'); }
-                  }} />
-                  <span>Confused</span>
-                </label>
-                <label className="flex items-center gap-2 p-2 bg-white rounded-lg border border-slate-200 cursor-pointer">
-                  <input disabled={readOnly} type="checkbox" checked={vMentalDrowsy === 'Yes'} onChange={(e) => {
-                    setVMentalDrowsy(e.target.checked ? 'Yes' : 'No');
-                    if(e.target.checked) { setVMentalAlert('No'); setVMentalConfused('No'); }
-                  }} />
-                  <span>Drowsy</span>
-                </label>
-              </div>
-              {formErrors.mentalStatus && (
-                <span className="text-red-500 text-[10px] font-bold block mt-1">{formErrors.mentalStatus}</span>
-              )}
-            </div>
-          </div>
-
-          {/* Subsection: Present Symptoms Matrix */}
-          <div className={`bg-white p-4 border rounded-xl space-y-3 ${formErrors.symptoms ? 'border-red-500 bg-red-50/20' : 'border-slate-200'}`} id="symptomsBlock">
-            <span className="form-subsection-heading">Symptoms</span>
-            {formErrors.symptoms && (
-              <span className="text-red-500 text-[10px] font-bold block mt-1">{formErrors.symptoms}</span>
-            )}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2 text-xs bg-white p-3 rounded-lg border border-slate-200">
-              
-              <div className="flex items-center justify-between py-1 border-b border-slate-100">
-                <span className="form-field-label">Dyspnea at rest:</span>
-                <RadioGroup theme="hf" readOnly={readOnly} name="s-dar" value={symptomDyspneaAtRest} onChange={setSymptomDyspneaAtRest} options={['Yes', 'No']} columns={2} hideLabel />
-              </div>
-              <div className="flex items-center justify-between py-1 border-b border-slate-100">
-                <span className="form-field-label">Weight Loss:</span>
-                <RadioGroup theme="hf" readOnly={readOnly} name="s-wl" value={symptomWeightLoss} onChange={setSymptomWeightLoss} options={['Yes', 'No']} columns={2} hideLabel />
-              </div>
-
-              <div className="flex items-center justify-between py-1 border-b border-slate-100">
-                <span className="form-field-label">Dyspnea with exertion:</span>
-                <RadioGroup theme="hf" readOnly={readOnly} name="s-dwe" value={symptomDyspneaWithExertion} onChange={setSymptomDyspneaWithExertion} options={['Yes', 'No']} columns={2} hideLabel />
-              </div>
-              <div className="flex items-center justify-between py-1 border-b border-slate-100">
-                <span className="form-field-label">Syncopy:</span>
-                <RadioGroup theme="hf" readOnly={readOnly} name="s-sync" value={symptomSyncope} onChange={setSymptomSyncope} options={['Yes', 'No']} columns={2} hideLabel />
-              </div>
-
-              <div className="flex items-center justify-between py-1 border-b border-slate-100">
-                <span className="form-field-label">Fatigue:</span>
-                <RadioGroup theme="hf" readOnly={readOnly} name="s-fat" value={symptomFatigue} onChange={setSymptomFatigue} options={['Yes', 'No']} columns={2} hideLabel />
-              </div>
-              <div className="flex items-center justify-between py-1 border-b border-slate-100">
-                <span className="form-field-label">PND:</span>
-                <RadioGroup theme="hf" readOnly={readOnly} name="s-pnd" value={symptomPnd} onChange={setSymptomPnd} options={['Yes', 'No']} columns={2} hideLabel />
-              </div>
-
-              <div className="flex items-center justify-between py-1 border-b border-slate-100">
-                <span className="form-field-label">Orthopnea:</span>
-                <RadioGroup theme="hf" readOnly={readOnly} name="s-orth" value={symptomOrthopnea} onChange={setSymptomOrthopnea} options={['Yes', 'No']} columns={2} hideLabel />
-              </div>
-              <div className="flex items-center justify-between py-1 border-b border-slate-100">
-                <span className="form-field-label">Muscle Cramps:</span>
-                <RadioGroup theme="hf" readOnly={readOnly} name="s-mc" value={symptomMuscleCramps} onChange={setSymptomMuscleCramps} options={['Yes', 'No']} columns={2} hideLabel />
-              </div>
-
-              <div className="flex items-center justify-between py-1 border-b border-slate-100">
-                <span className="form-field-label">Loss of appetite/Bloating:</span>
-                <RadioGroup theme="hf" readOnly={readOnly} name="s-loa" value={symptomLossOfAppetite} onChange={setSymptomLossOfAppetite} options={['Yes', 'No']} columns={2} hideLabel />
-              </div>
-              <div className="flex items-center justify-between py-1 border-b border-slate-100">
-                <span className="form-field-label">Wheeze:</span>
-                <RadioGroup theme="hf" readOnly={readOnly} name="s-whz" value={symptomWheeze} onChange={setSymptomWheeze} options={['Yes', 'No']} columns={2} hideLabel />
-              </div>
-
-              <div className="flex items-center justify-between py-1 border-b border-slate-100">
-                <span className="form-field-label">Decreased exercise tolerance:</span>
-                <RadioGroup theme="hf" readOnly={readOnly} name="s-det" value={symptomDecreasedExercise} onChange={setSymptomDecreasedExercise} options={['Yes', 'No']} columns={2} hideLabel />
-              </div>
-              <div className="flex items-center justify-between py-1 border-b border-slate-100">
-                <span className="form-field-label">Giddiness:</span>
-                <RadioGroup theme="hf" readOnly={readOnly} name="s-gid" value={symptomGiddiness} onChange={setSymptomGiddiness} options={['Yes', 'No']} columns={2} hideLabel />
-              </div>
-
-              <div className="flex items-center justify-between py-1">
-                <span className="form-field-label">Weight Gain:</span>
-                <RadioGroup theme="hf" readOnly={readOnly} name="s-wg" value={symptomWeightGain} onChange={setSymptomWeightGain} options={['Yes', 'No']} columns={2} hideLabel />
-              </div>
-              <div className="flex flex-col justify-center py-1">
-                <div className="flex items-center justify-between">
-                  <span className="form-field-label">Other:</span>
-                  <RadioGroup theme="hf" readOnly={readOnly} name="s-oth" value={symptomOther} onChange={setSymptomOther} options={['Yes', 'No']} columns={2} hideLabel />
-                </div>
-                <div className={`mt-1 ${symptomOther === 'Yes' ? '' : 'opacity-60'}`}>
-                  <TextInput readOnly={readOnly} disabled={symptomOther !== 'Yes'} id="hf-sym-oth-det" value={symptomOtherDetails} onChange={setSymptomOtherDetails} placeholder="Specify other symptom details" />
-                </div>
-              </div>
-
-            </div>
-          </div>
-
-          {/* Subsection: Clinical Signs of Volume Overload */}
-          <div className={`bg-white p-4 border rounded-xl space-y-3 ${formErrors.clinicalSigns ? 'border-red-500 bg-red-50/20' : 'border-slate-200'}`} id="clinicalSignsBlock">
-            <span className="form-subsection-heading">Clinical Signs of Volume Overload</span>
-            {formErrors.clinicalSigns && (
-              <span className="text-red-500 text-[10px] font-bold block mt-1">{formErrors.clinicalSigns}</span>
-            )}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2 text-xs bg-white p-3 rounded-lg border border-slate-200">
-              
-              <div className="flex items-center justify-between py-1 border-b border-slate-100">
-                <span className="form-field-label">Peripheral edema:</span>
-                <RadioGroup theme="hf" readOnly={readOnly} name="sg-pe" value={signPeripheralEdema} onChange={setSignPeripheralEdema} options={['Yes', 'No']} columns={2} hideLabel />
-              </div>
-              <div className="flex items-center justify-between py-1 border-b border-slate-100">
-                <span className="form-field-label">Ascites:</span>
-                <RadioGroup theme="hf" readOnly={readOnly} name="sg-asc" value={signAscites} onChange={setSignAscites} options={['Yes', 'No']} columns={2} hideLabel />
-              </div>
-
-              <div className="flex items-center justify-between py-1 border-b border-slate-100">
-                <span className="form-field-label">Rales:</span>
-                <RadioGroup theme="hf" readOnly={readOnly} name="sg-ral" value={signRales} onChange={setSignRales} options={['Yes', 'No']} columns={2} hideLabel />
-              </div>
-              <div className="flex items-center justify-between py-1 border-b border-slate-100">
-                <span className="form-field-label">Jugular venous pressure:</span>
-                <RadioGroup theme="hf" readOnly={readOnly} name="sg-jvp" value={signJvp} onChange={setSignJvp} options={['Yes', 'No']} columns={2} hideLabel />
-              </div>
-
-              <div className="flex items-center justify-between py-1">
-                <span className="form-field-label">Hepatomegaly:</span>
-                <RadioGroup theme="hf" readOnly={readOnly} name="sg-hep" value={signHepatomegaly} onChange={setSignHepatomegaly} options={['Yes', 'No']} columns={2} hideLabel />
-              </div>
-              <div className="flex flex-col justify-center py-1">
-                <div className="flex items-center justify-between">
-                  <span className="form-field-label">Other:</span>
-                  <RadioGroup theme="hf" readOnly={readOnly} name="sg-oth" value={signClinicalOther} onChange={setSignClinicalOther} options={['Yes', 'No']} columns={2} hideLabel />
-                </div>
-                <div className={`mt-1 ${signClinicalOther === 'Yes' ? '' : 'opacity-60'}`}>
-                  <TextInput readOnly={readOnly} disabled={signClinicalOther !== 'Yes'} id="hf-sign-oth-det" value={signClinicalOtherDetails} onChange={setSignClinicalOtherDetails} placeholder="Specify other signs" error={formErrors.signClinicalOther} />
-                </div>
-              </div>
-
-            </div>
-          </div>
-        </div>
-      </SectionCard>
-
-      {/* 4. Final Clinical Assessment */}
-      <SectionCard title="4. Final Clinical Assessment">
-        <div className="space-y-4 border border-slate-200 rounded-lg overflow-hidden bg-white text-xs">
-          
-          {/* Type of Heart Failure Row */}
-          <div className="p-3 bg-slate-50 border-b border-slate-200">
-            <RadioGroup theme="hf" readOnly={readOnly} 
-              id="hfType"
-              label="Type of Heart Failure" 
-              name="hf-type" 
-              value={hfType} 
-              onChange={setHfType} 
-              columns={2} 
-              options={['HFrEF (HF with reduced EF)', 'HFpEF (HF with preserved EF)']} 
-              error={formErrors.hfType}
-            />
-          </div>
-
-          {/* HF Etiology Full Width Section */}
-          <div className={`border-b border-slate-200 bg-white ${formErrors.hfEtiology ? 'border border-red-500 bg-red-50/20' : ''}`} id="hfEtiologyBlock">
-            <div className="px-3 py-1.5 bg-slate-100 font-bold text-slate-700 text-xs border-b border-slate-200 uppercase tracking-wider flex justify-between items-center">
-              <span>HF Etiology</span>
-              {formErrors.hfEtiology && (
-                <span className="text-red-500 text-[10px] font-bold normal-case">{formErrors.hfEtiology}</span>
-              )}
-            </div>
-            <div className="p-3 space-y-3">
-              <div>
-                <CheckboxGroup theme="hf" readOnly={readOnly} id="hfEtiologyCv" label="Cardiovascular" options={HF_ETIOLOGY_CV} values={hfEtiologyCv} onChange={setHfEtiologyCv} columns={3} />
-              </div>
-              <div className="space-y-3 pt-3">
-                {/* Non-cardiac Row */}
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-center py-2.5 border-t border-slate-100">
-                  <div className="lg:col-span-3 font-bold text-slate-700 uppercase tracking-wider text-[11px]">
-                    Non-cardiac
-                  </div>
-                  <div className="lg:col-span-9 flex flex-wrap gap-x-6 gap-y-2">
-                    {HF_ETIOLOGY_NON_CV.map((opt) => (
-                      <label key={opt} className="flex items-center gap-1.5 cursor-pointer">
-                        <input
-                          disabled={readOnly}
-                          type="checkbox"
-                          checked={hfEtiologyNonCv.includes(opt)}
-                          onChange={() => {
-                            const updated = hfEtiologyNonCv.includes(opt)
-                              ? hfEtiologyNonCv.filter(x => x !== opt)
-                              : [...hfEtiologyNonCv, opt];
-                            setHfEtiologyNonCv(updated);
-                          }}
-                          className="w-4 h-4 text-teal-600 bg-white border-slate-300 focus:ring-2 focus:ring-teal-600 cursor-pointer accent-teal-600"
-                        />
-                        <span>{opt}</span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-                
-                <hr className="border-slate-100" />
-                
-                {/* Pulmonary Row */}
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-center py-2.5">
-                  <div className="lg:col-span-3 font-bold text-slate-700 uppercase tracking-wider text-[11px]">
-                    Pulmonary
-                  </div>
-                  <div className="lg:col-span-9 flex flex-wrap gap-x-6 gap-y-2">
-                    {HF_ETIOLOGY_PULM.map((opt) => (
-                      <label key={opt} className="flex items-center gap-1.5 cursor-pointer">
-                        <input
-                          disabled={readOnly}
-                          type="checkbox"
-                          checked={hfEtiologyPulm.includes(opt)}
-                          onChange={() => {
-                            const updated = hfEtiologyPulm.includes(opt)
-                              ? hfEtiologyPulm.filter(x => x !== opt)
-                              : [...hfEtiologyPulm, opt];
-                            setHfEtiologyPulm(updated);
-                          }}
-                          className="w-4 h-4 text-teal-600 bg-white border-slate-300 focus:ring-2 focus:ring-teal-600 cursor-pointer accent-teal-600"
-                        />
-                        <span>{opt}</span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-              </div>
-                
-              <hr className="border-slate-100" />
-                
-                {/* Others Row */}
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start py-2.5">
-                  <div className="lg:col-span-3 font-bold text-slate-700 uppercase tracking-wider text-[11px]">Others</div>
-                  <div className="lg:col-span-9 space-y-1.5">
-                    <label className="flex items-center gap-1.5 cursor-pointer">
-                      <input 
+                <div className="p-3 bg-white rounded-lg border border-slate-200 grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <div className="flex items-center h-full">
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
                         disabled={readOnly}
                         type="checkbox"
-                        checked={etiologyOther === 'Yes'}
+                        checked={historyPastMi === 'Yes'}
                         onChange={(e) => {
-                          const checked = e.target.checked;
-                          setEtiologyOther(checked ? 'Yes' : 'No');
-                          if (!checked) setEtiologyOtherDetails('');
+                          const isChecked = e.target.checked;
+                          setHistoryPastMi(isChecked ? 'Yes' : 'No');
+                          if (!isChecked) {
+                            setPastMiYearsAgo('');
+                            setPastMiLocation('');
+                            setFormErrors((prev) => {
+                              const next = { ...prev };
+                              delete next.pastMiYearsAgo;
+                              delete next.pastMiLocation;
+                              return next;
+                            });
+                          }
                         }}
-                        className="rounded border-slate-300 text-teal-600 focus:ring-teal-500 w-3.5 h-3.5 cursor-pointer accent-teal-600"
                       />
-                      <span>Others</span>
+                      <span>Past MI</span>
                     </label>
-                    {etiologyOther === 'Yes' && (
-                      <>
-                        <input
-                          disabled={readOnly}
-                          type="text"
-                          value={etiologyOtherDetails ?? ''}
-                          onChange={(e) => setEtiologyOtherDetails(e.target.value)}
-                          className={`w-full border rounded p-1.5 text-xs bg-white text-slate-800 font-medium focus:border-teal-600 focus:ring-teal-600 focus:outline-none max-w-md block ${
-                            formErrors.etiologyOther ? 'border-red-500 bg-red-50' : 'border-slate-300'
-                          }`}
-                          placeholder="Specify other etiology..."
-                        />
-                        {formErrors.etiologyOther && (
-                          <span className="text-red-500 text-[10px] font-bold block mt-1">{formErrors.etiologyOther}</span>
-                        )}
-                      </>
+                  </div>
+                  <div className={`contents ${historyPastMi === 'Yes' ? '' : 'opacity-60'}`}>
+                    <NumberInput
+                      readOnly={readOnly}
+                      disabled={historyPastMi !== 'Yes'}
+                      id="pastMiYearsAgo"
+                      label="No. of years ago"
+                      value={pastMiYearsAgo}
+                      onChange={handlePastMiYearsAgoChange}
+                      placeholder="Years (< 125)"
+                      maxLength={3}
+                      error={formErrors.pastMiYearsAgo}
+                    />
+                    <TextInput readOnly={readOnly} disabled={historyPastMi !== 'Yes'} id="pastMiLocation" label="Location of MI" value={pastMiLocation} onChange={setPastMiLocation} placeholder="Anterior / Inferior etc." error={formErrors.pastMiLocation} />
+                  </div>
+                </div>
+                <TextInput readOnly={readOnly} id="hf-history-other" label="Others (Specify separate medical histories)" value={historyOther} onChange={setHistoryOther} placeholder="E.g. Dyslipidemia, PVD" />
+              </div>
+
+              {/* Subsection: Recent Hospitalization logs */}
+              <div className="bg-white p-4 border border-slate-200 rounded-xl space-y-3">
+                <span className="form-subsection-heading">Recent Hospitalization(s)</span>
+                <RadioGroup theme="hf" readOnly={readOnly}
+                  id="previousHfHospitalization"
+                  label="History of hospitalization for heart failure:"
+                  name="hf-history-hosp"
+                  value={previousHfHospitalization}
+                  onChange={setPreviousHfHospitalization}
+                  options={['Yes', 'No']}
+                  columns={2}
+                  error={formErrors.previousHfHospitalization}
+                />
+                <div className={`grid grid-cols-1 md:grid-cols-2 gap-4 ${previousHfHospitalization === 'Yes' ? '' : 'opacity-60'}`}>
+                  <TextInput readOnly={readOnly} disabled={previousHfHospitalization !== 'Yes'} id="recentHospitalizationDates" label="Date(s)" value={recentHospitalizationDates} onChange={setRecentHospitalizationDates} placeholder="E.g. March 2026, Dec 2025" error={formErrors.recentHospitalizationDates} />
+                  <TextInput readOnly={readOnly} disabled={previousHfHospitalization !== 'Yes'} id="recentHospitalizationReasons" label="Reason(s)" value={recentHospitalizationReasons} onChange={setRecentHospitalizationReasons} placeholder="" error={formErrors.recentHospitalizationReasons} />
+                </div>
+              </div>
+
+              {/* Subsection: VT/VF Risk Panel */}
+              <div className="bg-white p-4 border border-slate-200 rounded-xl space-y-4">
+                <span className="form-subsection-heading">VT/VF Risk Assessment</span>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+
+                  <div className="space-y-3 bg-white p-3 rounded-lg border border-slate-200">
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input disabled={readOnly} type="checkbox" checked={documentedVtVf === 'Yes'} onChange={(e) => setDocumentedVtVf(e.target.checked ? 'Yes' : 'No')} />
+                      <span>Documented episode of VT/VF</span>
+                    </label>
+
+                    <hr className="border-slate-100" />
+
+                    <div className="space-y-2">
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <input disabled={readOnly} type="checkbox" checked={complaintsSyncope === 'Yes'} onChange={(e) => setComplaintsSyncope(e.target.checked ? 'Yes' : 'No')} />
+                        <span>Complaints of Syncope / Pre-syncope</span>
+                      </label>
+                      <div className={`${complaintsSyncope === 'Yes' ? '' : 'opacity-60'}`}>
+                        <TextInput readOnly={readOnly} disabled={complaintsSyncope !== 'Yes'} id="syncopeFrequency" label="Frequency of episodes" value={syncopeFrequency} onChange={setSyncopeFrequency} placeholder="" error={formErrors.syncopeFrequency} />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="space-y-3 bg-white p-3 rounded-lg border border-slate-200">
+                    <div className="space-y-2">
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <input disabled={readOnly} type="checkbox" checked={documentedPvcs === 'Yes'} onChange={(e) => setDocumentedPvcs(e.target.checked ? 'Yes' : 'No')} />
+                        <span>Documented PVCs</span>
+                      </label>
+                      <div className={`${documentedPvcs === 'Yes' ? '' : 'opacity-60'}`}>
+                        <div className="grid grid-cols-2 gap-2">
+                          <NumberInput readOnly={readOnly} disabled={documentedPvcs !== 'Yes'} id="pvcCount" label="Number of PVCs" value={pvcCount} onChange={setPvcCount} error={formErrors.pvcCount} />
+                          <TextInput readOnly={readOnly} disabled={documentedPvcs !== 'Yes'} id="pvcFrequency" label="Frequency / Pattern" value={pvcFrequency} onChange={setPvcFrequency} placeholder="E.g. Bigeminy" error={formErrors.pvcFrequency} />
+                        </div>
+                      </div>
+                    </div>
+
+                    <hr className="border-slate-100" />
+
+                    <div className="space-y-2">
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <input disabled={readOnly} type="checkbox" checked={documentedNsvt === 'Yes'} onChange={(e) => setDocumentedNsvt(e.target.checked ? 'Yes' : 'No')} />
+                        <span>Documented NSVT</span>
+                      </label>
+                      <div className={`${documentedNsvt === 'Yes' ? '' : 'opacity-60'}`}>
+                        <TextInput readOnly={readOnly} disabled={documentedNsvt !== 'Yes'} id="nsvtFrequency" label="Frequency of episodes" value={nsvtFrequency} onChange={setNsvtFrequency} placeholder="Runs / duration" error={formErrors.nsvtFrequency} />
+                      </div>
+                    </div>
+                  </div>
+
+                </div>
+              </div>
+
+              {/* Subsection: Physical Vitals Panels */}
+              <div className="bg-white p-4 border border-slate-200 rounded-xl space-y-4">
+                <span className="form-subsection-heading">Vitals Metrics</span>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  <div>
+                    <NumberInput readOnly={readOnly} id="vWeight" label="Weight (kg)" disabled={vUnableToWeigh === 'Yes'} value={vWeight} onChange={(val) => handleFieldChange('weight', val, setVWeight, setVWeightError)} error={formErrors.vWeight || vWeightError} warning={getVitalsWarning('weight', vWeight)} />
+                    <label className="flex items-center gap-1.5 mt-1.5 cursor-pointer">
+                      <input disabled={readOnly} type="checkbox" checked={vUnableToWeigh === 'Yes'} onChange={(e) => setVUnableToWeigh(e.target.checked ? 'Yes' : 'No')} />
+                      <span>Unable to weigh (Measure at earliest opportunity)</span>
+                    </label>
+                    <div className={`mt-2 ${vUnableToWeigh === 'Yes' ? '' : 'opacity-60'}`}>
+                      <TextInput readOnly={readOnly} disabled={vUnableToWeigh !== 'Yes'} id="vUnableToWeighReason" label="Specify Reason" value={vUnableToWeighReason} onChange={setVUnableToWeighReason} error={formErrors.vUnableToWeighReason} />
+                    </div>
+                  </div>
+                  <div>
+                    <NumberInput readOnly={readOnly} id="vHeight" label="Height (Cm)" value={vHeight} onChange={(val) => handleFieldChange('height', val, setVHeight, setVHeightError)} error={formErrors.vHeight || vHeightError} warning={getVitalsWarning('height', vHeight)} />
+                  </div>
+                  <div className="p-3 bg-white rounded-lg border border-slate-200 flex flex-col justify-center">
+                    <span className="text-slate-400 font-semibold text-[10px] uppercase block">Calculated BMI</span>
+                    <span className="text-slate-800 font-bold text-sm block mt-0.5">{vBmi ?? '—'}</span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div>
+                    <NumberInput readOnly={readOnly} id="vHr" label="Heart Rate (resting) (Bpm)" value={vHr} onChange={(val) => handleFieldChange('heartRate', val, setVHr, setVHrError)} error={formErrors.vHr || vHrError} warning={getVitalsWarning('heartRate', vHr)} />
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="form-field-label mb-2">Regularity</label>
+                    <div className="grid grid-cols-2 gap-4">
+                      <label className={`flex items-center gap-2 cursor-pointer p-2 bg-white rounded-lg border ${formErrors.vHrRegular ? 'border-red-500' : 'border-slate-200'}`}>
+                        <input disabled={readOnly} type="checkbox" checked={vHrRegular === 'Yes'} onChange={(e) => {
+                          setVHrRegular(e.target.checked ? 'Yes' : 'No');
+                          if (e.target.checked) setVHrIrregular('No');
+                        }} />
+                        <span>Regular</span>
+                      </label>
+                      <label className={`flex items-center gap-2 cursor-pointer p-2 bg-white rounded-lg border ${formErrors.vHrRegular ? 'border-red-500' : 'border-slate-200'}`}>
+                        <input disabled={readOnly} type="checkbox" checked={vHrIrregular === 'Yes'} onChange={(e) => {
+                          setVHrIrregular(e.target.checked ? 'Yes' : 'No');
+                          if (e.target.checked) setVHrRegular('No');
+                        }} />
+                        <span>Irregular</span>
+                      </label>
+                    </div>
+                    {formErrors.vHrRegular && (
+                      <span className="text-red-500 text-[10px] font-bold block mt-1">{formErrors.vHrRegular}</span>
                     )}
                   </div>
                 </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <NumberInput readOnly={readOnly} id="vRr" label="Respiratory Rate" value={vRr} onChange={setVRr} error={formErrors.vRr} warning={getVitalsWarning('rr', vRr)} />
+                  <NumberInput readOnly={readOnly} id="vO2" label="O₂ Saturation (%)" value={vO2} onChange={(val) => handleFieldChange('o2Saturation', val, setVO2, setVO2Error)} error={formErrors.vO2 || vO2Error} warning={getVitalsWarning('o2', vO2)} />
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="p-3 bg-white rounded-lg border border-slate-200">
+                    <label className="form-field-label mb-1">Blood Pressure: Sitting / Supine (mmHg)</label>
+                    <div className="flex gap-2">
+                      <NumberInput readOnly={readOnly} id="vBpSittingSystolic" value={vBpSittingSystolic} onChange={(val) => handleFieldChange('systolicBp', val, setVBpSittingSystolic, setVBpSittingSystolicError)} placeholder="Sys" error={formErrors.vBpSittingSystolic || vBpSittingSystolicError} warning={getVitalsWarning('sysBp', vBpSittingSystolic)} />
+                      <span className="self-center text-slate-400">/</span>
+                      <NumberInput readOnly={readOnly} id="vBpSittingDiastolic" value={vBpSittingDiastolic} onChange={(val) => handleFieldChange('diastolicBp', val, setVBpSittingDiastolic, setVBpSittingDiastolicError)} placeholder="Dia" error={formErrors.vBpSittingDiastolic || vBpSittingDiastolicError} warning={getVitalsWarning('diaBp', vBpSittingDiastolic)} />
+                    </div>
+                  </div>
+                  <div className="p-3 bg-white rounded-lg border border-slate-200">
+                    <label className="form-field-label mb-1">Blood Pressure: Standing (mmHg)</label>
+                    <div className="flex gap-2">
+                      <NumberInput readOnly={readOnly} id="vBpStandingSystolic" value={vBpStandingSystolic} onChange={setVBpStandingSystolic} placeholder="Sys" error={formErrors.vBpStandingSystolic} warning={getVitalsWarning('sysBp', vBpStandingSystolic)} />
+                      <span className="self-center text-slate-400">/</span>
+                      <NumberInput readOnly={readOnly} id="vBpStandingDiastolic" value={vBpStandingDiastolic} onChange={setVBpStandingDiastolic} placeholder="Dia" error={formErrors.vBpStandingDiastolic} warning={getVitalsWarning('diaBp', vBpStandingDiastolic)} />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-2" id="mentalStatusBlock">
+                  <label className="form-field-label">Mental Status</label>
+                  <div className={`grid grid-cols-3 gap-3 text-xs p-1 rounded ${formErrors.mentalStatus ? 'border border-red-500 bg-red-50/20' : ''}`}>
+                    <label className="flex items-center gap-2 p-2 bg-white rounded-lg border border-slate-200 cursor-pointer">
+                      <input disabled={readOnly} type="checkbox" checked={vMentalAlert === 'Yes'} onChange={(e) => {
+                        setVMentalAlert(e.target.checked ? 'Yes' : 'No');
+                        if (e.target.checked) { setVMentalConfused('No'); setVMentalDrowsy('No'); }
+                      }} />
+                      <span>Alert / Oriented</span>
+                    </label>
+                    <label className="flex items-center gap-2 p-2 bg-white rounded-lg border border-slate-200 cursor-pointer">
+                      <input disabled={readOnly} type="checkbox" checked={vMentalConfused === 'Yes'} onChange={(e) => {
+                        setVMentalConfused(e.target.checked ? 'Yes' : 'No');
+                        if (e.target.checked) { setVMentalAlert('No'); setVMentalDrowsy('No'); }
+                      }} />
+                      <span>Confused</span>
+                    </label>
+                    <label className="flex items-center gap-2 p-2 bg-white rounded-lg border border-slate-200 cursor-pointer">
+                      <input disabled={readOnly} type="checkbox" checked={vMentalDrowsy === 'Yes'} onChange={(e) => {
+                        setVMentalDrowsy(e.target.checked ? 'Yes' : 'No');
+                        if (e.target.checked) { setVMentalAlert('No'); setVMentalConfused('No'); }
+                      }} />
+                      <span>Drowsy</span>
+                    </label>
+                  </div>
+                  {formErrors.mentalStatus && (
+                    <span className="text-red-500 text-[10px] font-bold block mt-1">{formErrors.mentalStatus}</span>
+                  )}
+                </div>
+              </div>
+
+              {/* Subsection: Present Symptoms Matrix */}
+              <div className={`bg-white p-4 border rounded-xl space-y-3 ${formErrors.symptoms ? 'border-red-500 bg-red-50/20' : 'border-slate-200'}`} id="symptomsBlock">
+                <span className="form-subsection-heading">Symptoms</span>
+                {formErrors.symptoms && (
+                  <span className="text-red-500 text-[10px] font-bold block mt-1">{formErrors.symptoms}</span>
+                )}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2 text-xs bg-white p-3 rounded-lg border border-slate-200">
+
+                  <div className="flex items-center justify-between py-1 border-b border-slate-100">
+                    <span className="form-field-label">Dyspnea at rest:</span>
+                    <RadioGroup theme="hf" readOnly={readOnly} name="s-dar" value={symptomDyspneaAtRest} onChange={setSymptomDyspneaAtRest} options={['Yes', 'No']} columns={2} hideLabel />
+                  </div>
+                  <div className="flex items-center justify-between py-1 border-b border-slate-100">
+                    <span className="form-field-label">Weight Loss:</span>
+                    <RadioGroup theme="hf" readOnly={readOnly} name="s-wl" value={symptomWeightLoss} onChange={setSymptomWeightLoss} options={['Yes', 'No']} columns={2} hideLabel />
+                  </div>
+
+                  <div className="flex items-center justify-between py-1 border-b border-slate-100">
+                    <span className="form-field-label">Dyspnea with exertion:</span>
+                    <RadioGroup theme="hf" readOnly={readOnly} name="s-dwe" value={symptomDyspneaWithExertion} onChange={setSymptomDyspneaWithExertion} options={['Yes', 'No']} columns={2} hideLabel />
+                  </div>
+                  <div className="flex items-center justify-between py-1 border-b border-slate-100">
+                    <span className="form-field-label">Syncopy:</span>
+                    <RadioGroup theme="hf" readOnly={readOnly} name="s-sync" value={symptomSyncope} onChange={setSymptomSyncope} options={['Yes', 'No']} columns={2} hideLabel />
+                  </div>
+
+                  <div className="flex items-center justify-between py-1 border-b border-slate-100">
+                    <span className="form-field-label">Fatigue:</span>
+                    <RadioGroup theme="hf" readOnly={readOnly} name="s-fat" value={symptomFatigue} onChange={setSymptomFatigue} options={['Yes', 'No']} columns={2} hideLabel />
+                  </div>
+                  <div className="flex items-center justify-between py-1 border-b border-slate-100">
+                    <span className="form-field-label">PND:</span>
+                    <RadioGroup theme="hf" readOnly={readOnly} name="s-pnd" value={symptomPnd} onChange={setSymptomPnd} options={['Yes', 'No']} columns={2} hideLabel />
+                  </div>
+
+                  <div className="flex items-center justify-between py-1 border-b border-slate-100">
+                    <span className="form-field-label">Orthopnea:</span>
+                    <RadioGroup theme="hf" readOnly={readOnly} name="s-orth" value={symptomOrthopnea} onChange={setSymptomOrthopnea} options={['Yes', 'No']} columns={2} hideLabel />
+                  </div>
+                  <div className="flex items-center justify-between py-1 border-b border-slate-100">
+                    <span className="form-field-label">Muscle Cramps:</span>
+                    <RadioGroup theme="hf" readOnly={readOnly} name="s-mc" value={symptomMuscleCramps} onChange={setSymptomMuscleCramps} options={['Yes', 'No']} columns={2} hideLabel />
+                  </div>
+
+                  <div className="flex items-center justify-between py-1 border-b border-slate-100">
+                    <span className="form-field-label">Loss of appetite/Bloating:</span>
+                    <RadioGroup theme="hf" readOnly={readOnly} name="s-loa" value={symptomLossOfAppetite} onChange={setSymptomLossOfAppetite} options={['Yes', 'No']} columns={2} hideLabel />
+                  </div>
+                  <div className="flex items-center justify-between py-1 border-b border-slate-100">
+                    <span className="form-field-label">Wheeze:</span>
+                    <RadioGroup theme="hf" readOnly={readOnly} name="s-whz" value={symptomWheeze} onChange={setSymptomWheeze} options={['Yes', 'No']} columns={2} hideLabel />
+                  </div>
+
+                  <div className="flex items-center justify-between py-1 border-b border-slate-100">
+                    <span className="form-field-label">Decreased exercise tolerance:</span>
+                    <RadioGroup theme="hf" readOnly={readOnly} name="s-det" value={symptomDecreasedExercise} onChange={setSymptomDecreasedExercise} options={['Yes', 'No']} columns={2} hideLabel />
+                  </div>
+                  <div className="flex items-center justify-between py-1 border-b border-slate-100">
+                    <span className="form-field-label">Giddiness:</span>
+                    <RadioGroup theme="hf" readOnly={readOnly} name="s-gid" value={symptomGiddiness} onChange={setSymptomGiddiness} options={['Yes', 'No']} columns={2} hideLabel />
+                  </div>
+
+                  <div className="flex items-center justify-between py-1">
+                    <span className="form-field-label">Weight Gain:</span>
+                    <RadioGroup theme="hf" readOnly={readOnly} name="s-wg" value={symptomWeightGain} onChange={setSymptomWeightGain} options={['Yes', 'No']} columns={2} hideLabel />
+                  </div>
+                  <div className="flex flex-col justify-center py-1">
+                    <div className="flex items-center justify-between">
+                      <span className="form-field-label">Other:</span>
+                      <RadioGroup theme="hf" readOnly={readOnly} name="s-oth" value={symptomOther} onChange={setSymptomOther} options={['Yes', 'No']} columns={2} hideLabel />
+                    </div>
+                    <div className={`mt-1 ${symptomOther === 'Yes' ? '' : 'opacity-60'}`}>
+                      <TextInput readOnly={readOnly} disabled={symptomOther !== 'Yes'} id="hf-sym-oth-det" value={symptomOtherDetails} onChange={setSymptomOtherDetails} placeholder="Specify other symptom details" />
+                    </div>
+                  </div>
+
+                </div>
+              </div>
+
+              {/* Subsection: Clinical Signs of Volume Overload */}
+              <div className={`bg-white p-4 border rounded-xl space-y-3 ${formErrors.clinicalSigns ? 'border-red-500 bg-red-50/20' : 'border-slate-200'}`} id="clinicalSignsBlock">
+                <span className="form-subsection-heading">Clinical Signs of Volume Overload</span>
+                {formErrors.clinicalSigns && (
+                  <span className="text-red-500 text-[10px] font-bold block mt-1">{formErrors.clinicalSigns}</span>
+                )}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2 text-xs bg-white p-3 rounded-lg border border-slate-200">
+
+                  <div className="flex items-center justify-between py-1 border-b border-slate-100">
+                    <span className="form-field-label">Peripheral edema:</span>
+                    <RadioGroup theme="hf" readOnly={readOnly} name="sg-pe" value={signPeripheralEdema} onChange={setSignPeripheralEdema} options={['Yes', 'No']} columns={2} hideLabel />
+                  </div>
+                  <div className="flex items-center justify-between py-1 border-b border-slate-100">
+                    <span className="form-field-label">Ascites:</span>
+                    <RadioGroup theme="hf" readOnly={readOnly} name="sg-asc" value={signAscites} onChange={setSignAscites} options={['Yes', 'No']} columns={2} hideLabel />
+                  </div>
+
+                  <div className="flex items-center justify-between py-1 border-b border-slate-100">
+                    <span className="form-field-label">Rales:</span>
+                    <RadioGroup theme="hf" readOnly={readOnly} name="sg-ral" value={signRales} onChange={setSignRales} options={['Yes', 'No']} columns={2} hideLabel />
+                  </div>
+                  <div className="flex items-center justify-between py-1 border-b border-slate-100">
+                    <span className="form-field-label">Jugular venous pressure:</span>
+                    <RadioGroup theme="hf" readOnly={readOnly} name="sg-jvp" value={signJvp} onChange={setSignJvp} options={['Yes', 'No']} columns={2} hideLabel />
+                  </div>
+
+                  <div className="flex items-center justify-between py-1">
+                    <span className="form-field-label">Hepatomegaly:</span>
+                    <RadioGroup theme="hf" readOnly={readOnly} name="sg-hep" value={signHepatomegaly} onChange={setSignHepatomegaly} options={['Yes', 'No']} columns={2} hideLabel />
+                  </div>
+                  <div className="flex flex-col justify-center py-1">
+                    <div className="flex items-center justify-between">
+                      <span className="form-field-label">Other:</span>
+                      <RadioGroup theme="hf" readOnly={readOnly} name="sg-oth" value={signClinicalOther} onChange={setSignClinicalOther} options={['Yes', 'No']} columns={2} hideLabel />
+                    </div>
+                    <div className={`mt-1 ${signClinicalOther === 'Yes' ? '' : 'opacity-60'}`}>
+                      <TextInput readOnly={readOnly} disabled={signClinicalOther !== 'Yes'} id="hf-sign-oth-det" value={signClinicalOtherDetails} onChange={setSignClinicalOtherDetails} placeholder="Specify other signs" error={formErrors.signClinicalOther} />
+                    </div>
+                  </div>
+
+                </div>
               </div>
             </div>
-          </div>
+          </SectionCard>
 
-          {/* Comorbidities & Risk Factors Full Width Section */}
-          <div className="border-b border-slate-200 bg-white">
-            <div className="px-3 py-1.5 bg-slate-100 font-bold text-slate-700 text-xs border-b border-slate-200 uppercase tracking-wider">
-              Comorbidities & Risk Factors
-            </div>
-            <div className="p-3 space-y-3">
-              <div>
-                <FormField label="Comorbidities" id="comorbidities" error={formErrors.comorbidities}>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                    {COMORBIDITIES_OPTIONS.map((opt) => (
-                      <label key={opt} className={`flex items-center gap-2 p-2.5 bg-white border ${formErrors.comorbidities ? 'border-red-500' : 'border-slate-200'} rounded-lg ${readOnly ? 'pointer-events-none' : 'cursor-pointer hover:border-slate-300'} form-option-label transition-colors`}>
+          {/* 4. Final Clinical Assessment */}
+          <SectionCard title="4. Final Clinical Assessment">
+            <div className="space-y-4 border border-slate-200 rounded-lg overflow-hidden bg-white text-xs">
+
+              {/* Type of Heart Failure Row */}
+              <div className="p-3 bg-slate-50 border-b border-slate-200">
+                <RadioGroup theme="hf" readOnly={readOnly}
+                  id="hfType"
+                  label="Type of Heart Failure"
+                  name="hf-type"
+                  value={hfType}
+                  onChange={setHfType}
+                  columns={2}
+                  options={['HFrEF (HF with reduced EF)', 'HFpEF (HF with preserved EF)']}
+                  error={formErrors.hfType}
+                />
+              </div>
+
+              {/* HF Etiology Full Width Section */}
+              <div className={`border-b border-slate-200 bg-white ${formErrors.hfEtiology ? 'border border-red-500 bg-red-50/20' : ''}`} id="hfEtiologyBlock">
+                <div className="px-3 py-1.5 bg-slate-100 font-bold text-slate-700 text-xs border-b border-slate-200 uppercase tracking-wider flex justify-between items-center">
+                  <span>HF Etiology</span>
+                  {formErrors.hfEtiology && (
+                    <span className="text-red-500 text-[10px] font-bold normal-case">{formErrors.hfEtiology}</span>
+                  )}
+                </div>
+                <div className="p-3 space-y-3">
+                  <div>
+                    <CheckboxGroup theme="hf" readOnly={readOnly} id="hfEtiologyCv" label="Cardiovascular" options={HF_ETIOLOGY_CV} values={hfEtiologyCv} onChange={setHfEtiologyCv} columns={3} />
+                  </div>
+                  <div className="space-y-3 pt-3">
+                    {/* Non-cardiac Row */}
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-center py-2.5 border-t border-slate-100">
+                      <div className="lg:col-span-3 font-bold text-slate-700 uppercase tracking-wider text-[11px]">
+                        Non-cardiac
+                      </div>
+                      <div className="lg:col-span-9 flex flex-wrap gap-x-6 gap-y-2">
+                        {HF_ETIOLOGY_NON_CV.map((opt) => (
+                          <label key={opt} className="flex items-center gap-1.5 cursor-pointer">
+                            <input
+                              disabled={readOnly}
+                              type="checkbox"
+                              checked={hfEtiologyNonCv.includes(opt)}
+                              onChange={() => {
+                                const updated = hfEtiologyNonCv.includes(opt)
+                                  ? hfEtiologyNonCv.filter(x => x !== opt)
+                                  : [...hfEtiologyNonCv, opt];
+                                setHfEtiologyNonCv(updated);
+                              }}
+                              className="w-4 h-4 text-teal-600 bg-white border-slate-300 focus:ring-2 focus:ring-teal-600 cursor-pointer accent-teal-600"
+                            />
+                            <span>{opt}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+
+                    <hr className="border-slate-100" />
+
+                    {/* Pulmonary Row */}
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-center py-2.5">
+                      <div className="lg:col-span-3 font-bold text-slate-700 uppercase tracking-wider text-[11px]">
+                        Pulmonary
+                      </div>
+                      <div className="lg:col-span-9 flex flex-wrap gap-x-6 gap-y-2">
+                        {HF_ETIOLOGY_PULM.map((opt) => (
+                          <label key={opt} className="flex items-center gap-1.5 cursor-pointer">
+                            <input
+                              disabled={readOnly}
+                              type="checkbox"
+                              checked={hfEtiologyPulm.includes(opt)}
+                              onChange={() => {
+                                const updated = hfEtiologyPulm.includes(opt)
+                                  ? hfEtiologyPulm.filter(x => x !== opt)
+                                  : [...hfEtiologyPulm, opt];
+                                setHfEtiologyPulm(updated);
+                              }}
+                              className="w-4 h-4 text-teal-600 bg-white border-slate-300 focus:ring-2 focus:ring-teal-600 cursor-pointer accent-teal-600"
+                            />
+                            <span>{opt}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  <hr className="border-slate-100" />
+
+                  {/* Others Row */}
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start py-2.5">
+                    <div className="lg:col-span-3 font-bold text-slate-700 uppercase tracking-wider text-[11px]">Others</div>
+                    <div className="lg:col-span-9 space-y-1.5">
+                      <label className="flex items-center gap-1.5 cursor-pointer">
                         <input
-                          type="checkbox"
-                          checked={comorbidities.includes(opt)}
-                          onChange={() => {
-                            const updated = comorbidities.includes(opt) ? comorbidities.filter(x => x !== opt) : [...comorbidities, opt];
-                            setComorbidities(updated);
-                          }}
-                          className="shrink-0 accent-teal-600"
-                          disabled={readOnly}
-                        />
-                        <span className="text-xs text-slate-800 font-medium">{opt}</span>
-                      </label>
-                    ))}
-                    <div className="flex flex-col gap-1.5">
-                      <label className={`flex items-center gap-2 p-2.5 bg-white border border-slate-200 rounded-lg ${readOnly ? 'pointer-events-none' : 'cursor-pointer hover:border-slate-300'} form-option-label transition-colors`}>
-                        <input
                           disabled={readOnly}
                           type="checkbox"
-                          checked={hasOtherComorbidity}
+                          checked={etiologyOther === 'Yes'}
                           onChange={(e) => {
                             const checked = e.target.checked;
-                            setHasOtherComorbidity(checked);
-                            if (!checked) setOtherComorbidity('');
+                            setEtiologyOther(checked ? 'Yes' : 'No');
+                            if (!checked) setEtiologyOtherDetails('');
                           }}
-                          className="shrink-0 w-4 h-4 text-teal-600 bg-white border-slate-300 focus:ring-2 focus:ring-teal-600 cursor-pointer accent-teal-600"
+                          className="rounded border-slate-300 text-teal-600 focus:ring-teal-500 w-3.5 h-3.5 cursor-pointer accent-teal-600"
                         />
-                        <span className="text-xs text-slate-800 font-medium">Others</span>
+                        <span>Others</span>
                       </label>
-                      {hasOtherComorbidity && (
-                        <input
-                          disabled={readOnly}
-                          type="text"
-                          placeholder="Specify other comorbidity..."
-                          value={otherComorbidity ?? ''}
-                          onChange={(e) => setOtherComorbidity(e.target.value)}
-                          className="w-full border border-slate-300 rounded p-1.5 text-xs bg-white text-slate-800 focus:border-teal-600 focus:ring-teal-600 focus:outline-none"
-                        />
+                      {etiologyOther === 'Yes' && (
+                        <>
+                          <input
+                            disabled={readOnly}
+                            type="text"
+                            value={etiologyOtherDetails ?? ''}
+                            onChange={(e) => setEtiologyOtherDetails(e.target.value)}
+                            className={`w-full border rounded p-1.5 text-xs bg-white text-slate-800 font-medium focus:border-teal-600 focus:ring-teal-600 focus:outline-none max-w-md block ${formErrors.etiologyOther ? 'border-red-500 bg-red-50' : 'border-slate-300'
+                              }`}
+                            placeholder="Specify other etiology..."
+                          />
+                          {formErrors.etiologyOther && (
+                            <span className="text-red-500 text-[10px] font-bold block mt-1">{formErrors.etiologyOther}</span>
+                          )}
+                        </>
                       )}
                     </div>
                   </div>
-                </FormField>
+                </div>
               </div>
+            </div>
 
-              <div className="pt-3 border-t border-slate-100">
-                <FormField label="Risk Factors">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {RISK_FACTOR_OPTIONS.map((opt) => (
-                      <label key={opt} className={`flex items-center gap-2 p-2.5 bg-white border border-slate-200 rounded-lg ${readOnly ? 'pointer-events-none' : 'cursor-pointer hover:border-slate-300'} form-option-label transition-colors`}>
-                        <input
-                          type="checkbox"
-                          checked={riskFactors.includes(opt)}
-                          onChange={() => {
-                            const updated = riskFactors.includes(opt) ? riskFactors.filter(x => x !== opt) : [...riskFactors, opt];
-                            setRiskFactors(updated);
-                          }}
-                          className="shrink-0 accent-teal-600"
-                          disabled={readOnly}
-                        />
-                        <span className="text-xs text-slate-800 font-medium">{opt}</span>
-                      </label>
-                    ))}
-                    <div className="flex flex-col gap-1.5">
-                      <label className={`flex items-center gap-2 p-2.5 bg-white border border-slate-200 rounded-lg ${readOnly ? 'pointer-events-none' : 'cursor-pointer hover:border-slate-300'} form-option-label transition-colors`}>
-                        <input
-                          disabled={readOnly}
-                          type="checkbox"
-                          checked={hasOtherRiskFactor}
-                          onChange={(e) => {
-                            const checked = e.target.checked;
-                            setHasOtherRiskFactor(checked);
-                            if (!checked) setOtherRiskFactor('');
-                          }}
-                          className="shrink-0 w-4 h-4 text-teal-600 bg-white border-slate-300 focus:ring-2 focus:ring-teal-600 cursor-pointer accent-teal-600"
-                        />
-                        <span className="text-xs text-slate-800 font-medium">Others</span>
-                      </label>
-                      {hasOtherRiskFactor && (
-                        <input
-                          disabled={readOnly}
-                          type="text"
-                          placeholder="Specify other risk factor..."
-                          value={otherRiskFactor ?? ''}
-                          onChange={(e) => setOtherRiskFactor(e.target.value)}
-                          className="w-full border border-slate-300 rounded p-1.5 text-xs bg-white text-slate-800 focus:border-teal-600 focus:ring-teal-600 focus:outline-none"
-                        />
-                      )}
+            {/* Comorbidities & Risk Factors Full Width Section */}
+            <div className="border-b border-slate-200 bg-white">
+              <div className="px-3 py-1.5 bg-slate-100 font-bold text-slate-700 text-xs border-b border-slate-200 uppercase tracking-wider">
+                Comorbidities & Risk Factors
+              </div>
+              <div className="p-3 space-y-3">
+                <div>
+                  <FormField label="Comorbidities" id="comorbidities" error={formErrors.comorbidities}>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                      {COMORBIDITIES_OPTIONS.map((opt) => (
+                        <label key={opt} className={`flex items-center gap-2 p-2.5 bg-white border ${formErrors.comorbidities ? 'border-red-500' : 'border-slate-200'} rounded-lg ${readOnly ? 'pointer-events-none' : 'cursor-pointer hover:border-slate-300'} form-option-label transition-colors`}>
+                          <input
+                            type="checkbox"
+                            checked={comorbidities.includes(opt)}
+                            onChange={() => {
+                              const updated = comorbidities.includes(opt) ? comorbidities.filter(x => x !== opt) : [...comorbidities, opt];
+                              setComorbidities(updated);
+                            }}
+                            className="shrink-0 accent-teal-600"
+                            disabled={readOnly}
+                          />
+                          <span className="text-xs text-slate-800 font-medium">{opt}</span>
+                        </label>
+                      ))}
+                      <div className="flex flex-col gap-1.5">
+                        <label className={`flex items-center gap-2 p-2.5 bg-white border border-slate-200 rounded-lg ${readOnly ? 'pointer-events-none' : 'cursor-pointer hover:border-slate-300'} form-option-label transition-colors`}>
+                          <input
+                            disabled={readOnly}
+                            type="checkbox"
+                            checked={hasOtherComorbidity}
+                            onChange={(e) => {
+                              const checked = e.target.checked;
+                              setHasOtherComorbidity(checked);
+                              if (!checked) setOtherComorbidity('');
+                            }}
+                            className="shrink-0 w-4 h-4 text-teal-600 bg-white border-slate-300 focus:ring-2 focus:ring-teal-600 cursor-pointer accent-teal-600"
+                          />
+                          <span className="text-xs text-slate-800 font-medium">Others</span>
+                        </label>
+                        {hasOtherComorbidity && (
+                          <input
+                            disabled={readOnly}
+                            type="text"
+                            placeholder="Specify other comorbidity..."
+                            value={otherComorbidity ?? ''}
+                            onChange={(e) => setOtherComorbidity(e.target.value)}
+                            className="w-full border border-slate-300 rounded p-1.5 text-xs bg-white text-slate-800 focus:border-teal-600 focus:ring-teal-600 focus:outline-none"
+                          />
+                        )}
+                      </div>
+                    </div>
+                  </FormField>
+                </div>
+
+                <div className="pt-3 border-t border-slate-100">
+                  <FormField label="Risk Factors">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {RISK_FACTOR_OPTIONS.map((opt) => (
+                        <label key={opt} className={`flex items-center gap-2 p-2.5 bg-white border border-slate-200 rounded-lg ${readOnly ? 'pointer-events-none' : 'cursor-pointer hover:border-slate-300'} form-option-label transition-colors`}>
+                          <input
+                            type="checkbox"
+                            checked={riskFactors.includes(opt)}
+                            onChange={() => {
+                              const updated = riskFactors.includes(opt) ? riskFactors.filter(x => x !== opt) : [...riskFactors, opt];
+                              setRiskFactors(updated);
+                            }}
+                            className="shrink-0 accent-teal-600"
+                            disabled={readOnly}
+                          />
+                          <span className="text-xs text-slate-800 font-medium">{opt}</span>
+                        </label>
+                      ))}
+                      <div className="flex flex-col gap-1.5">
+                        <label className={`flex items-center gap-2 p-2.5 bg-white border border-slate-200 rounded-lg ${readOnly ? 'pointer-events-none' : 'cursor-pointer hover:border-slate-300'} form-option-label transition-colors`}>
+                          <input
+                            disabled={readOnly}
+                            type="checkbox"
+                            checked={hasOtherRiskFactor}
+                            onChange={(e) => {
+                              const checked = e.target.checked;
+                              setHasOtherRiskFactor(checked);
+                              if (!checked) setOtherRiskFactor('');
+                            }}
+                            className="shrink-0 w-4 h-4 text-teal-600 bg-white border-slate-300 focus:ring-2 focus:ring-teal-600 cursor-pointer accent-teal-600"
+                          />
+                          <span className="text-xs text-slate-800 font-medium">Others</span>
+                        </label>
+                        {hasOtherRiskFactor && (
+                          <input
+                            disabled={readOnly}
+                            type="text"
+                            placeholder="Specify other risk factor..."
+                            value={otherRiskFactor ?? ''}
+                            onChange={(e) => setOtherRiskFactor(e.target.value)}
+                            className="w-full border border-slate-300 rounded p-1.5 text-xs bg-white text-slate-800 focus:border-teal-600 focus:ring-teal-600 focus:outline-none"
+                          />
+                        )}
+                      </div>
+                    </div>
+                  </FormField>
+                </div>
+              </div>
+            </div>
+
+            {/* Stage, Functional Status, and AF Rows */}
+            <div className="p-3 border-b border-slate-200 grid grid-cols-1 gap-3">
+              <RadioGroup theme="hf" readOnly={readOnly} id="hfStage" label="Stage of HF" name="hf-stage" value={hfStage} onChange={setHfStage} columns={4} options={['Stage A', 'Stage B', 'Stage C', 'Stage D']} error={formErrors.hfStage} />
+              <hr className="border-slate-100" />
+              <RadioGroup theme="hf" readOnly={readOnly} id="hfNyha" label="Functional Status" name="hf-nyha" value={hfNyha} onChange={setHfNyha} columns={4} options={['NYHA Class I', 'NYHA Class II', 'NYHA Class III', 'NYHA Class IV']} />
+              <hr className="border-slate-100" />
+              <RadioGroup theme="hf" readOnly={readOnly} label="AF Status" name="hf-af" value={hfAf} onChange={setHfAf} columns={4} options={['Permanent', 'Paroxysmal', 'Persistent', 'NSR']} />
+            </div>
+
+            {/* Major Adverse Cardiac Events (MACE) Full Width Layout */}
+            <div className={`border rounded-lg overflow-hidden bg-white ${formErrors.mace ? 'border-red-500 bg-red-50/20' : 'border-slate-200'}`} id="maceBlock">
+              <div className="px-3 py-1.5 bg-slate-100 font-bold text-slate-700 text-xs border-b border-slate-200 uppercase tracking-wider">
+                Major Adverse Cardiac Events (MACE)
+              </div>
+              {formErrors.mace && (
+                <div className="p-2.5 bg-red-50 text-red-700 font-bold text-xs border-b border-red-200">
+                  {formErrors.mace}
+                </div>
+              )}
+              <div className="p-3 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                {/* Col 1 */}
+                <div className="space-y-3">
+                  <div className="space-y-1">
+                    <label className="flex items-center gap-1.5 cursor-pointer">
+                      <input disabled={readOnly} type="checkbox" checked={maceHospitalization === 'Yes'} onChange={(e) => {
+                        const val = e.target.checked ? 'Yes' : 'No';
+                        setMaceHospitalization(val);
+                        if (val === 'No') setHospNote('');
+                        if (val === 'Yes') setMaceNone('No');
+                      }} className="w-4 h-4 text-teal-600 bg-white border-slate-300 focus:ring-2 focus:ring-teal-600 cursor-pointer accent-teal-600" />
+                      <span className="text-xs font-semibold text-slate-700">Hospitalization</span>
+                    </label>
+                    <input disabled={readOnly || maceHospitalization !== 'Yes'} type="text" value={hospNote ?? ''} onChange={(e) => setHospNote(e.target.value)} placeholder="Hospitalization note..." className="w-full border border-slate-300 rounded p-1 text-[11px] disabled:bg-slate-100 disabled:text-slate-400" />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="flex items-center gap-1.5 cursor-pointer">
+                      <input disabled={readOnly} type="checkbox" checked={maceStroke === 'Yes'} onChange={(e) => {
+                        const val = e.target.checked ? 'Yes' : 'No';
+                        setMaceStroke(val);
+                        if (val === 'No') setStrokeNote('');
+                        if (val === 'Yes') setMaceNone('No');
+                      }} className="w-4 h-4 text-teal-600 bg-white border-slate-300 focus:ring-2 focus:ring-teal-600 cursor-pointer accent-teal-600" />
+                      <span className="text-xs font-semibold text-slate-700">Stroke</span>
+                    </label>
+                    <input disabled={readOnly || maceStroke !== 'Yes'} type="text" value={strokeNote ?? ''} onChange={(e) => setStrokeNote(e.target.value)} placeholder="Stroke note..." className="w-full border border-slate-300 rounded p-1 text-[11px] disabled:bg-slate-100 disabled:text-slate-400" />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="flex items-center gap-1.5 cursor-pointer">
+                      <input disabled={readOnly} type="checkbox" checked={maceMajorBleed === 'Yes'} onChange={(e) => {
+                        const val = e.target.checked ? 'Yes' : 'No';
+                        setMaceMajorBleed(val);
+                        if (val === 'No') setBleedNote('');
+                        if (val === 'Yes') setMaceNone('No');
+                      }} className="w-4 h-4 text-teal-600 bg-white border-slate-300 focus:ring-2 focus:ring-teal-600 cursor-pointer accent-teal-600" />
+                      <span className="text-xs font-semibold text-slate-700">Major Bleed</span>
+                    </label>
+                    <input disabled={readOnly || maceMajorBleed !== 'Yes'} type="text" value={bleedNote ?? ''} onChange={(e) => setBleedNote(e.target.value)} placeholder="Bleed note..." className="w-full border border-slate-300 rounded p-1 text-[11px] disabled:bg-slate-100 disabled:text-slate-400" />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="flex items-center gap-1.5 cursor-pointer">
+                      <input disabled={readOnly} type="checkbox" checked={maceSevereArrhythmia === 'Yes'} onChange={(e) => {
+                        const val = e.target.checked ? 'Yes' : 'No';
+                        setMaceSevereArrhythmia(val);
+                        if (val === 'No') setArrhythmiaNote('');
+                        if (val === 'Yes') setMaceNone('No');
+                      }} className="w-4 h-4 text-teal-600 bg-white border-slate-300 focus:ring-2 focus:ring-teal-600 cursor-pointer accent-teal-600" />
+                      <span className="text-xs font-semibold text-slate-700">Severe Arrhythmia</span>
+                    </label>
+                    <input disabled={readOnly || maceSevereArrhythmia !== 'Yes'} type="text" value={arrhythmiaNote ?? ''} onChange={(e) => setArrhythmiaNote(e.target.value)} placeholder="Arrhythmia note..." className="w-full border border-slate-300 rounded p-1 text-[11px] disabled:bg-slate-100 disabled:text-slate-400" />
+                  </div>
+                </div>
+
+                {/* Col 2 */}
+                <div className="space-y-3">
+                  <div className="space-y-1">
+                    <label className="flex items-center gap-1.5 cursor-pointer">
+                      <input disabled={readOnly} type="checkbox" checked={maceProcedures === 'Yes'} onChange={(e) => {
+                        const val = e.target.checked ? 'Yes' : 'No';
+                        setMaceProcedures(val);
+                        if (val === 'No') setProcedureNote('');
+                        if (val === 'Yes') setMaceNone('No');
+                      }} className="w-4 h-4 text-teal-600 bg-white border-slate-300 focus:ring-2 focus:ring-teal-600 cursor-pointer accent-teal-600" />
+                      <span className="text-xs font-semibold text-slate-700">Major Procedures</span>
+                    </label>
+                    <input disabled={readOnly || maceProcedures !== 'Yes'} type="text" value={procedureNote ?? ''} onChange={(e) => setProcedureNote(e.target.value)} placeholder="Procedure note..." className="w-full border border-slate-300 rounded p-1 text-[11px] disabled:bg-slate-100 disabled:text-slate-400" />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="flex items-center gap-1.5 cursor-pointer text-teal-600">
+                      <input disabled={readOnly} type="checkbox" checked={maceOther === 'Yes'} onChange={(e) => {
+                        const val = e.target.checked ? 'Yes' : 'No';
+                        setMaceOther(val);
+                        if (val === 'No') { setOtherNote(''); setMaceOtherDetails(''); }
+                        if (val === 'Yes') setMaceNone('No');
+                      }} className="w-4 h-4 text-teal-600 bg-white border-slate-300 focus:ring-2 focus:ring-teal-600 cursor-pointer accent-teal-600" />
+                      <span className="text-xs font-bold">Other</span>
+                    </label>
+                    <div>
+                      <span className="text-[10px] text-slate-500 block font-medium">Details :</span>
+                      <input disabled={readOnly || maceOther !== 'Yes'} type="text" value={maceOtherDetails ?? ''} onChange={(e) => setMaceOtherDetails(e.target.value)} placeholder="Specify details..." className="w-full border border-slate-300 rounded p-1 text-[11px] disabled:bg-slate-100 disabled:text-slate-400" />
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-slate-500 block font-medium">Notes :</span>
+                      <input disabled={readOnly || maceOther !== 'Yes'} type="text" value={otherNote ?? ''} onChange={(e) => setOtherNote(e.target.value)} placeholder="Other note..." className="w-full border border-slate-300 rounded p-1 text-[11px] disabled:bg-slate-100 disabled:text-slate-400" />
                     </div>
                   </div>
-                </FormField>
-              </div>
-            </div>
-          </div>
 
-          {/* Stage, Functional Status, and AF Rows */}
-          <div className="p-3 border-b border-slate-200 grid grid-cols-1 gap-3">
-            <RadioGroup theme="hf" readOnly={readOnly} id="hfStage" label="Stage of HF" name="hf-stage" value={hfStage} onChange={setHfStage} columns={4} options={['Stage A', 'Stage B', 'Stage C', 'Stage D']} error={formErrors.hfStage} />
-            <hr className="border-slate-100" />
-            <RadioGroup theme="hf" readOnly={readOnly} id="hfNyha" label="Functional Status" name="hf-nyha" value={hfNyha} onChange={setHfNyha} columns={4} options={['NYHA Class I', 'NYHA Class II', 'NYHA Class III', 'NYHA Class IV']} />
-            <hr className="border-slate-100" />
-            <RadioGroup theme="hf" readOnly={readOnly} label="AF Status" name="hf-af" value={hfAf} onChange={setHfAf} columns={4} options={['Permanent', 'Paroxysmal', 'Persistent', 'NSR']} />
-          </div>
-
-          {/* Major Adverse Cardiac Events (MACE) Full Width Layout */}
-          <div className={`border rounded-lg overflow-hidden bg-white ${formErrors.mace ? 'border-red-500 bg-red-50/20' : 'border-slate-200'}`} id="maceBlock">
-            <div className="px-3 py-1.5 bg-slate-100 font-bold text-slate-700 text-xs border-b border-slate-200 uppercase tracking-wider">
-              Major Adverse Cardiac Events (MACE)
-            </div>
-            {formErrors.mace && (
-              <div className="p-2.5 bg-red-50 text-red-700 font-bold text-xs border-b border-red-200">
-                {formErrors.mace}
-              </div>
-            )}
-            <div className="p-3 grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {/* Col 1 */}
-              <div className="space-y-3">
-                <div className="space-y-1">
-                  <label className="flex items-center gap-1.5 cursor-pointer">
-                    <input disabled={readOnly} type="checkbox" checked={maceHospitalization === 'Yes'} onChange={(e) => {
-                      const val = e.target.checked ? 'Yes' : 'No';
-                      setMaceHospitalization(val);
-                      if (val === 'No') setHospNote('');
-                      if (val === 'Yes') setMaceNone('No');
-                    }} className="w-4 h-4 text-teal-600 bg-white border-slate-300 focus:ring-2 focus:ring-teal-600 cursor-pointer accent-teal-600" />
-                    <span className="text-xs font-semibold text-slate-700">Hospitalization</span>
-                  </label>
-                  <input disabled={readOnly || maceHospitalization !== 'Yes'} type="text" value={hospNote ?? ''} onChange={(e) => setHospNote(e.target.value)} placeholder="Hospitalization note..." className="w-full border border-slate-300 rounded p-1 text-[11px] disabled:bg-slate-100 disabled:text-slate-400" />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="flex items-center gap-1.5 cursor-pointer">
-                    <input disabled={readOnly} type="checkbox" checked={maceStroke === 'Yes'} onChange={(e) => {
-                      const val = e.target.checked ? 'Yes' : 'No';
-                      setMaceStroke(val);
-                      if (val === 'No') setStrokeNote('');
-                      if (val === 'Yes') setMaceNone('No');
-                    }} className="w-4 h-4 text-teal-600 bg-white border-slate-300 focus:ring-2 focus:ring-teal-600 cursor-pointer accent-teal-600" />
-                    <span className="text-xs font-semibold text-slate-700">Stroke</span>
-                  </label>
-                  <input disabled={readOnly || maceStroke !== 'Yes'} type="text" value={strokeNote ?? ''} onChange={(e) => setStrokeNote(e.target.value)} placeholder="Stroke note..." className="w-full border border-slate-300 rounded p-1 text-[11px] disabled:bg-slate-100 disabled:text-slate-400" />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="flex items-center gap-1.5 cursor-pointer">
-                    <input disabled={readOnly} type="checkbox" checked={maceMajorBleed === 'Yes'} onChange={(e) => {
-                      const val = e.target.checked ? 'Yes' : 'No';
-                      setMaceMajorBleed(val);
-                      if (val === 'No') setBleedNote('');
-                      if (val === 'Yes') setMaceNone('No');
-                    }} className="w-4 h-4 text-teal-600 bg-white border-slate-300 focus:ring-2 focus:ring-teal-600 cursor-pointer accent-teal-600" />
-                    <span className="text-xs font-semibold text-slate-700">Major Bleed</span>
-                  </label>
-                  <input disabled={readOnly || maceMajorBleed !== 'Yes'} type="text" value={bleedNote ?? ''} onChange={(e) => setBleedNote(e.target.value)} placeholder="Bleed note..." className="w-full border border-slate-300 rounded p-1 text-[11px] disabled:bg-slate-100 disabled:text-slate-400" />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="flex items-center gap-1.5 cursor-pointer">
-                    <input disabled={readOnly} type="checkbox" checked={maceSevereArrhythmia === 'Yes'} onChange={(e) => {
-                      const val = e.target.checked ? 'Yes' : 'No';
-                      setMaceSevereArrhythmia(val);
-                      if (val === 'No') setArrhythmiaNote('');
-                      if (val === 'Yes') setMaceNone('No');
-                    }} className="w-4 h-4 text-teal-600 bg-white border-slate-300 focus:ring-2 focus:ring-teal-600 cursor-pointer accent-teal-600" />
-                    <span className="text-xs font-semibold text-slate-700">Severe Arrhythmia</span>
-                  </label>
-                  <input disabled={readOnly || maceSevereArrhythmia !== 'Yes'} type="text" value={arrhythmiaNote ?? ''} onChange={(e) => setArrhythmiaNote(e.target.value)} placeholder="Arrhythmia note..." className="w-full border border-slate-300 rounded p-1 text-[11px] disabled:bg-slate-100 disabled:text-slate-400" />
-                </div>
-              </div>
-              
-              {/* Col 2 */}
-              <div className="space-y-3">
-                <div className="space-y-1">
-                  <label className="flex items-center gap-1.5 cursor-pointer">
-                    <input disabled={readOnly} type="checkbox" checked={maceProcedures === 'Yes'} onChange={(e) => {
-                      const val = e.target.checked ? 'Yes' : 'No';
-                      setMaceProcedures(val);
-                      if (val === 'No') setProcedureNote('');
-                      if (val === 'Yes') setMaceNone('No');
-                    }} className="w-4 h-4 text-teal-600 bg-white border-slate-300 focus:ring-2 focus:ring-teal-600 cursor-pointer accent-teal-600" />
-                    <span className="text-xs font-semibold text-slate-700">Major Procedures</span>
-                  </label>
-                  <input disabled={readOnly || maceProcedures !== 'Yes'} type="text" value={procedureNote ?? ''} onChange={(e) => setProcedureNote(e.target.value)} placeholder="Procedure note..." className="w-full border border-slate-300 rounded p-1 text-[11px] disabled:bg-slate-100 disabled:text-slate-400" />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="flex items-center gap-1.5 cursor-pointer text-teal-600">
-                    <input disabled={readOnly} type="checkbox" checked={maceOther === 'Yes'} onChange={(e) => {
-                      const val = e.target.checked ? 'Yes' : 'No';
-                      setMaceOther(val);
-                      if (val === 'No') { setOtherNote(''); setMaceOtherDetails(''); }
-                      if (val === 'Yes') setMaceNone('No');
-                    }} className="w-4 h-4 text-teal-600 bg-white border-slate-300 focus:ring-2 focus:ring-teal-600 cursor-pointer accent-teal-600" />
-                    <span className="text-xs font-bold">Other</span>
-                  </label>
-                  <div>
-                    <span className="text-[10px] text-slate-500 block font-medium">Details :</span>
-                    <input disabled={readOnly || maceOther !== 'Yes'} type="text" value={maceOtherDetails ?? ''} onChange={(e) => setMaceOtherDetails(e.target.value)} placeholder="Specify details..." className="w-full border border-slate-300 rounded p-1 text-[11px] disabled:bg-slate-100 disabled:text-slate-400" />
-                  </div>
-                  <div>
-                    <span className="text-[10px] text-slate-500 block font-medium">Notes :</span>
-                    <input disabled={readOnly || maceOther !== 'Yes'} type="text" value={otherNote ?? ''} onChange={(e) => setOtherNote(e.target.value)} placeholder="Other note..." className="w-full border border-slate-300 rounded p-1 text-[11px] disabled:bg-slate-100 disabled:text-slate-400" />
+                  <div className="space-y-1.5 pt-2 border-t border-slate-100">
+                    <label className="flex items-center gap-1.5 cursor-pointer text-teal-700">
+                      <input disabled={readOnly} type="checkbox" checked={maceNone === 'Yes'} onChange={(e) => {
+                        const val = e.target.checked ? 'Yes' : 'No';
+                        setMaceNone(val);
+                        if (val === 'Yes') {
+                          setMaceHospitalization('No');
+                          setMaceStroke('No');
+                          setMaceProcedures('No');
+                          setMaceMajorBleed('No');
+                          setMaceSevereArrhythmia('No');
+                          setMaceOther('No');
+                          setMaceDeath('No');
+                          setHospNote('');
+                          setStrokeNote('');
+                          setProcedureNote('');
+                          setBleedNote('');
+                          setArrhythmiaNote('');
+                          setOtherNote('');
+                          setMaceOtherDetails('');
+                          setMaceDeathDate('');
+                          setMaceDeathLocation('');
+                          setMaceDeathReason('');
+                          setDeathNote('');
+                        }
+                      }} className="w-4 h-4 text-teal-600 bg-white border-slate-300 focus:ring-2 focus:ring-teal-600 cursor-pointer accent-teal-600" />
+                      <span className="text-xs font-bold uppercase text-teal-700">No MACE Events</span>
+                    </label>
                   </div>
                 </div>
 
-                <div className="space-y-1.5 pt-2 border-t border-slate-100">
-                  <label className="flex items-center gap-1.5 cursor-pointer text-teal-700">
-                    <input disabled={readOnly} type="checkbox" checked={maceNone === 'Yes'} onChange={(e) => {
+                {/* Col 3: Death Context */}
+                <div className="space-y-2 bg-white p-2.5 rounded-lg border border-slate-200">
+                  <label className="flex items-center gap-1.5 cursor-pointer text-red-700">
+                    <input disabled={readOnly} type="checkbox" checked={maceDeath === 'Yes'} onChange={(e) => {
                       const val = e.target.checked ? 'Yes' : 'No';
-                      setMaceNone(val);
-                      if (val === 'Yes') {
-                        setMaceHospitalization('No');
-                        setMaceStroke('No');
-                        setMaceProcedures('No');
-                        setMaceMajorBleed('No');
-                        setMaceSevereArrhythmia('No');
-                        setMaceOther('No');
-                        setMaceDeath('No');
-                        setHospNote('');
-                        setStrokeNote('');
-                        setProcedureNote('');
-                        setBleedNote('');
-                        setArrhythmiaNote('');
-                        setOtherNote('');
-                        setMaceOtherDetails('');
-                        setMaceDeathDate('');
-                        setMaceDeathLocation('');
-                        setMaceDeathReason('');
-                        setDeathNote('');
-                      }
-                    }} className="w-4 h-4 text-teal-600 bg-white border-slate-300 focus:ring-2 focus:ring-teal-600 cursor-pointer accent-teal-600" />
-                    <span className="text-xs font-bold uppercase text-teal-700">No MACE Events</span>
+                      setMaceDeath(val);
+                      if (val === 'No') { setDeathNote(''); setMaceDeathReason(''); setMaceDeathDate(''); setMaceDeathLocation(''); }
+                      if (val === 'Yes') setMaceNone('No');
+                    }} className="accent-red-600 cursor-pointer" />
+                    <span>Death</span>
                   </label>
-                </div>
-              </div>
-
-              {/* Col 3: Death Context */}
-              <div className="space-y-2 bg-white p-2.5 rounded-lg border border-slate-200">
-                <label className="flex items-center gap-1.5 cursor-pointer text-red-700">
-                  <input disabled={readOnly} type="checkbox" checked={maceDeath === 'Yes'} onChange={(e) => {
-                    const val = e.target.checked ? 'Yes' : 'No';
-                    setMaceDeath(val);
-                    if (val === 'No') { setDeathNote(''); setMaceDeathReason(''); setMaceDeathDate(''); setMaceDeathLocation(''); }
-                    if (val === 'Yes') setMaceNone('No');
-                  }} className="accent-red-600 cursor-pointer" />
-                  <span>Death</span>
-                </label>
-                <div className={`space-y-1.5 mt-1 ${maceDeath === 'Yes' ? '' : 'opacity-60'}`}>
+                  <div className={`space-y-1.5 mt-1 ${maceDeath === 'Yes' ? '' : 'opacity-60'}`}>
                     <div>
                       <span className="text-[10px] text-slate-500 block">Date:</span>
-                      {renderInlineDate(maceDeathDate, setMaceDeathDate, "w-full border border-slate-300 rounded p-0.5 text-xs bg-white")}
+                      {renderInlineDate(maceDeathDate, setMaceDeathDate, "w-full border border-slate-300 rounded p-0.5 text-xs bg-white", formErrors.maceDeathDate, getLocalDateString())}
+                      {formErrors.maceDeathDate && (
+                        <p className="text-rose-600 text-[11px] mt-0.5 font-medium">{formErrors.maceDeathDate}</p>
+                      )}
                     </div>
                     <div>
                       <span className="text-[10px] text-slate-500 block">Location:</span>
@@ -4906,351 +4985,348 @@ const hf = forwardRef(function hf(
                       <input disabled={readOnly || maceDeath !== 'Yes'} type="text" value={deathNote ?? ''} onChange={(e) => setDeathNote(e.target.value)} className="border border-slate-300 rounded-md px-3 py-1.5 text-xs focus:ring-2 focus:ring-teal-600 focus:border-teal-600' outline-none bg-white text-slate-800 placeholder:text-slate-400 w-full p-0.5 disabled:bg-slate-100 disabled:text-slate-400" placeholder="Death note / observations" />
                     </div>
                   </div>
+                </div>
               </div>
             </div>
-          </div>
 
-        <div className="mt-4">
-          <TextArea readOnly={readOnly} id="hf-final-notes" label="Final Clinical Notes / Summary" value={finalClinicalNotes} onChange={setFinalClinicalNotes} placeholder="Document final assessment, response to therapy and discharge summary." rows={3} />
-        </div>
-      </SectionCard>
-
-      {/* 5. Investigations */}
-      <SectionCard title="5. Investigations">
-        <div className="border border-slate-300 rounded-lg overflow-hidden text-xs bg-white space-y-0.5">
-          
-          
-
-          {/* ECG Block */}
-          <div className="border-b border-slate-300 bg-white" id="ecgBlock">
-            <div className="px-3 py-1.5 bg-slate-100 font-bold border-b border-slate-300 text-slate-700 text-xs uppercase tracking-wider">
-              ECG (Electrocardiogram)
+            <div className="mt-4">
+              <TextArea readOnly={readOnly} id="hf-final-notes" label="Final Clinical Notes / Summary" value={finalClinicalNotes} onChange={setFinalClinicalNotes} placeholder="Document final assessment, response to therapy and discharge summary." rows={3} />
             </div>
-            <div className="p-3 space-y-3">
-              <div className="flex flex-wrap gap-4 border-b border-slate-100 pb-2">
-                <div className="flex items-center gap-1">
-                  <span className="font-semibold text-slate-600">Date of test:</span>
-                  {renderInlineDate(ecgDate, setEcgDate, "border-b border-slate-300 p-0 focus:ring-0 text-xs bg-transparent", formErrors.ecgDate)}
+          </SectionCard>
+
+          {/* 5. Investigations */}
+          <SectionCard title="5. Investigations">
+            <div className="border border-slate-300 rounded-lg overflow-hidden text-xs bg-white space-y-0.5">
+
+
+
+              {/* ECG Block */}
+              <div className="border-b border-slate-300 bg-white" id="ecgBlock">
+                <div className="px-3 py-1.5 bg-slate-100 font-bold border-b border-slate-300 text-slate-700 text-xs uppercase tracking-wider">
+                  ECG (Electrocardiogram)
                 </div>
-                {(() => {
-                  const qrsCls = getClassification('qrs', ecgQrsDuration);
-                  return (
-                    <div className="flex flex-col gap-1" id="ecgQrsDurationBlock">
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-semibold text-slate-600">QRS duration:</span>
-                        <input disabled={readOnly} 
-                          type="text" 
-                          value={ecgQrsDuration ?? ''} 
-                          onChange={(e) => handleNumericChange(setEcgQrsDuration, e.target.value)} 
-                          className={`border rounded-md px-3 py-1.5 text-xs focus:ring-teal-600 focus:border-teal-600 focus:outline-none bg-white text-slate-800 placeholder:text-slate-400 w-24 ${formErrors.ecgQrsDuration ? 'bg-red-50 text-red-900 border-red-500 focus:ring-red-500 font-bold' : 'border-slate-300'}`} 
+                <div className="p-3 space-y-3">
+                  <div className="flex flex-wrap gap-4 border-b border-slate-100 pb-2">
+                    <div className="flex items-center gap-1">
+                      <span className="font-semibold text-slate-600">Date of test:</span>
+                      {renderInlineDate(ecgDate, setEcgDate, "border-b border-slate-300 p-0 focus:ring-0 text-xs bg-transparent", formErrors.ecgDate)}
+                    </div>
+                    {(() => {
+                      const qrsCls = getClassification('qrs', ecgQrsDuration);
+                      return (
+                        <div className="flex flex-col gap-1" id="ecgQrsDurationBlock">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-semibold text-slate-600">QRS duration:</span>
+                            <input disabled={readOnly}
+                              type="text"
+                              value={ecgQrsDuration ?? ''}
+                              onChange={(e) => handleNumericChange(setEcgQrsDuration, e.target.value)}
+                              className={`border rounded-md px-3 py-1.5 text-xs focus:ring-teal-600 focus:border-teal-600 focus:outline-none bg-white text-slate-800 placeholder:text-slate-400 w-24 ${formErrors.ecgQrsDuration ? 'bg-red-50 text-red-900 border-red-500 focus:ring-red-500 font-bold' : 'border-slate-300'}`}
+                            />
+                            <span className="text-slate-500 text-xs ml-1 font-medium">ms</span>
+                            {qrsCls.status && (
+                              <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold ${qrsCls.status === 'normal' ? 'bg-emerald-100 text-emerald-800' :
+                                qrsCls.status === 'borderline' ? 'bg-amber-100 text-amber-800' :
+                                  'bg-rose-100 text-rose-800'
+                                }`}>{qrsCls.message}</span>
+                            )}
+                          </div>
+                          {formErrors.ecgQrsDuration && (
+                            <span className="text-red-500 text-[10px] font-bold mt-0.5 block">{formErrors.ecgQrsDuration}</span>
+                          )}
+                        </div>
+                      );
+                    })()}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className={`border rounded p-2 bg-white ${formErrors.ecgRhythm ? 'border-red-500' : 'border-slate-200'}`} id="ecgRhythm">
+                      <span className="block font-bold mb-1 text-slate-700">Rhythm</span>
+                      {['Sinus', 'AF'].map(r => (
+                        <label
+                          key={r}
+                          onClick={(e) => {
+                            if (readOnly) return;
+                            e.preventDefault();
+                            if (ecgRhythm === r) {
+                              setEcgRhythm('');
+                            } else {
+                              setEcgRhythm(r);
+                              setEcgRhythmOther('');
+                            }
+                          }}
+                          className="flex items-center gap-1.5 mt-0.5 cursor-pointer"
+                        >
+                          <input
+                            disabled={readOnly}
+                            readOnly
+                            type="radio"
+                            name="ecg_rhy"
+                            checked={ecgRhythm === r}
+                            className="pointer-events-none"
+                          />
+                          {r}
+                        </label>
+                      ))}
+                      <label
+                        onClick={(e) => {
+                          if (readOnly) return;
+                          e.preventDefault();
+                          if (ecgRhythm === 'Other') {
+                            setEcgRhythm('');
+                            setEcgRhythmOther('');
+                          } else {
+                            setEcgRhythm('Other');
+                          }
+                        }}
+                        className="mt-1 flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <input
+                          disabled={readOnly}
+                          readOnly
+                          type="radio"
+                          name="ecg_rhy"
+                          checked={ecgRhythm === 'Other'}
+                          className="rounded-full border-slate-300 text-teal-600 focus:ring-teal-500 cursor-pointer pointer-events-none"
                         />
-                        <span className="text-slate-500 text-xs ml-1 font-medium">ms</span>
-                        {qrsCls.status && (
-                          <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold ${
-                            qrsCls.status === 'normal' ? 'bg-emerald-100 text-emerald-800' :
-                            qrsCls.status === 'borderline' ? 'bg-amber-100 text-amber-800' :
-                            'bg-rose-100 text-rose-800'
-                          }`}>{qrsCls.message}</span>
-                        )}
-                      </div>
-                      {formErrors.ecgQrsDuration && (
-                        <span className="text-red-500 text-[10px] font-bold mt-0.5 block">{formErrors.ecgQrsDuration}</span>
+                        <span className="text-slate-700">Other</span>
+                      </label>
+                      {ecgRhythm === 'Other' && (
+                        <input
+                          disabled={readOnly}
+                          type="text"
+                          value={ecgRhythmOther ?? ''}
+                          onChange={(e) => setEcgRhythmOther(e.target.value)}
+                          placeholder="Specify other rhythm..."
+                          className={`border rounded p-1 text-xs w-full focus:border-teal-600 focus:ring-teal-600 focus:outline-none mt-1 ${formErrors.ecgRhythmOther ? 'border-red-500 text-red-700 bg-red-50' : 'border-slate-300'}`}
+                        />
+                      )}
+                      {formErrors.ecgRhythm && (
+                        <span className="text-red-500 text-[10px] font-bold block mt-1">{formErrors.ecgRhythm}</span>
                       )}
                     </div>
-                  );
-                })()}
-              </div>
-              
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className={`border rounded p-2 bg-white ${formErrors.ecgRhythm ? 'border-red-500' : 'border-slate-200'}`} id="ecgRhythm">
-                  <span className="block font-bold mb-1 text-slate-700">Rhythm</span>
-                  {['Sinus', 'AF'].map(r => (
-                    <label
-                      key={r}
-                      onClick={(e) => {
-                        if (readOnly) return;
-                        e.preventDefault();
-                        if (ecgRhythm === r) {
-                          setEcgRhythm('');
-                        } else {
-                          setEcgRhythm(r);
-                          setEcgRhythmOther('');
-                        }
-                      }}
-                      className="flex items-center gap-1.5 mt-0.5 cursor-pointer"
-                    >
-                      <input 
-                        disabled={readOnly}
-                        readOnly
-                        type="radio" 
-                        name="ecg_rhy" 
-                        checked={ecgRhythm === r} 
-                        className="pointer-events-none"
-                      /> 
-                      {r}
-                    </label>
-                  ))}
-                  <label
-                    onClick={(e) => {
-                      if (readOnly) return;
-                      e.preventDefault();
-                      if (ecgRhythm === 'Other') {
-                        setEcgRhythm('');
-                        setEcgRhythmOther('');
-                      } else {
-                        setEcgRhythm('Other');
-                      }
-                    }}
-                    className="mt-1 flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <input
-                      disabled={readOnly}
-                      readOnly
-                      type="radio"
-                      name="ecg_rhy"
-                      checked={ecgRhythm === 'Other'}
-                      className="rounded-full border-slate-300 text-teal-600 focus:ring-teal-500 cursor-pointer pointer-events-none"
-                    />
-                    <span className="text-slate-700">Other</span>
-                  </label>
-                  {ecgRhythm === 'Other' && (
-                    <input 
-                      disabled={readOnly} 
-                      type="text" 
-                      value={ecgRhythmOther ?? ''} 
-                      onChange={(e) => setEcgRhythmOther(e.target.value)} 
-                      placeholder="Specify other rhythm..." 
-                      className={`border rounded p-1 text-xs w-full focus:border-teal-600 focus:ring-teal-600 focus:outline-none mt-1 ${formErrors.ecgRhythmOther ? 'border-red-500 text-red-700 bg-red-50' : 'border-slate-300'}`} 
-                    />
-                  )}
-                  {formErrors.ecgRhythm && (
-                    <span className="text-red-500 text-[10px] font-bold block mt-1">{formErrors.ecgRhythm}</span>
-                  )}
-                </div>
 
-                <div className="border border-slate-200 rounded p-2 bg-white">
-                  <span className="block font-bold mb-1 text-slate-700">AV Conduction</span>
-                  {['Normal', '1st degree AV block', '2nd degree AV block', '3rd degree AV block'].map(av => (
-                    <label
-                      key={av}
-                      onClick={(e) => {
-                        if (readOnly) return;
-                        e.preventDefault();
-                        setEcgAvConduction(ecgAvConduction === av ? '' : av);
-                      }}
-                      className="flex items-center gap-1.5 mt-0.5 cursor-pointer"
-                    >
-                      <input
-                        disabled={readOnly}
-                        readOnly
-                        type="radio"
-                        name="ecg_av"
-                        checked={ecgAvConduction === av}
-                        className="pointer-events-none"
-                      />
-                      {av}
-                    </label>
-                  ))}
-                </div>
-
-                <div className="border border-slate-200 rounded p-2 bg-white">
-                  <span className="block font-bold mb-1 text-slate-700">Q Waves</span>
-                  <label
-                    onClick={(e) => {
-                      if (readOnly) return;
-                      e.preventDefault();
-                      setEcgQWaves(ecgQWaves === 'Yes' ? '' : 'Yes');
-                    }}
-                    className="flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <input
-                      disabled={readOnly}
-                      readOnly
-                      type="radio"
-                      name="ecg_qw"
-                      checked={ecgQWaves === 'Yes'}
-                      className="pointer-events-none"
-                    />
-                    Yes
-                  </label>
-                  {ecgQWaves === 'Yes' && (
-                    <div className="pl-4 flex items-center gap-1 mt-0.5">
-                      <span className="text-[10px] text-slate-500">• Leads:</span>
-                      <input disabled={readOnly} type="text" value={ecgQWavesLeads ?? ''} onChange={(e) => setEcgQWavesLeads(e.target.value)} className="border border-slate-300 rounded-md px-3 py-1.5 text-xs focus:ring-2 focus:ring-teal-600 focus:border-teal-600' outline-none bg-white text-slate-800 placeholder:text-slate-400 w-full" />
-                    </div>
-                  )}
-                  <label
-                    onClick={(e) => {
-                      if (readOnly) return;
-                      e.preventDefault();
-                      setEcgQWaves(ecgQWaves === 'None' ? '' : 'None');
-                    }}
-                    className="flex items-center gap-1.5 mt-0.5 cursor-pointer"
-                  >
-                    <input
-                      disabled={readOnly}
-                      readOnly
-                      type="radio"
-                      name="ecg_qw"
-                      checked={ecgQWaves === 'None'}
-                      className="pointer-events-none"
-                    />
-                    None
-                  </label>
-                </div>
-
-                <div className={`border rounded p-2 bg-white ${formErrors.ecgBlockages ? 'border-red-500' : 'border-slate-200'}`} id="ecgBlockages">
-                  <span className="block font-bold mb-1 text-slate-700">Blockages</span>
-                  {['LBBB', 'RBBB'].map(bl => (
-                    <label
-                      key={bl}
-                      onClick={(e) => {
-                        if (readOnly) return;
-                        e.preventDefault();
-                        if (ecgBlockages === bl) {
-                          setEcgBlockages('');
-                        } else {
-                          setEcgBlockages(bl);
-                          setEcgBlockagesOther('');
-                        }
-                      }}
-                      className="flex items-center gap-1.5 mt-0.5 cursor-pointer"
-                    >
-                      <input 
-                        disabled={readOnly} 
-                        readOnly
-                        type="radio" 
-                        name="ecg_bl" 
-                        checked={ecgBlockages === bl} 
-                        className="pointer-events-none"
-                      /> 
-                      {bl}
-                    </label>
-                  ))}
-                  <label
-                    onClick={(e) => {
-                      if (readOnly) return;
-                      e.preventDefault();
-                      if (ecgBlockages === 'Other') {
-                        setEcgBlockages('');
-                        setEcgBlockagesOther('');
-                      } else {
-                        setEcgBlockages('Other');
-                      }
-                    }}
-                    className="mt-1 flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <input
-                      disabled={readOnly}
-                      readOnly
-                      type="radio"
-                      name="ecg_bl"
-                      checked={ecgBlockages === 'Other'}
-                      className="rounded-full border-slate-300 text-teal-600 focus:ring-teal-500 cursor-pointer pointer-events-none"
-                    />
-                    <span className="text-slate-700">Other</span>
-                  </label>
-                  {ecgBlockages === 'Other' && (
-                    <input 
-                      disabled={readOnly} 
-                      type="text" 
-                      value={ecgBlockagesOther ?? ''} 
-                      onChange={(e) => setEcgBlockagesOther(e.target.value)} 
-                      placeholder="Specify other blockage..." 
-                      className={`border rounded p-1 text-xs w-full focus:border-teal-600 focus:ring-teal-600 focus:outline-none mt-1 ${formErrors.ecgBlockagesOther ? 'border-red-500 text-red-700 bg-red-50' : 'border-slate-300'}`} 
-                    />
-                  )}
-                  {formErrors.ecgBlockages && (
-                    <span className="text-red-500 text-[10px] font-bold block mt-1">{formErrors.ecgBlockages}</span>
-                  )}
-                </div>
-
-                <div className="border border-slate-200 rounded p-2 bg-white">
-                  <span className="block font-bold mb-1 text-slate-700">Extra Beats</span>
-                  {['APC', 'VPC', 'None'].map(eb => (
-                    <label
-                      key={eb}
-                      onClick={(e) => {
-                        if (readOnly) return;
-                        e.preventDefault();
-                        setEcgExtraBeats(ecgExtraBeats === eb ? '' : eb);
-                      }}
-                      className="flex items-center gap-1.5 mt-0.5 cursor-pointer"
-                    >
-                      <input
-                        disabled={readOnly}
-                        readOnly
-                        type="radio"
-                        name="ecg_ex"
-                        checked={ecgExtraBeats === eb}
-                        className="pointer-events-none"
-                      />
-                      {eb}
-                    </label>
-                  ))}
-                </div>
-
-                {(() => {
-                  const qtCls = getClassification('qt', ecgQt);
-                  const qtcCls = getClassification('qtc', ecgQtc);
-                  return (
-                    <div className="border border-slate-200 rounded p-2 bg-white space-y-2" id="ecgQtBlock">
-                      <span className="block font-bold text-slate-700 text-xs">QT & QTc Intervals</span>
-                      
-                      <div className="flex flex-col gap-0.5">
-                        <div className="flex items-center gap-1.5">
-                          <span className="w-8 font-medium text-xs">QT:</span>
-                          <input disabled={readOnly} 
-                            type="text" 
-                            value={ecgQt ?? ''} 
-                            onChange={(e) => handleNumericChange(setEcgQt, e.target.value)} 
-                            className={`border rounded-md px-3 py-1.5 text-xs focus:ring-teal-600 focus:border-teal-600 focus:outline-none bg-white text-slate-800 placeholder:text-slate-400 w-full ${formErrors.ecgQt ? 'bg-red-50 text-red-900 border-red-500 focus:ring-red-500 font-bold' : 'border-slate-300'}`} 
+                    <div className="border border-slate-200 rounded p-2 bg-white">
+                      <span className="block font-bold mb-1 text-slate-700">AV Conduction</span>
+                      {['Normal', '1st degree AV block', '2nd degree AV block', '3rd degree AV block'].map(av => (
+                        <label
+                          key={av}
+                          onClick={(e) => {
+                            if (readOnly) return;
+                            e.preventDefault();
+                            setEcgAvConduction(ecgAvConduction === av ? '' : av);
+                          }}
+                          className="flex items-center gap-1.5 mt-0.5 cursor-pointer"
+                        >
+                          <input
+                            disabled={readOnly}
+                            readOnly
+                            type="radio"
+                            name="ecg_av"
+                            checked={ecgAvConduction === av}
+                            className="pointer-events-none"
                           />
-                          <span className="text-slate-500 text-xs ml-1 font-medium">ms</span>
-                          {qtCls.status && (
-                            <span className={`text-[9px] px-1 py-0.2 rounded font-bold whitespace-nowrap ${
-                              qtCls.status === 'normal' ? 'bg-emerald-100 text-emerald-800' :
-                              qtCls.status === 'borderline' ? 'bg-amber-100 text-amber-800' :
-                              'bg-rose-100 text-rose-800'
-                            }`}>{qtCls.message}</span>
-                          )}
-                        </div>
-                        {formErrors.ecgQt && (
-                          <span className="text-red-500 text-[10px] font-bold block pl-8 mt-0.5">{formErrors.ecgQt}</span>
-                        )}
-                      </div>
-
-                      <div className="flex flex-col gap-0.5">
-                        <div className="flex items-center gap-1.5">
-                          <span className="w-8 font-medium text-xs">QTC:</span>
-                          <input disabled={readOnly} 
-                            type="text" 
-                            value={ecgQtc ?? ''} 
-                            onChange={(e) => handleNumericChange(setEcgQtc, e.target.value)} 
-                            className={`border rounded-md px-3 py-1.5 text-xs focus:ring-teal-600 focus:border-teal-600 focus:outline-none bg-white text-slate-800 placeholder:text-slate-400 w-full ${formErrors.ecgQtc ? 'bg-red-50 text-red-900 border-red-500 focus:ring-red-500 font-bold' : 'border-slate-300'}`} 
-                          />
-                          <span className="text-slate-500 text-xs ml-1 font-medium">ms</span>
-                          {qtcCls.status && (
-                            <span className={`text-[9px] px-1 py-0.2 rounded font-bold whitespace-nowrap ${
-                              qtcCls.status === 'normal' ? 'bg-emerald-100 text-emerald-800' :
-                              qtcCls.status === 'borderline' ? 'bg-amber-100 text-amber-800' :
-                              'bg-rose-100 text-rose-800'
-                            }`}>{qtcCls.message}</span>
-                          )}
-                        </div>
-                        {formErrors.ecgQtc && (
-                          <span className="text-red-500 text-[10px] font-bold block pl-8 mt-0.5">{formErrors.ecgQtc}</span>
-                        )}
-                      </div>
+                          {av}
+                        </label>
+                      ))}
                     </div>
-                  );
-                })()}
-              </div>
-            </div>
-          </div>
 
-          {/* Chest X-ray Block - Temporarily hidden */}
-          {/*
+                    <div className="border border-slate-200 rounded p-2 bg-white">
+                      <span className="block font-bold mb-1 text-slate-700">Q Waves</span>
+                      <label
+                        onClick={(e) => {
+                          if (readOnly) return;
+                          e.preventDefault();
+                          setEcgQWaves(ecgQWaves === 'Yes' ? '' : 'Yes');
+                        }}
+                        className="flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <input
+                          disabled={readOnly}
+                          readOnly
+                          type="radio"
+                          name="ecg_qw"
+                          checked={ecgQWaves === 'Yes'}
+                          className="pointer-events-none"
+                        />
+                        Yes
+                      </label>
+                      {ecgQWaves === 'Yes' && (
+                        <div className="pl-4 flex items-center gap-1 mt-0.5">
+                          <span className="text-[10px] text-slate-500">• Leads:</span>
+                          <input disabled={readOnly} type="text" value={ecgQWavesLeads ?? ''} onChange={(e) => setEcgQWavesLeads(e.target.value)} className="border border-slate-300 rounded-md px-3 py-1.5 text-xs focus:ring-2 focus:ring-teal-600 focus:border-teal-600' outline-none bg-white text-slate-800 placeholder:text-slate-400 w-full" />
+                        </div>
+                      )}
+                      <label
+                        onClick={(e) => {
+                          if (readOnly) return;
+                          e.preventDefault();
+                          setEcgQWaves(ecgQWaves === 'None' ? '' : 'None');
+                        }}
+                        className="flex items-center gap-1.5 mt-0.5 cursor-pointer"
+                      >
+                        <input
+                          disabled={readOnly}
+                          readOnly
+                          type="radio"
+                          name="ecg_qw"
+                          checked={ecgQWaves === 'None'}
+                          className="pointer-events-none"
+                        />
+                        None
+                      </label>
+                    </div>
+
+                    <div className={`border rounded p-2 bg-white ${formErrors.ecgBlockages ? 'border-red-500' : 'border-slate-200'}`} id="ecgBlockages">
+                      <span className="block font-bold mb-1 text-slate-700">Blockages</span>
+                      {['LBBB', 'RBBB'].map(bl => (
+                        <label
+                          key={bl}
+                          onClick={(e) => {
+                            if (readOnly) return;
+                            e.preventDefault();
+                            if (ecgBlockages === bl) {
+                              setEcgBlockages('');
+                            } else {
+                              setEcgBlockages(bl);
+                              setEcgBlockagesOther('');
+                            }
+                          }}
+                          className="flex items-center gap-1.5 mt-0.5 cursor-pointer"
+                        >
+                          <input
+                            disabled={readOnly}
+                            readOnly
+                            type="radio"
+                            name="ecg_bl"
+                            checked={ecgBlockages === bl}
+                            className="pointer-events-none"
+                          />
+                          {bl}
+                        </label>
+                      ))}
+                      <label
+                        onClick={(e) => {
+                          if (readOnly) return;
+                          e.preventDefault();
+                          if (ecgBlockages === 'Other') {
+                            setEcgBlockages('');
+                            setEcgBlockagesOther('');
+                          } else {
+                            setEcgBlockages('Other');
+                          }
+                        }}
+                        className="mt-1 flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <input
+                          disabled={readOnly}
+                          readOnly
+                          type="radio"
+                          name="ecg_bl"
+                          checked={ecgBlockages === 'Other'}
+                          className="rounded-full border-slate-300 text-teal-600 focus:ring-teal-500 cursor-pointer pointer-events-none"
+                        />
+                        <span className="text-slate-700">Other</span>
+                      </label>
+                      {ecgBlockages === 'Other' && (
+                        <input
+                          disabled={readOnly}
+                          type="text"
+                          value={ecgBlockagesOther ?? ''}
+                          onChange={(e) => setEcgBlockagesOther(e.target.value)}
+                          placeholder="Specify other blockage..."
+                          className={`border rounded p-1 text-xs w-full focus:border-teal-600 focus:ring-teal-600 focus:outline-none mt-1 ${formErrors.ecgBlockagesOther ? 'border-red-500 text-red-700 bg-red-50' : 'border-slate-300'}`}
+                        />
+                      )}
+                      {formErrors.ecgBlockages && (
+                        <span className="text-red-500 text-[10px] font-bold block mt-1">{formErrors.ecgBlockages}</span>
+                      )}
+                    </div>
+
+                    <div className="border border-slate-200 rounded p-2 bg-white">
+                      <span className="block font-bold mb-1 text-slate-700">Extra Beats</span>
+                      {['APC', 'VPC', 'None'].map(eb => (
+                        <label
+                          key={eb}
+                          onClick={(e) => {
+                            if (readOnly) return;
+                            e.preventDefault();
+                            setEcgExtraBeats(ecgExtraBeats === eb ? '' : eb);
+                          }}
+                          className="flex items-center gap-1.5 mt-0.5 cursor-pointer"
+                        >
+                          <input
+                            disabled={readOnly}
+                            readOnly
+                            type="radio"
+                            name="ecg_ex"
+                            checked={ecgExtraBeats === eb}
+                            className="pointer-events-none"
+                          />
+                          {eb}
+                        </label>
+                      ))}
+                    </div>
+
+                    {(() => {
+                      const qtCls = getClassification('qt', ecgQt);
+                      const qtcCls = getClassification('qtc', ecgQtc);
+                      return (
+                        <div className="border border-slate-200 rounded p-2 bg-white space-y-2" id="ecgQtBlock">
+                          <span className="block font-bold text-slate-700 text-xs">QT & QTc Intervals</span>
+
+                          <div className="flex flex-col gap-0.5">
+                            <div className="flex items-center gap-1.5">
+                              <span className="w-8 font-medium text-xs">QT:</span>
+                              <input disabled={readOnly}
+                                type="text"
+                                value={ecgQt ?? ''}
+                                onChange={(e) => handleNumericChange(setEcgQt, e.target.value)}
+                                className={`border rounded-md px-3 py-1.5 text-xs focus:ring-teal-600 focus:border-teal-600 focus:outline-none bg-white text-slate-800 placeholder:text-slate-400 w-full ${formErrors.ecgQt ? 'bg-red-50 text-red-900 border-red-500 focus:ring-red-500 font-bold' : 'border-slate-300'}`}
+                              />
+                              <span className="text-slate-500 text-xs ml-1 font-medium">ms</span>
+                              {qtCls.status && (
+                                <span className={`text-[9px] px-1 py-0.2 rounded font-bold whitespace-nowrap ${qtCls.status === 'normal' ? 'bg-emerald-100 text-emerald-800' :
+                                  qtCls.status === 'borderline' ? 'bg-amber-100 text-amber-800' :
+                                    'bg-rose-100 text-rose-800'
+                                  }`}>{qtCls.message}</span>
+                              )}
+                            </div>
+                            {formErrors.ecgQt && (
+                              <span className="text-red-500 text-[10px] font-bold block pl-8 mt-0.5">{formErrors.ecgQt}</span>
+                            )}
+                          </div>
+
+                          <div className="flex flex-col gap-0.5">
+                            <div className="flex items-center gap-1.5">
+                              <span className="w-8 font-medium text-xs">QTC:</span>
+                              <input disabled={readOnly}
+                                type="text"
+                                value={ecgQtc ?? ''}
+                                onChange={(e) => handleNumericChange(setEcgQtc, e.target.value)}
+                                className={`border rounded-md px-3 py-1.5 text-xs focus:ring-teal-600 focus:border-teal-600 focus:outline-none bg-white text-slate-800 placeholder:text-slate-400 w-full ${formErrors.ecgQtc ? 'bg-red-50 text-red-900 border-red-500 focus:ring-red-500 font-bold' : 'border-slate-300'}`}
+                              />
+                              <span className="text-slate-500 text-xs ml-1 font-medium">ms</span>
+                              {qtcCls.status && (
+                                <span className={`text-[9px] px-1 py-0.2 rounded font-bold whitespace-nowrap ${qtcCls.status === 'normal' ? 'bg-emerald-100 text-emerald-800' :
+                                  qtcCls.status === 'borderline' ? 'bg-amber-100 text-amber-800' :
+                                    'bg-rose-100 text-rose-800'
+                                  }`}>{qtcCls.message}</span>
+                              )}
+                            </div>
+                            {formErrors.ecgQtc && (
+                              <span className="text-red-500 text-[10px] font-bold block pl-8 mt-0.5">{formErrors.ecgQtc}</span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })()}
+                  </div>
+                </div>
+              </div>
+
+              {/* Chest X-ray Block - Temporarily hidden */}
+              {/*
           <div className="border-b border-slate-300 bg-white" id="cxrBlock">
             <div className="px-3 py-1.5 bg-slate-100 font-bold border-b border-slate-300 text-slate-700 text-xs uppercase tracking-wider">
               Chest X-ray
@@ -5321,186 +5397,332 @@ const hf = forwardRef(function hf(
           </div>
           */}
 
-          {/* ECHO Block */}
-          <div className="border-b border-slate-300 bg-white" id="echoBlock">
-            <div className="px-3 py-1.5 bg-slate-100 font-bold border-b border-slate-300 text-slate-700 text-xs uppercase tracking-wider">
-              ECHO (Echocardiogram)
-            </div>
-            <div className="p-3 space-y-3">
-              <div className="flex items-center gap-1 border-b border-slate-100 pb-1.5">
-                <span className="font-semibold text-slate-600">Date of test:</span>
-                {renderInlineDate(echoDate, setEchoDate, "border-b border-slate-300 p-0 focus:ring-0 text-xs bg-transparent", formErrors.echoDate)}
-              </div>
-              
-              {/* Metric inputs section */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 border-b border-slate-100 pb-2">
-                <div className="space-y-1.5">
-                  {(() => {
-                    const efCls = getClassification('ef', echoEfPercent);
-                    return (
-                      <div className="flex flex-col gap-0.5" id="echoEfPercentBlock">
-                        <div className="flex items-center gap-1.5">
-                          <span className="w-24 font-medium flex items-center gap-0.5">
-                            EF%:
-                          </span>
-                          <input
-                            disabled={readOnly}
-                            type="text"
-                            value={echoEfPercent ?? ''}
-                            onChange={(e) => handleFieldChange('echoEfPercent', e.target.value, setEchoEfPercent, setEchoEfPercentError)}
-                            placeholder=""
-                            className={`border rounded-md px-3 py-1.5 text-xs focus:ring-teal-600 focus:border-teal-600 focus:outline-none bg-white text-slate-800 placeholder:text-slate-400 w-full disabled:bg-slate-100 disabled:text-slate-400 ${(formErrors.echoEfPercent || echoEfPercentError) ? 'bg-red-50 text-red-900 border-red-500 focus:ring-red-500 font-bold' : 'border-slate-300'}`}
-                          />
-                          {efCls.status && (
-                            <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold whitespace-nowrap ${
-                              efCls.status === 'normal' ? 'bg-emerald-100 text-emerald-800' :
-                              efCls.status === 'borderline' ? 'bg-amber-100 text-amber-800' :
-                              'bg-rose-100 text-rose-800'
-                            }`}>{efCls.message}</span>
-                          )}
-                        </div>
-                        {(formErrors.echoEfPercent || echoEfPercentError) && (
-                          <span className="text-red-500 text-[10px] font-bold block pl-24 mt-0.5">{formErrors.echoEfPercent || echoEfPercentError}</span>
-                        )}
-                      </div>
-                    );
-                  })()}
-
-                  {(() => {
-                    const eaCls = getClassification('eaRatio', echoEaRatio);
-                    return (
-                      <div className="flex flex-col gap-0.5" id="echoEaRatioBlock">
-                        <div className="flex items-center gap-1.5">
-                          <span className="w-24 font-medium">E/A ratio:</span>
-                          <input
-                            disabled={readOnly}
-                            type="text"
-                            value={echoEaRatio ?? ''}
-                            onChange={(e) => handleNumericChange(setEchoEaRatio, e.target.value)}
-                            className={`border rounded-md px-3 py-1.5 text-xs focus:ring-teal-600 focus:border-teal-600 focus:outline-none bg-white text-slate-800 placeholder:text-slate-400 w-full disabled:bg-slate-100 disabled:text-slate-400 ${formErrors.echoEaRatio ? 'bg-red-50 text-red-900 border-red-500 focus:ring-red-500 font-bold' : 'border-slate-300'}`}
-                          />
-                          {eaCls.status && (
-                            <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold whitespace-nowrap ${
-                              eaCls.status === 'normal' ? 'bg-emerald-100 text-emerald-800' :
-                              eaCls.status === 'borderline' ? 'bg-amber-100 text-amber-800' :
-                              'bg-rose-100 text-rose-800'
-                            }`}>{eaCls.message}</span>
-                          )}
-                        </div>
-                        {formErrors.echoEaRatio && (
-                          <span className="text-red-500 text-[10px] font-bold block pl-24 mt-0.5">{formErrors.echoEaRatio}</span>
-                        )}
-                      </div>
-                    );
-                  })()}
-
-                  {(() => {
-                    const tapseCls = getClassification('tapse', echoRvTapsv);
-                    return (
-                      <div className="flex flex-col gap-0.5" id="echoRvTapsvBlock">
-                        <div className="flex items-center gap-1.5">
-                          <span className="w-24 font-medium">RV TAPSV:</span>
-                          <input
-                            disabled={readOnly}
-                            type="text"
-                            value={echoRvTapsv ?? ''}
-                            onChange={(e) => handleNumericChange(setEchoRvTapsv, e.target.value)}
-                            className={`border rounded-md px-3 py-1.5 text-xs focus:ring-teal-600 focus:border-teal-600 focus:outline-none bg-white text-slate-800 placeholder:text-slate-400 w-full disabled:bg-slate-100 disabled:text-slate-400 ${formErrors.echoRvTapsv ? 'bg-red-50 text-red-900 border-red-500 focus:ring-red-500 font-bold' : 'border-slate-300'}`}
-                          />
-                          {tapseCls.status && (
-                            <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold whitespace-nowrap ${
-                              tapseCls.status === 'normal' ? 'bg-emerald-100 text-emerald-800' :
-                              tapseCls.status === 'borderline' ? 'bg-amber-100 text-amber-800' :
-                              'bg-rose-100 text-rose-800'
-                            }`}>{tapseCls.message}</span>
-                          )}
-                        </div>
-                        {formErrors.echoRvTapsv && (
-                          <span className="text-red-500 text-[10px] font-bold block pl-24 mt-0.5">{formErrors.echoRvTapsv}</span>
-                        )}
-                      </div>
-                    );
-                  })()}
+              {/* ECHO Block */}
+              <div className="border-b border-slate-300 bg-white" id="echoBlock">
+                <div className="px-3 py-1.5 bg-slate-100 font-bold border-b border-slate-300 text-slate-700 text-xs uppercase tracking-wider">
+                  ECHO (Echocardiogram)
                 </div>
+                <div className="p-3 space-y-3">
+                  <div className="flex items-center gap-1 border-b border-slate-100 pb-1.5">
+                    <span className="font-semibold text-slate-600">Date of test:</span>
+                    {renderInlineDate(echoDate, setEchoDate, "border-b border-slate-300 p-0 focus:ring-0 text-xs bg-transparent", formErrors.echoDate)}
+                  </div>
 
-                <div className="space-y-2">
-                  {(() => {
-                    const eePrimeCls = getClassification('eePrime', echoEePrimeRatio);
-                    return (
-                      <div className="flex flex-col gap-0.5" id="echoEePrimeRatioBlock">
-                        <div className="flex items-center gap-1.5">
-                          <span className="w-32 font-medium text-xs">E/E' ratio:</span>
-                          <input
-                            disabled={readOnly}
-                            type="text"
-                            value={echoEePrimeRatio ?? ''}
-                            onChange={(e) => handleNumericChange(setEchoEePrimeRatio, e.target.value)}
-                            className={`border rounded-md px-3 py-1.5 text-xs focus:ring-teal-600 focus:border-teal-600 focus:outline-none bg-white text-slate-800 placeholder:text-slate-400 w-full disabled:bg-slate-100 disabled:text-slate-400 ${formErrors.echoEePrimeRatio ? 'bg-red-50 text-red-900 border-red-500 focus:ring-red-500 font-bold' : 'border-slate-300'}`}
-                          />
-                          <span className="text-slate-500 text-xs ml-1 font-medium">ratio</span>
-                          {eePrimeCls.status && (
-                            <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold whitespace-nowrap ${
-                              eePrimeCls.status === 'normal' ? 'bg-emerald-100 text-emerald-800' :
-                              eePrimeCls.status === 'borderline' ? 'bg-amber-100 text-amber-800' :
-                              'bg-rose-100 text-rose-800'
-                            }`}>{eePrimeCls.message}</span>
-                          )}
-                        </div>
-                        {formErrors.echoEePrimeRatio && (
-                          <span className="text-red-500 text-[10px] font-bold block pl-32 mt-0.5">{formErrors.echoEePrimeRatio}</span>
-                        )}
-                      </div>
-                    );
-                  })()}
+                  {/* Metric inputs section */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 border-b border-slate-100 pb-2">
+                    <div className="space-y-1.5">
+                      {(() => {
+                        const efCls = getClassification('ef', echoEfPercent);
+                        return (
+                          <div className="flex flex-col gap-0.5" id="echoEfPercentBlock">
+                            <div className="flex items-center gap-1.5">
+                              <span className="w-24 font-medium flex items-center gap-0.5">
+                                EF%:
+                              </span>
+                              <input
+                                disabled={readOnly}
+                                type="text"
+                                value={echoEfPercent ?? ''}
+                                onChange={(e) => handleFieldChange('echoEfPercent', e.target.value, setEchoEfPercent, setEchoEfPercentError)}
+                                placeholder=""
+                                className={`border rounded-md px-3 py-1.5 text-xs focus:ring-teal-600 focus:border-teal-600 focus:outline-none bg-white text-slate-800 placeholder:text-slate-400 w-full disabled:bg-slate-100 disabled:text-slate-400 ${(formErrors.echoEfPercent || echoEfPercentError) ? 'bg-red-50 text-red-900 border-red-500 focus:ring-red-500 font-bold' : 'border-slate-300'}`}
+                              />
+                              {efCls.status && (
+                                <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold whitespace-nowrap ${efCls.status === 'normal' ? 'bg-emerald-100 text-emerald-800' :
+                                  efCls.status === 'borderline' ? 'bg-amber-100 text-amber-800' :
+                                    'bg-rose-100 text-rose-800'
+                                  }`}>{efCls.message}</span>
+                              )}
+                            </div>
+                            {(formErrors.echoEfPercent || echoEfPercentError) && (
+                              <span className="text-red-500 text-[10px] font-bold block pl-24 mt-0.5">{formErrors.echoEfPercent || echoEfPercentError}</span>
+                            )}
+                          </div>
+                        );
+                      })()}
 
-                  {(() => {
-                    const eDecelCls = getClassification('eDecel', echoEDecelTime);
-                    return (
-                      <div className="flex flex-col gap-0.5" id="echoEDecelTimeBlock">
-                        <div className="flex items-center gap-1.5">
-                          <span className="w-32 font-medium text-xs">E deceleration time:</span>
-                          <input
-                            disabled={readOnly}
-                            type="text"
-                            value={echoEDecelTime ?? ''}
-                            onChange={(e) => handleNumericChange(setEchoEDecelTime, e.target.value)}
-                            className={`border rounded-md px-3 py-1.5 text-xs focus:ring-teal-600 focus:border-teal-600 focus:outline-none bg-white text-slate-800 placeholder:text-slate-400 w-full disabled:bg-slate-100 disabled:text-slate-400 ${formErrors.echoEDecelTime ? 'bg-red-50 text-red-900 border-red-500 focus:ring-red-500 font-bold' : 'border-slate-300'}`}
-                          />
-                          <span className="text-slate-500 text-xs ml-1 font-medium">ms</span>
-                          {eDecelCls.status && (
-                            <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold whitespace-nowrap ${
-                              eDecelCls.status === 'normal' ? 'bg-emerald-100 text-emerald-800' :
-                              eDecelCls.status === 'borderline' ? 'bg-amber-100 text-amber-800' :
-                              'bg-rose-100 text-rose-800'
-                            }`}>{eDecelCls.message}</span>
-                          )}
+                      {(() => {
+                        const eaCls = getClassification('eaRatio', echoEaRatio);
+                        return (
+                          <div className="flex flex-col gap-0.5" id="echoEaRatioBlock">
+                            <div className="flex items-center gap-1.5">
+                              <span className="w-24 font-medium">E/A ratio:</span>
+                              <input
+                                disabled={readOnly}
+                                type="text"
+                                value={echoEaRatio ?? ''}
+                                onChange={(e) => handleNumericChange(setEchoEaRatio, e.target.value)}
+                                className={`border rounded-md px-3 py-1.5 text-xs focus:ring-teal-600 focus:border-teal-600 focus:outline-none bg-white text-slate-800 placeholder:text-slate-400 w-full disabled:bg-slate-100 disabled:text-slate-400 ${formErrors.echoEaRatio ? 'bg-red-50 text-red-900 border-red-500 focus:ring-red-500 font-bold' : 'border-slate-300'}`}
+                              />
+                              {eaCls.status && (
+                                <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold whitespace-nowrap ${eaCls.status === 'normal' ? 'bg-emerald-100 text-emerald-800' :
+                                  eaCls.status === 'borderline' ? 'bg-amber-100 text-amber-800' :
+                                    'bg-rose-100 text-rose-800'
+                                  }`}>{eaCls.message}</span>
+                              )}
+                            </div>
+                            {formErrors.echoEaRatio && (
+                              <span className="text-red-500 text-[10px] font-bold block pl-24 mt-0.5">{formErrors.echoEaRatio}</span>
+                            )}
+                          </div>
+                        );
+                      })()}
+
+                      {(() => {
+                        const tapseCls = getClassification('tapse', echoRvTapsv);
+                        return (
+                          <div className="flex flex-col gap-0.5" id="echoRvTapsvBlock">
+                            <div className="flex items-center gap-1.5">
+                              <span className="w-24 font-medium">RV TAPSV:</span>
+                              <input
+                                disabled={readOnly}
+                                type="text"
+                                value={echoRvTapsv ?? ''}
+                                onChange={(e) => handleNumericChange(setEchoRvTapsv, e.target.value)}
+                                className={`border rounded-md px-3 py-1.5 text-xs focus:ring-teal-600 focus:border-teal-600 focus:outline-none bg-white text-slate-800 placeholder:text-slate-400 w-full disabled:bg-slate-100 disabled:text-slate-400 ${formErrors.echoRvTapsv ? 'bg-red-50 text-red-900 border-red-500 focus:ring-red-500 font-bold' : 'border-slate-300'}`}
+                              />
+                              {tapseCls.status && (
+                                <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold whitespace-nowrap ${tapseCls.status === 'normal' ? 'bg-emerald-100 text-emerald-800' :
+                                  tapseCls.status === 'borderline' ? 'bg-amber-100 text-amber-800' :
+                                    'bg-rose-100 text-rose-800'
+                                  }`}>{tapseCls.message}</span>
+                              )}
+                            </div>
+                            {formErrors.echoRvTapsv && (
+                              <span className="text-red-500 text-[10px] font-bold block pl-24 mt-0.5">{formErrors.echoRvTapsv}</span>
+                            )}
+                          </div>
+                        );
+                      })()}
+                    </div>
+
+                    <div className="space-y-2">
+                      {(() => {
+                        const eePrimeCls = getClassification('eePrime', echoEePrimeRatio);
+                        return (
+                          <div className="flex flex-col gap-0.5" id="echoEePrimeRatioBlock">
+                            <div className="flex items-center gap-1.5">
+                              <span className="w-32 font-medium text-xs">E/E' ratio:</span>
+                              <input
+                                disabled={readOnly}
+                                type="text"
+                                value={echoEePrimeRatio ?? ''}
+                                onChange={(e) => handleNumericChange(setEchoEePrimeRatio, e.target.value)}
+                                className={`border rounded-md px-3 py-1.5 text-xs focus:ring-teal-600 focus:border-teal-600 focus:outline-none bg-white text-slate-800 placeholder:text-slate-400 w-full disabled:bg-slate-100 disabled:text-slate-400 ${formErrors.echoEePrimeRatio ? 'bg-red-50 text-red-900 border-red-500 focus:ring-red-500 font-bold' : 'border-slate-300'}`}
+                              />
+                              <span className="text-slate-500 text-xs ml-1 font-medium">ratio</span>
+                              {eePrimeCls.status && (
+                                <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold whitespace-nowrap ${eePrimeCls.status === 'normal' ? 'bg-emerald-100 text-emerald-800' :
+                                  eePrimeCls.status === 'borderline' ? 'bg-amber-100 text-amber-800' :
+                                    'bg-rose-100 text-rose-800'
+                                  }`}>{eePrimeCls.message}</span>
+                              )}
+                            </div>
+                            {formErrors.echoEePrimeRatio && (
+                              <span className="text-red-500 text-[10px] font-bold block pl-32 mt-0.5">{formErrors.echoEePrimeRatio}</span>
+                            )}
+                          </div>
+                        );
+                      })()}
+
+                      {(() => {
+                        const eDecelCls = getClassification('eDecel', echoEDecelTime);
+                        return (
+                          <div className="flex flex-col gap-0.5" id="echoEDecelTimeBlock">
+                            <div className="flex items-center gap-1.5">
+                              <span className="w-32 font-medium text-xs">E deceleration time:</span>
+                              <input
+                                disabled={readOnly}
+                                type="text"
+                                value={echoEDecelTime ?? ''}
+                                onChange={(e) => handleNumericChange(setEchoEDecelTime, e.target.value)}
+                                className={`border rounded-md px-3 py-1.5 text-xs focus:ring-teal-600 focus:border-teal-600 focus:outline-none bg-white text-slate-800 placeholder:text-slate-400 w-full disabled:bg-slate-100 disabled:text-slate-400 ${formErrors.echoEDecelTime ? 'bg-red-50 text-red-900 border-red-500 focus:ring-red-500 font-bold' : 'border-slate-300'}`}
+                              />
+                              <span className="text-slate-500 text-xs ml-1 font-medium">ms</span>
+                              {eDecelCls.status && (
+                                <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold whitespace-nowrap ${eDecelCls.status === 'normal' ? 'bg-emerald-100 text-emerald-800' :
+                                  eDecelCls.status === 'borderline' ? 'bg-amber-100 text-amber-800' :
+                                    'bg-rose-100 text-rose-800'
+                                  }`}>{eDecelCls.message}</span>
+                              )}
+                            </div>
+                            {formErrors.echoEDecelTime && (
+                              <span className="text-red-500 text-[10px] font-bold block pl-32 mt-0.5">{formErrors.echoEDecelTime}</span>
+                            )}
+                          </div>
+                        );
+                      })()}
+                    </div>
+                  </div>
+
+                  {/* Binary evaluation blocks */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="space-y-1">
+                      <label className="flex items-center gap-1.5"><input disabled={readOnly} type="checkbox" checked={echoLaDimension} onChange={(e) => setEchoLaDimension(e.target.checked)} /> Left Atrium Dimension</label>
+                      <label className="flex items-center gap-1.5"><input disabled={readOnly} type="checkbox" checked={echoLvSystole} onChange={(e) => setEchoLvSystole(e.target.checked)} /> Left Ventricle Systole</label>
+                      <label className="flex items-center gap-1.5"><input disabled={readOnly} type="checkbox" checked={echoLvDiastole} onChange={(e) => setEchoLvDiastole(e.target.checked)} /> Left Ventricle Diastole</label>
+
+                      <div className={`pt-1.5 border-t border-slate-100 mt-1 ${formErrors.echoMrMitralRegurg ? 'border-red-500 bg-red-50/20' : ''}`} id="echoMrMitralRegurgBlock">
+                        <span className="block font-semibold text-slate-600 mb-0.5">MR mitral regurgitation:</span>
+                        <div className="grid grid-cols-3 gap-1">
+                          {['None', '1plus', '2plus', '3plus', '4plus'].map(lvl => (
+                            <label
+                              key={lvl}
+                              onClick={(e) => {
+                                if (readOnly) return;
+                                e.preventDefault();
+                                setEchoMrMitralRegurg(echoMrMitralRegurg === lvl ? '' : lvl);
+                              }}
+                              className="flex items-center gap-1 cursor-pointer"
+                            >
+                              <input
+                                disabled={readOnly}
+                                readOnly
+                                type="radio"
+                                name="echo_mr"
+                                checked={echoMrMitralRegurg === lvl}
+                                className="pointer-events-none"
+                              />
+                              {lvl}
+                            </label>
+                          ))}
                         </div>
-                        {formErrors.echoEDecelTime && (
-                          <span className="text-red-500 text-[10px] font-bold block pl-32 mt-0.5">{formErrors.echoEDecelTime}</span>
-                        )}
                       </div>
-                    );
-                  })()}
+                    </div>
+
+                    <div className="space-y-2 bg-white p-2 rounded border border-slate-200">
+                      <div className="flex items-center gap-1" id="echoOtherValvesBlock"><span className="font-semibold text-slate-600">Other Valves:</span><input disabled={readOnly} type="text" value={echoOtherValves ?? ''} onChange={(e) => setEchoOtherValves(e.target.value)} className={`border border-slate-300 rounded-md px-3 py-1.5 text-xs focus:ring-2 focus:ring-teal-600 focus:border-teal-600' outline-none bg-white text-slate-800 placeholder:text-slate-400 w-full ${formErrors.echoOtherValves ? 'border-red-500 bg-red-50 text-red-700 font-bold' : 'border-slate-300'}`} /></div>
+                      {(() => {
+                        const rvspCls = getClassification('rvsp', echoRvSystolicPressure);
+                        return (
+                          <div className="flex flex-col gap-0.5 w-full" id="echoRvSystolicPressureBlock">
+                            <div className="flex items-center gap-1.5 w-full">
+                              <span className="font-semibold text-slate-600 text-xs whitespace-nowrap">RV Systolic Pressure:</span>
+                              <input
+                                disabled={readOnly}
+                                type="text"
+                                value={echoRvSystolicPressure ?? ''}
+                                onChange={(e) => handleNumericChange(setEchoRvSystolicPressure, e.target.value)}
+                                className={`border rounded-md px-3 py-1.5 text-xs focus:ring-teal-600 focus:border-teal-600 focus:outline-none bg-white text-slate-800 placeholder:text-slate-400 w-full disabled:bg-slate-100 disabled:text-slate-400 ${formErrors.echoRvSystolicPressure ? 'bg-red-50 text-red-900 border-red-500 focus:ring-red-500 font-bold' : 'border-slate-300'}`}
+                              />
+                              <span className="text-slate-500 text-xs ml-1 font-medium">mmHg</span>
+                              {rvspCls.status && (
+                                <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold whitespace-nowrap ${rvspCls.status === 'normal' ? 'bg-emerald-100 text-emerald-800' :
+                                  rvspCls.status === 'borderline' ? 'bg-amber-100 text-amber-800' :
+                                    'bg-rose-100 text-rose-800'
+                                  }`}>{rvspCls.message}</span>
+                              )}
+                            </div>
+                            {formErrors.echoRvSystolicPressure && (
+                              <span className="text-red-500 text-[10px] font-bold block mt-0.5">{formErrors.echoRvSystolicPressure}</span>
+                            )}
+                          </div>
+                        );
+                      })()}
+
+                      <div className={`flex items-center gap-4 py-0.5 ${formErrors.echoRvFunction ? 'border border-red-500 bg-red-50/20 p-1 rounded' : ''}`} id="echoRvFunctionBlock">
+                        <span className="font-semibold text-slate-600">RV Function:</span>
+                        {['Normal', 'Impaired'].map(rv => (
+                          <label
+                            key={rv}
+                            onClick={(e) => {
+                              if (readOnly) return;
+                              e.preventDefault();
+                              setEchoRvFunction(echoRvFunction === rv ? '' : rv);
+                            }}
+                            className="flex items-center gap-1 cursor-pointer"
+                          >
+                            <input
+                              disabled={readOnly}
+                              readOnly
+                              type="radio"
+                              name="echo_rvf"
+                              checked={echoRvFunction === rv}
+                              className="pointer-events-none"
+                            />
+                            {rv}
+                          </label>
+                        ))}
+                      </div>
+
+                      <div className={`border-t border-slate-200 pt-1 ${formErrors.echoRwmi ? 'border border-red-500 bg-red-50/20 p-1 rounded' : ''}`} id="echoRwmiBlock">
+                        <span className="block font-semibold text-slate-600 mb-0.5">RWMI:</span>
+                        <div className="flex flex-wrap gap-x-3 gap-y-1">
+                          {['None', 'Global', 'Inferior', 'Anterior', 'Lateral'].map(r => (
+                            <label
+                              key={r}
+                              onClick={(e) => {
+                                if (readOnly) return;
+                                e.preventDefault();
+                                setEchoRwmi(echoRwmi === r ? '' : r);
+                              }}
+                              className="flex items-center gap-1 cursor-pointer"
+                            >
+                              <input
+                                disabled={readOnly}
+                                readOnly
+                                type="radio"
+                                name="echo_rwmi"
+                                checked={echoRwmi === r}
+                                className="pointer-events-none"
+                              />
+                              {r}
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
+              {/* Holter / Event Recorder Block */}
+              <div className="border-b border-slate-300 bg-white" id="holterBlock">
+                <div className="px-3 py-1.5 bg-slate-100 font-bold border-b border-slate-300 text-slate-700 text-xs uppercase tracking-wider">
+                  Holter / Event Recorder
+                </div>
+                <div className="p-3 space-y-2">
+                  <div className="flex items-center gap-1 border-b border-slate-100 pb-1.5">
+                    <span className="font-semibold text-slate-600">Date of test:</span>
+                    {renderInlineDate(holterDate, setHolterDate, "border-b border-slate-300 p-0 focus:ring-0 text-xs bg-transparent", formErrors.holterDate)}
+                  </div>
+                  <div className="space-y-1.5">
+                    <div id="holterVpcCheckedBlock">
+                      <span className="block font-semibold text-slate-700 mb-1">VPC:</span>
+                      <div className={`pl-5 flex flex-wrap gap-4 items-center mt-1 bg-white p-1.5 rounded border ${formErrors.holterVentricularArrhythmia ? 'border-red-500 bg-red-50/20' : 'border-slate-200'}`} id="holterVentricularArrhythmiaBlock">
+                        <span className="font-medium text-slate-600">Ventricular Arrhythmia:</span>
+                        {['No', 'Yes', 'Complex VPC', 'NSVT', 'VT'].map(opt => (
+                          <label
+                            key={opt}
+                            onClick={(e) => {
+                              if (readOnly) return;
+                              e.preventDefault();
+                              setHolterVentricularArrhythmia(holterVentricularArrhythmia === opt ? '' : opt);
+                            }}
+                            className="flex items-center gap-1 cursor-pointer"
+                          >
+                            <input
+                              disabled={readOnly}
+                              readOnly
+                              type="radio"
+                              name="holter_va"
+                              checked={holterVentricularArrhythmia === opt}
+                              className="pointer-events-none"
+                            />
+                            {opt}
+                          </label>
+                        ))}
+                      </div>
+                    </div>
 
-              {/* Binary evaluation blocks */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-1">
-                  <label className="flex items-center gap-1.5"><input disabled={readOnly} type="checkbox" checked={echoLaDimension} onChange={(e) => setEchoLaDimension(e.target.checked)} /> Left Atrium Dimension</label>
-                  <label className="flex items-center gap-1.5"><input disabled={readOnly} type="checkbox" checked={echoLvSystole} onChange={(e) => setEchoLvSystole(e.target.checked)} /> Left Ventricle Systole</label>
-                  <label className="flex items-center gap-1.5"><input disabled={readOnly} type="checkbox" checked={echoLvDiastole} onChange={(e) => setEchoLvDiastole(e.target.checked)} /> Left Ventricle Diastole</label>
-                  
-                  <div className={`pt-1.5 border-t border-slate-100 mt-1 ${formErrors.echoMrMitralRegurg ? 'border-red-500 bg-red-50/20' : ''}`} id="echoMrMitralRegurgBlock">
-                    <span className="block font-semibold text-slate-600 mb-0.5">MR mitral regurgitation:</span>
-                    <div className="grid grid-cols-3 gap-1">
-                      {['None', '1plus', '2plus', '3plus', '4plus'].map(lvl => (
+                    <div className={`flex flex-wrap gap-4 items-center pt-1 p-1 rounded ${formErrors.holterAtrialArrhythmias ? 'border border-red-500 bg-red-50/20' : ''}`} id="holterAtrialArrhythmiasBlock">
+                      <span className="font-semibold text-slate-700">Atrial Arrhythmias:</span>
+                      {['None', 'APCs', 'AF'].map(opt => (
                         <label
-                          key={lvl}
+                          key={opt}
                           onClick={(e) => {
                             if (readOnly) return;
                             e.preventDefault();
-                            setEchoMrMitralRegurg(echoMrMitralRegurg === lvl ? '' : lvl);
+                            setHolterAtrialArrhythmias(holterAtrialArrhythmias === opt ? '' : opt);
                           }}
                           className="flex items-center gap-1 cursor-pointer"
                         >
@@ -5508,189 +5730,122 @@ const hf = forwardRef(function hf(
                             disabled={readOnly}
                             readOnly
                             type="radio"
-                            name="echo_mr"
-                            checked={echoMrMitralRegurg === lvl}
+                            name="holter_aa"
+                            checked={holterAtrialArrhythmias === opt}
                             className="pointer-events-none"
                           />
-                          {lvl}
+                          {opt}
                         </label>
                       ))}
                     </div>
+
+                    <div className="flex items-center gap-1 pt-1" id="holterHrvBlock">
+                      <span className="font-semibold text-slate-700">Heart rate variability:</span>
+                      <input disabled={readOnly} type="text" value={holterHrv ?? ''} onChange={(e) => handleNumericChange(setHolterHrv, e.target.value)} className={`border border-slate-300 rounded-md px-3 py-1.5 text-xs focus:ring-2 focus:ring-teal-600 focus:border-teal-600' outline-none bg-white text-slate-800 placeholder:text-slate-400 w-full ${formErrors.holterHrv ? 'border-red-500 bg-red-50 text-red-700 font-bold' : 'border-slate-300'}`} />
+                    </div>
                   </div>
                 </div>
+              </div>
 
-                <div className="space-y-2 bg-white p-2 rounded border border-slate-200">
-                  <div className="flex items-center gap-1" id="echoOtherValvesBlock"><span className="font-semibold text-slate-600">Other Valves:</span><input disabled={readOnly} type="text" value={echoOtherValves ?? ''} onChange={(e) => setEchoOtherValves(e.target.value)} className={`border border-slate-300 rounded-md px-3 py-1.5 text-xs focus:ring-2 focus:ring-teal-600 focus:border-teal-600' outline-none bg-white text-slate-800 placeholder:text-slate-400 w-full ${formErrors.echoOtherValves ? 'border-red-500 bg-red-50 text-red-700 font-bold' : 'border-slate-300'}`} /></div>
-                  {(() => {
-                    const rvspCls = getClassification('rvsp', echoRvSystolicPressure);
-                    return (
-                      <div className="flex flex-col gap-0.5 w-full" id="echoRvSystolicPressureBlock">
-                        <div className="flex items-center gap-1.5 w-full">
-                          <span className="font-semibold text-slate-600 text-xs whitespace-nowrap">RV Systolic Pressure:</span>
-                          <input
-                            disabled={readOnly}
-                            type="text"
-                            value={echoRvSystolicPressure ?? ''}
-                            onChange={(e) => handleNumericChange(setEchoRvSystolicPressure, e.target.value)}
-                            className={`border rounded-md px-3 py-1.5 text-xs focus:ring-teal-600 focus:border-teal-600 focus:outline-none bg-white text-slate-800 placeholder:text-slate-400 w-full disabled:bg-slate-100 disabled:text-slate-400 ${formErrors.echoRvSystolicPressure ? 'bg-red-50 text-red-900 border-red-500 focus:ring-red-500 font-bold' : 'border-slate-300'}`}
-                          />
-                          <span className="text-slate-500 text-xs ml-1 font-medium">mmHg</span>
-                          {rvspCls.status && (
-                            <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold whitespace-nowrap ${
-                              rvspCls.status === 'normal' ? 'bg-emerald-100 text-emerald-800' :
-                              rvspCls.status === 'borderline' ? 'bg-amber-100 text-amber-800' :
-                              'bg-rose-100 text-rose-800'
-                            }`}>{rvspCls.message}</span>
-                          )}
-                        </div>
-                        {formErrors.echoRvSystolicPressure && (
-                          <span className="text-red-500 text-[10px] font-bold block mt-0.5">{formErrors.echoRvSystolicPressure}</span>
-                        )}
-                      </div>
-                    );
-                  })()}
-                  
-                  <div className={`flex items-center gap-4 py-0.5 ${formErrors.echoRvFunction ? 'border border-red-500 bg-red-50/20 p-1 rounded' : ''}`} id="echoRvFunctionBlock">
-                    <span className="font-semibold text-slate-600">RV Function:</span>
-                    {['Normal', 'Impaired'].map(rv => (
-                      <label
-                        key={rv}
-                        onClick={(e) => {
-                          if (readOnly) return;
-                          e.preventDefault();
-                          setEchoRvFunction(echoRvFunction === rv ? '' : rv);
-                        }}
-                        className="flex items-center gap-1 cursor-pointer"
-                      >
-                        <input
-                          disabled={readOnly}
-                          readOnly
-                          type="radio"
-                          name="echo_rvf"
-                          checked={echoRvFunction === rv}
-                          className="pointer-events-none"
-                        />
-                        {rv}
-                      </label>
-                    ))}
-                  </div>
-
-                  <div className={`border-t border-slate-200 pt-1 ${formErrors.echoRwmi ? 'border border-red-500 bg-red-50/20 p-1 rounded' : ''}`} id="echoRwmiBlock">
-                    <span className="block font-semibold text-slate-600 mb-0.5">RWMI:</span>
-                    <div className="flex flex-wrap gap-x-3 gap-y-1">
-                      {['None', 'Global', 'Inferior', 'Anterior', 'Lateral'].map(r => (
+              {/* Stress Test Block */}
+              <div className="border-b border-slate-300 bg-white">
+                <div className="px-3 py-1.5 bg-slate-100 font-bold border-b border-slate-300 text-slate-700 text-xs uppercase tracking-wider">
+                  Stress Test
+                </div>
+                <div className="p-3 space-y-2">
+                  <div className="space-y-1.5">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-3">
                         <label
-                          key={r}
                           onClick={(e) => {
                             if (readOnly) return;
                             e.preventDefault();
-                            setEchoRwmi(echoRwmi === r ? '' : r);
+                            setStressStatus(stressStatus === 'Done' ? '' : 'Done');
                           }}
-                          className="flex items-center gap-1 cursor-pointer"
+                          className="flex items-center gap-1.5 cursor-pointer"
                         >
                           <input
                             disabled={readOnly}
                             readOnly
                             type="radio"
-                            name="echo_rwmi"
-                            checked={echoRwmi === r}
+                            name="stress_status"
+                            checked={stressStatus === 'Done'}
                             className="pointer-events-none"
                           />
-                          {r}
+                          Done
                         </label>
-                      ))}
+                        {stressStatus === 'Done' && (
+                          <div className="flex items-center gap-1">
+                            <span className="font-semibold text-slate-600">Date of test:</span>
+                            {renderInlineDate(stressDate, setStressDate)}
+                          </div>
+                        )}
+                      </div>
+                      {stressStatus === 'Done' && (
+                        <div className="mt-1.5 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 pl-5 bg-white p-2 rounded border border-slate-200">
+                          <div className="flex items-center gap-1"><span>▪ METS achieved:</span><input disabled={readOnly} type="text" value={stressMets ?? ''} onChange={(e) => setStressMets(e.target.value)} className="border border-slate-300 rounded-md px-3 py-1.5 text-xs focus:ring-2 focus:ring-teal-600 focus:border-teal-600' outline-none bg-white text-slate-800 placeholder:text-slate-400 w-full" /></div>
+                          <div className="flex items-center gap-3">
+                            <span>▪ Ischemic changes:</span>
+                            {['Yes', 'No'].map(val => (
+                              <label
+                                key={val}
+                                onClick={(e) => {
+                                  if (readOnly) return;
+                                  e.preventDefault();
+                                  setStressIschemicChanges(stressIschemicChanges === val ? '' : val);
+                                }}
+                                className="flex items-center gap-1 cursor-pointer"
+                              >
+                                <input
+                                  disabled={readOnly}
+                                  readOnly
+                                  type="radio"
+                                  name="stress_isc"
+                                  checked={stressIschemicChanges === val}
+                                  className="pointer-events-none"
+                                />
+                                {val}
+                              </label>
+                            ))}
+                          </div>
+                          <div className="flex items-center gap-1"><span>▪ Target heart rate achieved:</span><input disabled={readOnly} type="text" value={stressTargetHr ?? ''} onChange={(e) => setStressTargetHr(e.target.value)} className="border border-slate-300 rounded-md px-3 py-1.5 text-xs focus:ring-2 focus:ring-teal-600 focus:border-teal-600' outline-none bg-white text-slate-800 placeholder:text-slate-400 w-full" /></div>
+                          <div className="flex items-center gap-3">
+                            <span>▪ Arrhythmias:</span>
+                            {['Yes', 'No'].map(val => (
+                              <label
+                                key={val}
+                                onClick={(e) => {
+                                  if (readOnly) return;
+                                  e.preventDefault();
+                                  setStressArrhythmias(stressArrhythmias === val ? '' : val);
+                                }}
+                                className="flex items-center gap-1 cursor-pointer"
+                              >
+                                <input
+                                  disabled={readOnly}
+                                  readOnly
+                                  type="radio"
+                                  name="stress_arr"
+                                  checked={stressArrhythmias === val}
+                                  className="pointer-events-none"
+                                />
+                                {val}
+                              </label>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                     </div>
-                  </div>
-                </div>
-            </div>
-          </div>
-        </div>
-                      {/* Holter / Event Recorder Block */}
-          <div className="border-b border-slate-300 bg-white" id="holterBlock">
-            <div className="px-3 py-1.5 bg-slate-100 font-bold border-b border-slate-300 text-slate-700 text-xs uppercase tracking-wider">
-              Holter / Event Recorder
-            </div>
-            <div className="p-3 space-y-2">
-              <div className="flex items-center gap-1 border-b border-slate-100 pb-1.5">
-                <span className="font-semibold text-slate-600">Date of test:</span>
-                {renderInlineDate(holterDate, setHolterDate, "border-b border-slate-300 p-0 focus:ring-0 text-xs bg-transparent", formErrors.holterDate)}
-              </div>
-              <div className="space-y-1.5">
-                <div id="holterVpcCheckedBlock">
-                  <span className="block font-semibold text-slate-700 mb-1">VPC:</span>
-                  <div className={`pl-5 flex flex-wrap gap-4 items-center mt-1 bg-white p-1.5 rounded border ${formErrors.holterVentricularArrhythmia ? 'border-red-500 bg-red-50/20' : 'border-slate-200'}`} id="holterVentricularArrhythmiaBlock">
-                    <span className="font-medium text-slate-600">Ventricular Arrhythmia:</span>
-                    {['No', 'Yes', 'Complex VPC', 'NSVT', 'VT'].map(opt => (
-                      <label
-                        key={opt}
-                        onClick={(e) => {
-                          if (readOnly) return;
-                          e.preventDefault();
-                          setHolterVentricularArrhythmia(holterVentricularArrhythmia === opt ? '' : opt);
-                        }}
-                        className="flex items-center gap-1 cursor-pointer"
-                      >
-                        <input
-                          disabled={readOnly}
-                          readOnly
-                          type="radio"
-                          name="holter_va"
-                          checked={holterVentricularArrhythmia === opt}
-                          className="pointer-events-none"
-                        />
-                        {opt}
-                      </label>
-                    ))}
-                  </div>
-                </div>
-                
-                <div className={`flex flex-wrap gap-4 items-center pt-1 p-1 rounded ${formErrors.holterAtrialArrhythmias ? 'border border-red-500 bg-red-50/20' : ''}`} id="holterAtrialArrhythmiasBlock">
-                  <span className="font-semibold text-slate-700">Atrial Arrhythmias:</span>
-                  {['None', 'APCs', 'AF'].map(opt => (
-                    <label
-                      key={opt}
-                      onClick={(e) => {
-                        if (readOnly) return;
-                        e.preventDefault();
-                        setHolterAtrialArrhythmias(holterAtrialArrhythmias === opt ? '' : opt);
-                      }}
-                      className="flex items-center gap-1 cursor-pointer"
-                    >
-                      <input
-                        disabled={readOnly}
-                        readOnly
-                        type="radio"
-                        name="holter_aa"
-                        checked={holterAtrialArrhythmias === opt}
-                        className="pointer-events-none"
-                      />
-                      {opt}
-                    </label>
-                  ))}
-                </div>
-
-                <div className="flex items-center gap-1 pt-1" id="holterHrvBlock">
-                  <span className="font-semibold text-slate-700">Heart rate variability:</span>
-                  <input disabled={readOnly} type="text" value={holterHrv ?? ''} onChange={(e) => handleNumericChange(setHolterHrv, e.target.value)} className={`border border-slate-300 rounded-md px-3 py-1.5 text-xs focus:ring-2 focus:ring-teal-600 focus:border-teal-600' outline-none bg-white text-slate-800 placeholder:text-slate-400 w-full ${formErrors.holterHrv ? 'border-red-500 bg-red-50 text-red-700 font-bold' : 'border-slate-300'}`} />
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Stress Test Block */}
-          <div className="border-b border-slate-300 bg-white">
-            <div className="px-3 py-1.5 bg-slate-100 font-bold border-b border-slate-300 text-slate-700 text-xs uppercase tracking-wider">
-              Stress Test
-            </div>
-            <div className="p-3 space-y-2">
-              <div className="space-y-1.5">
-                <div>
-                  <div className="flex flex-wrap items-center gap-3">
                     <label
                       onClick={(e) => {
                         if (readOnly) return;
                         e.preventDefault();
-                        setStressStatus(stressStatus === 'Done' ? '' : 'Done');
+                        if (stressStatus === 'Not Done') {
+                          setStressStatus('');
+                        } else {
+                          setStressStatus('Not Done');
+                          setStressDate('');
+                        }
                       }}
                       className="flex items-center gap-1.5 cursor-pointer"
                     >
@@ -5699,102 +5854,17 @@ const hf = forwardRef(function hf(
                         readOnly
                         type="radio"
                         name="stress_status"
-                        checked={stressStatus === 'Done'}
+                        checked={stressStatus === 'Not Done'}
                         className="pointer-events-none"
                       />
-                      Done
+                      Not Done
                     </label>
-                    {stressStatus === 'Done' && (
-                      <div className="flex items-center gap-1">
-                        <span className="font-semibold text-slate-600">Date of test:</span>
-                        {renderInlineDate(stressDate, setStressDate)}
-                      </div>
-                    )}
                   </div>
-                  {stressStatus === 'Done' && (
-                    <div className="mt-1.5 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 pl-5 bg-white p-2 rounded border border-slate-200">
-                      <div className="flex items-center gap-1"><span>▪ METS achieved:</span><input disabled={readOnly} type="text" value={stressMets ?? ''} onChange={(e) => setStressMets(e.target.value)} className="border border-slate-300 rounded-md px-3 py-1.5 text-xs focus:ring-2 focus:ring-teal-600 focus:border-teal-600' outline-none bg-white text-slate-800 placeholder:text-slate-400 w-full" /></div>
-                      <div className="flex items-center gap-3">
-                        <span>▪ Ischemic changes:</span>
-                        {['Yes', 'No'].map(val => (
-                          <label
-                            key={val}
-                            onClick={(e) => {
-                              if (readOnly) return;
-                              e.preventDefault();
-                              setStressIschemicChanges(stressIschemicChanges === val ? '' : val);
-                            }}
-                            className="flex items-center gap-1 cursor-pointer"
-                          >
-                            <input
-                              disabled={readOnly}
-                              readOnly
-                              type="radio"
-                              name="stress_isc"
-                              checked={stressIschemicChanges === val}
-                              className="pointer-events-none"
-                            />
-                            {val}
-                          </label>
-                        ))}
-                      </div>
-                      <div className="flex items-center gap-1"><span>▪ Target heart rate achieved:</span><input disabled={readOnly} type="text" value={stressTargetHr ?? ''} onChange={(e) => setStressTargetHr(e.target.value)} className="border border-slate-300 rounded-md px-3 py-1.5 text-xs focus:ring-2 focus:ring-teal-600 focus:border-teal-600' outline-none bg-white text-slate-800 placeholder:text-slate-400 w-full" /></div>
-                      <div className="flex items-center gap-3">
-                        <span>▪ Arrhythmias:</span>
-                        {['Yes', 'No'].map(val => (
-                          <label
-                            key={val}
-                            onClick={(e) => {
-                              if (readOnly) return;
-                              e.preventDefault();
-                              setStressArrhythmias(stressArrhythmias === val ? '' : val);
-                            }}
-                            className="flex items-center gap-1 cursor-pointer"
-                          >
-                            <input
-                              disabled={readOnly}
-                              readOnly
-                              type="radio"
-                              name="stress_arr"
-                              checked={stressArrhythmias === val}
-                              className="pointer-events-none"
-                            />
-                            {val}
-                          </label>
-                        ))}
-                      </div>
-                    </div>
-                  )}
                 </div>
-                <label
-                  onClick={(e) => {
-                    if (readOnly) return;
-                    e.preventDefault();
-                    if (stressStatus === 'Not Done') {
-                      setStressStatus('');
-                    } else {
-                      setStressStatus('Not Done');
-                      setStressDate('');
-                    }
-                  }}
-                  className="flex items-center gap-1.5 cursor-pointer"
-                >
-                  <input
-                    disabled={readOnly}
-                    readOnly
-                    type="radio"
-                    name="stress_status"
-                    checked={stressStatus === 'Not Done'}
-                    className="pointer-events-none"
-                  />
-                  Not Done
-                </label>
               </div>
-            </div>
-          </div>
 
-          {/* MRI Block - Temporarily hidden */}
-          {/*
+              {/* MRI Block - Temporarily hidden */}
+              {/*
           <div className="border-b border-slate-300 bg-white">
             <div className="px-3 py-1.5 bg-slate-100 font-bold border-b border-slate-300 text-slate-700 text-xs uppercase tracking-wider">
               MRI
@@ -5841,8 +5911,8 @@ const hf = forwardRef(function hf(
           </div>
           */}
 
-          {/* PET Block - Temporarily hidden */}
-          {/*
+              {/* PET Block - Temporarily hidden */}
+              {/*
           <div className="border-b border-slate-300 bg-white">
             <div className="px-3 py-1.5 bg-slate-100 font-bold border-b border-slate-300 text-slate-700 text-xs uppercase tracking-wider">
               PET
@@ -5854,90 +5924,90 @@ const hf = forwardRef(function hf(
           </div>
           */}
 
-          {/* 6-Minute Walk Test Block */}
-          <div className="border-b border-slate-300 bg-white" id="sixMwtBlock">
-            <div className="px-3 py-1.5 bg-slate-100 font-bold border-b border-slate-300 text-slate-700 text-xs uppercase tracking-wider">
-              6-Minute Walk Test
-            </div>
-            <div className="p-3 space-y-2">
-              <div className={`space-y-2 p-2 rounded ${formErrors.sixMwtStatus ? 'border border-red-500 bg-red-50/30' : ''}`}>
-                <div>
-                  <div className="flex flex-wrap items-center gap-3">
-                    <label
-                      onClick={(e) => {
-                        if (readOnly) return;
-                        e.preventDefault();
-                        setSixMwtStatus(sixMwtStatus === 'Done' ? '' : 'Done');
-                      }}
-                      className="flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <input
-                        disabled={readOnly}
-                        readOnly
-                        type="radio"
-                        name="six_mwt"
-                        checked={sixMwtStatus === 'Done'}
-                        className="pointer-events-none"
-                      />
-                      Done:
-                    </label>
-                    {sixMwtStatus === 'Done' && (
-                      <div className="flex items-center gap-1">
-                        <span className="font-semibold text-slate-600">Date of test:</span>
-                        {renderInlineDate(sixMwtDate, setSixMwtDate, "border-b border-slate-300 p-0 focus:ring-0 text-xs bg-transparent", formErrors.sixMwtDate)}
+              {/* 6-Minute Walk Test Block */}
+              <div className="border-b border-slate-300 bg-white" id="sixMwtBlock">
+                <div className="px-3 py-1.5 bg-slate-100 font-bold border-b border-slate-300 text-slate-700 text-xs uppercase tracking-wider">
+                  6-Minute Walk Test
+                </div>
+                <div className="p-3 space-y-2">
+                  <div className={`space-y-2 p-2 rounded ${formErrors.sixMwtStatus ? 'border border-red-500 bg-red-50/30' : ''}`}>
+                    <div>
+                      <div className="flex flex-wrap items-center gap-3">
+                        <label
+                          onClick={(e) => {
+                            if (readOnly) return;
+                            e.preventDefault();
+                            setSixMwtStatus(sixMwtStatus === 'Done' ? '' : 'Done');
+                          }}
+                          className="flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <input
+                            disabled={readOnly}
+                            readOnly
+                            type="radio"
+                            name="six_mwt"
+                            checked={sixMwtStatus === 'Done'}
+                            className="pointer-events-none"
+                          />
+                          Done:
+                        </label>
+                        {sixMwtStatus === 'Done' && (
+                          <div className="flex items-center gap-1">
+                            <span className="font-semibold text-slate-600">Date of test:</span>
+                            {renderInlineDate(sixMwtDate, setSixMwtDate, "border-b border-slate-300 p-0 focus:ring-0 text-xs bg-transparent", formErrors.sixMwtDate)}
+                          </div>
+                        )}
                       </div>
+                      {sixMwtStatus === 'Done' && (
+                        <div className="mt-1 grid grid-cols-1 sm:grid-cols-2 gap-4 pl-5 bg-white p-2 rounded border border-slate-200">
+                          <div className="flex items-center gap-1">
+                            <span>▪ Distance walked in m:</span>
+                            <input disabled={readOnly} type="text" value={sixMwtDistance ?? ''} onChange={(e) => handleNumericChange(setSixMwtDistance, e.target.value)} className={`border border-slate-300 rounded-md px-3 py-1.5 text-xs focus:ring-2 focus:ring-teal-600 focus:border-teal-600' outline-none bg-white text-slate-800 placeholder:text-slate-400 w-full ${formErrors.sixMwtDistance ? 'border-red-500 text-red-700' : 'border-slate-300'}`} />
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <span>▪ Heart rate recovery in first 1 minute:</span>
+                            <input disabled={readOnly} type="text" value={sixMwtHrRecovery ?? ''} onChange={(e) => handleNumericChange(setSixMwtHrRecovery, e.target.value)} className={`border border-slate-300 rounded-md px-3 py-1.5 text-xs focus:ring-2 focus:ring-teal-600 focus:border-teal-600' outline-none bg-white text-slate-800 placeholder:text-slate-400 w-full ${formErrors.sixMwtHrRecovery ? 'border-red-500 text-red-700' : 'border-slate-300'}`} />
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <label
+                        onClick={(e) => {
+                          if (readOnly) return;
+                          e.preventDefault();
+                          if (sixMwtStatus === 'Not Done') {
+                            setSixMwtStatus('');
+                          } else {
+                            setSixMwtStatus('Not Done');
+                            setSixMwtDate('');
+                          }
+                        }}
+                        className="flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                      >
+                        <input
+                          disabled={readOnly}
+                          readOnly
+                          type="radio"
+                          name="six_mwt"
+                          checked={sixMwtStatus === 'Not Done'}
+                          className="pointer-events-none"
+                        />
+                        Not Done, Reasons:
+                      </label>
+                      {sixMwtStatus === 'Not Done' && (
+                        <input disabled={readOnly} type="text" value={sixMwtNotDoneReason ?? ''} onChange={(e) => setSixMwtNotDoneReason(e.target.value)} className={`border border-slate-300 rounded-md px-3 py-1.5 text-xs focus:ring-2 focus:ring-teal-600 focus:border-teal-600' outline-none bg-white text-slate-800 placeholder:text-slate-400 w-full ${formErrors.sixMwtNotDoneReason ? 'border-red-500 text-red-700' : 'border-slate-300'}`} placeholder="Specify clinical barriers..." />
+                      )}
+                    </div>
+                    {formErrors.sixMwtStatus && (
+                      <span className="text-red-500 text-[10px] font-bold block mt-1">{formErrors.sixMwtStatus}</span>
                     )}
                   </div>
-                  {sixMwtStatus === 'Done' && (
-                    <div className="mt-1 grid grid-cols-1 sm:grid-cols-2 gap-4 pl-5 bg-white p-2 rounded border border-slate-200">
-                      <div className="flex items-center gap-1">
-                        <span>▪ Distance walked in m:</span>
-                        <input disabled={readOnly} type="text" value={sixMwtDistance ?? ''} onChange={(e) => handleNumericChange(setSixMwtDistance, e.target.value)} className={`border border-slate-300 rounded-md px-3 py-1.5 text-xs focus:ring-2 focus:ring-teal-600 focus:border-teal-600' outline-none bg-white text-slate-800 placeholder:text-slate-400 w-full ${formErrors.sixMwtDistance ? 'border-red-500 text-red-700' : 'border-slate-300'}`} />
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <span>▪ Heart rate recovery in first 1 minute:</span>
-                        <input disabled={readOnly} type="text" value={sixMwtHrRecovery ?? ''} onChange={(e) => handleNumericChange(setSixMwtHrRecovery, e.target.value)} className={`border border-slate-300 rounded-md px-3 py-1.5 text-xs focus:ring-2 focus:ring-teal-600 focus:border-teal-600' outline-none bg-white text-slate-800 placeholder:text-slate-400 w-full ${formErrors.sixMwtHrRecovery ? 'border-red-500 text-red-700' : 'border-slate-300'}`} />
-                      </div>
-                    </div>
-                  )}
                 </div>
-                <div className="flex items-center gap-2">
-                  <label
-                    onClick={(e) => {
-                      if (readOnly) return;
-                      e.preventDefault();
-                      if (sixMwtStatus === 'Not Done') {
-                        setSixMwtStatus('');
-                      } else {
-                        setSixMwtStatus('Not Done');
-                        setSixMwtDate('');
-                      }
-                    }}
-                    className="flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
-                  >
-                    <input
-                      disabled={readOnly}
-                      readOnly
-                      type="radio"
-                      name="six_mwt"
-                      checked={sixMwtStatus === 'Not Done'}
-                      className="pointer-events-none"
-                    />
-                    Not Done, Reasons:
-                  </label>
-                  {sixMwtStatus === 'Not Done' && (
-                    <input disabled={readOnly} type="text" value={sixMwtNotDoneReason ?? ''} onChange={(e) => setSixMwtNotDoneReason(e.target.value)} className={`border border-slate-300 rounded-md px-3 py-1.5 text-xs focus:ring-2 focus:ring-teal-600 focus:border-teal-600' outline-none bg-white text-slate-800 placeholder:text-slate-400 w-full ${formErrors.sixMwtNotDoneReason ? 'border-red-500 text-red-700' : 'border-slate-300'}`} placeholder="Specify clinical barriers..." />
-                  )}
-                </div>
-                {formErrors.sixMwtStatus && (
-                  <span className="text-red-500 text-[10px] font-bold block mt-1">{formErrors.sixMwtStatus}</span>
-                )}
               </div>
-            </div>
-          </div>
 
-          {/* Anaerobic Threshold Block - Temporarily hidden */}
-          {/*
+              {/* Anaerobic Threshold Block - Temporarily hidden */}
+              {/*
           <div className="border-b border-slate-300 bg-white" id="anaerobicBlock">
             <div className="px-3 py-1.5 bg-slate-100 font-bold border-b border-slate-300 text-slate-700 text-xs uppercase tracking-wider">
               Anaerobic Threshold
@@ -5949,20 +6019,79 @@ const hf = forwardRef(function hf(
           </div>
           */}
 
-          {/* Angiogram Block */}
-          <div className="border-b border-slate-300 bg-white" id="angioBlock">
-            <div className="px-3 py-1.5 bg-slate-100 font-bold border-b border-slate-300 text-slate-700 text-xs uppercase tracking-wider">
-              Angiogram
-            </div>
-            <div className="p-3 space-y-2">
-              <div className={`space-y-1.5 p-2 rounded ${formErrors.angioStatus ? 'border border-red-500 bg-red-50/30' : ''}`}>
-                <div>
-                  <div className="flex flex-wrap items-center gap-3">
+              {/* Angiogram Block */}
+              <div className="border-b border-slate-300 bg-white" id="angioBlock">
+                <div className="px-3 py-1.5 bg-slate-100 font-bold border-b border-slate-300 text-slate-700 text-xs uppercase tracking-wider">
+                  Angiogram
+                </div>
+                <div className="p-3 space-y-2">
+                  <div className={`space-y-1.5 p-2 rounded ${formErrors.angioStatus ? 'border border-red-500 bg-red-50/30' : ''}`}>
+                    <div>
+                      <div className="flex flex-wrap items-center gap-3">
+                        <label
+                          onClick={(e) => {
+                            if (readOnly) return;
+                            e.preventDefault();
+                            setAngioStatus(angioStatus === 'Done' ? '' : 'Done');
+                          }}
+                          className="flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <input
+                            disabled={readOnly}
+                            readOnly
+                            type="radio"
+                            name="angio_st"
+                            checked={angioStatus === 'Done'}
+                            className="pointer-events-none"
+                          />
+                          Done:
+                        </label>
+                        {angioStatus === 'Done' && (
+                          <div className="flex items-center gap-1">
+                            <span className="font-semibold text-slate-600">Date of test:</span>
+                            {renderInlineDate(angioDate, setAngioDate, "border-b border-slate-300 p-0 focus:ring-0 text-xs bg-transparent", formErrors.angioDate)}
+                          </div>
+                        )}
+                      </div>
+                      {angioStatus === 'Done' && (
+                        <div className={`mt-1 flex flex-wrap gap-4 pl-5 bg-white p-2 rounded border ${formErrors.angioFinding ? 'border-red-500' : 'border-slate-200'}`}>
+                          {['Normal', '1 vessel disease', '2 vessel disease', '3 vessel disease', 'LMCA'].map(f => (
+                            <label
+                              key={f}
+                              onClick={(e) => {
+                                if (readOnly) return;
+                                e.preventDefault();
+                                setAngioFinding(angioFinding === f ? '' : f);
+                              }}
+                              className="flex items-center gap-1 cursor-pointer"
+                            >
+                              <input
+                                disabled={readOnly}
+                                readOnly
+                                type="radio"
+                                name="angio_find"
+                                checked={angioFinding === f}
+                                className="pointer-events-none"
+                              />
+                              {f}
+                            </label>
+                          ))}
+                          {formErrors.angioFinding && (
+                            <span className="text-red-500 text-[10px] font-bold block w-full mt-1">{formErrors.angioFinding}</span>
+                          )}
+                        </div>
+                      )}
+                    </div>
                     <label
                       onClick={(e) => {
                         if (readOnly) return;
                         e.preventDefault();
-                        setAngioStatus(angioStatus === 'Done' ? '' : 'Done');
+                        if (angioStatus === 'Not Done') {
+                          setAngioStatus('');
+                        } else {
+                          setAngioStatus('Not Done');
+                          setAngioDate('');
+                        }
                       }}
                       className="flex items-center gap-1.5 cursor-pointer"
                     >
@@ -5971,79 +6100,20 @@ const hf = forwardRef(function hf(
                         readOnly
                         type="radio"
                         name="angio_st"
-                        checked={angioStatus === 'Done'}
+                        checked={angioStatus === 'Not Done'}
                         className="pointer-events-none"
                       />
-                      Done:
+                      Not Done
                     </label>
-                    {angioStatus === 'Done' && (
-                      <div className="flex items-center gap-1">
-                        <span className="font-semibold text-slate-600">Date of test:</span>
-                        {renderInlineDate(angioDate, setAngioDate, "border-b border-slate-300 p-0 focus:ring-0 text-xs bg-transparent", formErrors.angioDate)}
-                      </div>
+                    {formErrors.angioStatus && (
+                      <span className="text-red-500 text-[10px] font-bold block mt-1">{formErrors.angioStatus}</span>
                     )}
                   </div>
-                  {angioStatus === 'Done' && (
-                    <div className={`mt-1 flex flex-wrap gap-4 pl-5 bg-white p-2 rounded border ${formErrors.angioFinding ? 'border-red-500' : 'border-slate-200'}`}>
-                      {['Normal', '1 vessel disease', '2 vessel disease', '3 vessel disease', 'LMCA'].map(f => (
-                        <label
-                          key={f}
-                          onClick={(e) => {
-                            if (readOnly) return;
-                            e.preventDefault();
-                            setAngioFinding(angioFinding === f ? '' : f);
-                          }}
-                          className="flex items-center gap-1 cursor-pointer"
-                        >
-                          <input
-                            disabled={readOnly}
-                            readOnly
-                            type="radio"
-                            name="angio_find"
-                            checked={angioFinding === f}
-                            className="pointer-events-none"
-                          />
-                          {f}
-                        </label>
-                      ))}
-                      {formErrors.angioFinding && (
-                        <span className="text-red-500 text-[10px] font-bold block w-full mt-1">{formErrors.angioFinding}</span>
-                      )}
-                    </div>
-                  )}
                 </div>
-                <label
-                  onClick={(e) => {
-                    if (readOnly) return;
-                    e.preventDefault();
-                    if (angioStatus === 'Not Done') {
-                      setAngioStatus('');
-                    } else {
-                      setAngioStatus('Not Done');
-                      setAngioDate('');
-                    }
-                  }}
-                  className="flex items-center gap-1.5 cursor-pointer"
-                >
-                  <input
-                    disabled={readOnly}
-                    readOnly
-                    type="radio"
-                    name="angio_st"
-                    checked={angioStatus === 'Not Done'}
-                    className="pointer-events-none"
-                  />
-                  Not Done
-                </label>
-                {formErrors.angioStatus && (
-                  <span className="text-red-500 text-[10px] font-bold block mt-1">{formErrors.angioStatus}</span>
-                )}
               </div>
-            </div>
-          </div>
 
-          {/* Endomyocardial biopsy Block - Temporarily hidden */}
-          {/*
+              {/* Endomyocardial biopsy Block - Temporarily hidden */}
+              {/*
           <div className="bg-white">
             <div className="px-3 py-1.5 bg-slate-100 font-bold border-b border-slate-300 text-slate-700 text-xs uppercase tracking-wider">
               Endomyocardial Biopsy
@@ -6087,1558 +6157,1553 @@ const hf = forwardRef(function hf(
           </div>
           */}
 
-          {/* Vaccinations Row */}
-          <div className={`border-b border-slate-300 bg-white ${formErrors.vacPneumococcalDate || formErrors.vacInfluenzaDate ? 'border-red-500 bg-red-50/20' : ''}`} id="vaccinationsBlock">
-            <div className="px-3 py-1.5 bg-slate-100 font-bold border-b border-slate-300 text-slate-700 text-xs uppercase tracking-wider flex items-center justify-between">
-              <div>
-                Vaccinations
-              </div>
-              {(formErrors.vacPneumococcalDate || formErrors.vacInfluenzaDate) && (
-                <span className="text-red-500 text-[10px] font-bold">Vaccination dates are mandatory</span>
-              )}
-            </div>
-            <div className="p-3.5 grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
-              <div className="flex flex-col gap-1.5" id="vacPneumococcalBlock">
-                <label className={LABEL_STYLES + ' mb-0'}>
-                  Pneumococcal - Date of test:
-                </label>
-                {renderInlineDate(
-                  vacPneumococcalDate,
-                  (val) => {
-                    setVacPneumococcalDate(val);
-                    setVacPneumococcal(val !== '');
-                  },
-                  INPUT_NORMAL_STYLES,
-                  formErrors.vacPneumococcalDate
-                )}
-              </div>
-
-              <div className="flex flex-col gap-1.5" id="vacInfluenzaBlock">
-                <label className={LABEL_STYLES + ' mb-0'}>
-                  Influenza - Date of test:
-                </label>
-                {renderInlineDate(
-                  vacInfluenzaDate,
-                  (val) => {
-                    setVacInfluenzaDate(val);
-                    setVacInfluenza(val !== '');
-                  },
-                  INPUT_NORMAL_STYLES,
-                  formErrors.vacInfluenzaDate
-                )}
-              </div>
-            </div>
-          </div>
-          {/* Lab Tests Composite Header */}
-          <div className={`px-3 py-1.5 bg-slate-100 font-bold border-b border-slate-300 text-slate-700 text-xs uppercase tracking-wider flex items-center justify-between flex-wrap gap-2 ${formErrors.labTests ? 'border-red-500 bg-red-50/20 text-red-950' : ''}`}>
-            <div>
-              Lab Tests
-              {formErrors.labTests && (
-                <span className="text-red-500 text-[10px] font-bold block normal-case mt-0.5">{formErrors.labTests}</span>
-              )}
-            </div>
-            <div className="text-[10px] text-slate-500 font-normal italic">(*Potassium and Creatinine tests are required for all follow-up visits)</div>
-          </div>
-
-          <div className={`p-3.5 grid grid-cols-1 lg:grid-cols-2 gap-6 border-b border-slate-300 ${formErrors.labTests ? 'border-red-500 bg-red-50/20' : ''}`} id="labTestsBlock">
-            
-            {/* Left Column Labs */}
-            <div className="space-y-2">
-              <div className="grid grid-cols-12 text-[10px] uppercase tracking-wider font-bold text-slate-500 pb-1.5 border-b border-slate-200">
-                <span className="col-span-5">Laboratory Metric</span>
-                <span className="col-span-4 text-center">Result Value</span>
-                <span className="col-span-3 text-right">Test Date</span>
-              </div>
-              {[
-                { key: 'potassium', label: 'Potassium', unit: 'mmol/L', clsKey: 'potassium', placeholder: '' },
-                { key: 'creatinine', label: 'Creatinine', unit: 'mg/dL', clsKey: 'creatinine', placeholder: '' },
-                { key: 'hb', label: 'Hb', unit: 'g/dL', clsKey: 'hb', placeholder: '' },
-                { key: 'calcium', label: 'Calcium', unit: 'mg/dL', clsKey: 'calcium', placeholder: '' },
-                { key: 'bun', label: 'BUN', unit: 'mg/dL', clsKey: 'bun', placeholder: '' },
-                { key: 'glucose', label: 'Glucose', unit: 'mg/dL', clsKey: 'glucose', placeholder: '' },
-                { key: 'hba1c', label: 'HBa1c', unit: '%', clsKey: 'hba1c', placeholder: '' },
-                { key: 'magnesium', label: 'Magnesium', unit: 'mg/dL', clsKey: 'magnesium', placeholder: '' },
-                { key: 'sodium', label: 'Sodium', unit: 'mEq/L', clsKey: 'sodium', placeholder: '' },
-                { key: 'tsh', label: 'TSH', unit: 'µIU/mL', clsKey: 'tsh', placeholder: '' },
-                { key: 't3', label: 'T3', unit: 'ng/dL', clsKey: 't3', placeholder: '' },
-                { key: 't4', label: 'T4', unit: 'µg/dL', clsKey: 't4', placeholder: '' }
-              ].map((item) => {
-                const valStr = labTests[item.key].result;
-                const cls = item.clsKey ? getClassification(item.clsKey, valStr) : { status: '', classNames: '', message: '' };
-                const displayErr = formErrors[item.key] || labErrors[item.key];
-                
-                return (
-                  <div key={item.key} className="grid grid-cols-12 items-center gap-2 py-1 border-b border-slate-100 last:border-0" id={`lab-${item.key}`}>
-                    <label className="col-span-5 flex items-center gap-1.5 truncate">
-                      <span className="text-xs font-semibold text-slate-700 truncate">{item.label}</span>
+              {/* Vaccinations Row */}
+              <div className={`border-b border-slate-300 bg-white ${formErrors.vacPneumococcalDate || formErrors.vacInfluenzaDate ? 'border-red-500 bg-red-50/20' : ''}`} id="vaccinationsBlock">
+                <div className="px-3 py-1.5 bg-slate-100 font-bold border-b border-slate-300 text-slate-700 text-xs uppercase tracking-wider flex items-center justify-between">
+                  <div>
+                    Vaccinations
+                  </div>
+                  {(formErrors.vacPneumococcalDate || formErrors.vacInfluenzaDate) && (
+                    <span className="text-red-500 text-[10px] font-bold">Vaccination dates are mandatory</span>
+                  )}
+                </div>
+                <div className="p-3.5 grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
+                  <div className="flex flex-col gap-1.5" id="vacPneumococcalBlock">
+                    <label className={LABEL_STYLES + ' mb-0'}>
+                      Pneumococcal - Date of test:
                     </label>
-                    <div className="col-span-4 flex flex-col items-center justify-center w-full">
-                      <div className="flex items-center gap-1.5 justify-center w-full">
-                        <input disabled={readOnly}
-                          type="text"
-                          value={valStr ?? ''}
-                          placeholder={item.placeholder}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            const res = validateField(item.key, val);
-                            setLabErrors(prev => ({
-                              ...prev,
-                              [item.key]: res.isValid ? null : res.error
-                            }));
-                            handleLabChange(item.key, 'result', val);
-                          }}
-                          className={`w-24 sm:w-28 text-center py-1.5 border rounded-md px-2 text-xs bg-white text-slate-900 focus:ring-teal-600 focus:border-teal-600 focus:outline-none ${
-                            formErrors[item.key] || labErrors[item.key]
-                              ? 'border-red-500 bg-red-50 text-red-900 font-bold'
-                              : 'border-slate-300'
-                          }`}
-                        />
-                        {item.unit ? (
-                          <span className="text-[10px] text-slate-500 font-medium whitespace-nowrap shrink-0 w-12 text-left">{item.unit}</span>
-                        ) : (
-                          <span className="shrink-0 w-12"></span>
-                        )}
+                    {renderInlineDate(
+                      vacPneumococcalDate,
+                      (val) => {
+                        setVacPneumococcalDate(val);
+                        setVacPneumococcal(val !== '');
+                      },
+                      INPUT_NORMAL_STYLES,
+                      formErrors.vacPneumococcalDate
+                    )}
+                  </div>
+
+                  <div className="flex flex-col gap-1.5" id="vacInfluenzaBlock">
+                    <label className={LABEL_STYLES + ' mb-0'}>
+                      Influenza - Date of test:
+                    </label>
+                    {renderInlineDate(
+                      vacInfluenzaDate,
+                      (val) => {
+                        setVacInfluenzaDate(val);
+                        setVacInfluenza(val !== '');
+                      },
+                      INPUT_NORMAL_STYLES,
+                      formErrors.vacInfluenzaDate
+                    )}
+                  </div>
+                </div>
+              </div>
+              {/* Lab Tests Composite Header */}
+              <div className={`px-3 py-1.5 bg-slate-100 font-bold border-b border-slate-300 text-slate-700 text-xs uppercase tracking-wider flex items-center justify-between flex-wrap gap-2 ${formErrors.labTests ? 'border-red-500 bg-red-50/20 text-red-950' : ''}`}>
+                <div>
+                  Lab Tests
+                  {formErrors.labTests && (
+                    <span className="text-red-500 text-[10px] font-bold block normal-case mt-0.5">{formErrors.labTests}</span>
+                  )}
+                </div>
+                <div className="text-[10px] text-slate-500 font-normal italic">(*Potassium and Creatinine tests are required for all follow-up visits)</div>
+              </div>
+
+              <div className={`p-3.5 grid grid-cols-1 lg:grid-cols-2 gap-6 border-b border-slate-300 ${formErrors.labTests ? 'border-red-500 bg-red-50/20' : ''}`} id="labTestsBlock">
+
+                {/* Left Column Labs */}
+                <div className="space-y-2">
+                  <div className="grid grid-cols-12 text-[10px] uppercase tracking-wider font-bold text-slate-500 pb-1.5 border-b border-slate-200">
+                    <span className="col-span-5">Laboratory Metric</span>
+                    <span className="col-span-4 text-center">Result Value</span>
+                    <span className="col-span-3 text-right">Test Date</span>
+                  </div>
+                  {[
+                    { key: 'potassium', label: 'Potassium', unit: 'mmol/L', clsKey: 'potassium', placeholder: '' },
+                    { key: 'creatinine', label: 'Creatinine', unit: 'mg/dL', clsKey: 'creatinine', placeholder: '' },
+                    { key: 'hb', label: 'Hb', unit: 'g/dL', clsKey: 'hb', placeholder: '' },
+                    { key: 'calcium', label: 'Calcium', unit: 'mg/dL', clsKey: 'calcium', placeholder: '' },
+                    { key: 'bun', label: 'BUN', unit: 'mg/dL', clsKey: 'bun', placeholder: '' },
+                    { key: 'glucose', label: 'Glucose', unit: 'mg/dL', clsKey: 'glucose', placeholder: '' },
+                    { key: 'hba1c', label: 'HBa1c', unit: '%', clsKey: 'hba1c', placeholder: '' },
+                    { key: 'magnesium', label: 'Magnesium', unit: 'mg/dL', clsKey: 'magnesium', placeholder: '' },
+                    { key: 'sodium', label: 'Sodium', unit: 'mEq/L', clsKey: 'sodium', placeholder: '' },
+                    { key: 'tsh', label: 'TSH', unit: 'µIU/mL', clsKey: 'tsh', placeholder: '' },
+                    { key: 't3', label: 'T3', unit: 'ng/dL', clsKey: 't3', placeholder: '' },
+                    { key: 't4', label: 'T4', unit: 'µg/dL', clsKey: 't4', placeholder: '' }
+                  ].map((item) => {
+                    const valStr = labTests[item.key].result;
+                    const cls = item.clsKey ? getClassification(item.clsKey, valStr) : { status: '', classNames: '', message: '' };
+                    const displayErr = formErrors[item.key] || labErrors[item.key];
+
+                    return (
+                      <div key={item.key} className="grid grid-cols-12 items-center gap-2 py-1 border-b border-slate-100 last:border-0" id={`lab-${item.key}`}>
+                        <label className="col-span-5 flex items-center gap-1.5 truncate">
+                          <span className="text-xs font-semibold text-slate-700 truncate">{item.label}</span>
+                        </label>
+                        <div className="col-span-4 flex flex-col items-center justify-center w-full">
+                          <div className="flex items-center gap-1.5 justify-center w-full">
+                            <input disabled={readOnly}
+                              type="text"
+                              value={valStr ?? ''}
+                              placeholder={item.placeholder}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                const res = validateField(item.key, val);
+                                setLabErrors(prev => ({
+                                  ...prev,
+                                  [item.key]: res.isValid ? null : res.error
+                                }));
+                                handleLabChange(item.key, 'result', val);
+                              }}
+                              className={`w-24 sm:w-28 text-center py-1.5 border rounded-md px-2 text-xs bg-white text-slate-900 focus:ring-teal-600 focus:border-teal-600 focus:outline-none ${formErrors[item.key] || labErrors[item.key]
+                                ? 'border-red-500 bg-red-50 text-red-900 font-bold'
+                                : 'border-slate-300'
+                                }`}
+                            />
+                            {item.unit ? (
+                              <span className="text-[10px] text-slate-500 font-medium whitespace-nowrap shrink-0 w-12 text-left">{item.unit}</span>
+                            ) : (
+                              <span className="shrink-0 w-12"></span>
+                            )}
+                          </div>
+                          {item.clsKey && cls.status && (
+                            <span className={`text-[8px] px-1.5 py-0.5 rounded-full font-bold mt-0.5 whitespace-nowrap leading-none ${cls.status === 'normal' ? 'bg-emerald-100 text-emerald-800' :
+                              cls.status === 'borderline' ? 'bg-amber-100 text-amber-800' :
+                                'bg-rose-100 text-rose-800'
+                              }`}>{cls.message}</span>
+                          )}
+                          {displayErr && (
+                            <span className="text-red-500 text-[8px] block font-bold mt-0.5 text-center leading-tight">{displayErr}</span>
+                          )}
+                        </div>
+                        <div className="col-span-3">
+                          {renderLabDateInput(labTests[item.key].date, (val) => handleLabChange(item.key, 'date', val))}
+                        </div>
                       </div>
-                      {item.clsKey && cls.status && (
-                        <span className={`text-[8px] px-1.5 py-0.5 rounded-full font-bold mt-0.5 whitespace-nowrap leading-none ${
-                          cls.status === 'normal' ? 'bg-emerald-100 text-emerald-800' :
-                          cls.status === 'borderline' ? 'bg-amber-100 text-amber-800' :
-                          'bg-rose-100 text-rose-800'
-                        }`}>{cls.message}</span>
-                      )}
-                      {displayErr && (
-                        <span className="text-red-500 text-[8px] block font-bold mt-0.5 text-center leading-tight">{displayErr}</span>
-                      )}
+                    );
+                  })}
+                </div>
+
+                {/* Right Column Labs */}
+                <div className="space-y-2">
+                  <div className="grid grid-cols-12 text-[10px] uppercase tracking-wider font-bold text-slate-500 pb-1.5 border-b border-slate-200">
+                    <span className="col-span-5">When Required</span>
+                    <span className="col-span-4 text-center">Result Value</span>
+                    <span className="col-span-3 text-right">Test Date</span>
+                  </div>
+                  {[
+                    { key: 'bnp', label: 'BNP', unit: 'pg/mL', clsKey: 'bnp', placeholder: '' },
+                    { key: 'ntProBnp', label: 'NT-pro BNP', unit: 'pg/mL', clsKey: 'ntProBnp', placeholder: '' },
+                    { key: 'ldl', label: 'LDL', unit: 'mg/dL', clsKey: 'ldl', placeholder: '' },
+                    { key: 'inr', label: 'INR', unit: 'ratio', clsKey: 'inr', placeholder: '' },
+                    { key: 'st2', label: 'ST2', unit: 'ng/mL', clsKey: 'st2', placeholder: '' }
+                  ].map((item) => {
+                    const valStr = labTests[item.key].result;
+                    const cls = item.clsKey ? getClassification(item.clsKey, valStr) : { status: '', classNames: '', message: '' };
+                    const displayErr = formErrors[item.key] || labErrors[item.key];
+
+                    return (
+                      <div key={item.key} className="grid grid-cols-12 items-center gap-2 py-1 border-b border-slate-100 last:border-0" id={`lab-${item.key}`}>
+                        <label className="col-span-5 flex items-center gap-1.5 truncate">
+                          <span className="text-xs font-semibold text-slate-700 truncate">{item.label}</span>
+                        </label>
+                        <div className="col-span-4 flex flex-col items-center justify-center w-full">
+                          <div className="flex items-center gap-1.5 justify-center w-full">
+                            <input disabled={readOnly}
+                              type="text"
+                              value={valStr ?? ''}
+                              placeholder={item.placeholder}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                const res = validateField(item.key, val);
+                                setLabErrors(prev => ({
+                                  ...prev,
+                                  [item.key]: res.isValid ? null : res.error
+                                }));
+                                handleLabChange(item.key, 'result', val);
+                              }}
+                              className={`w-24 sm:w-28 text-center py-1.5 border rounded-md px-2 text-xs bg-white text-slate-900 focus:ring-teal-600 focus:border-teal-600 focus:outline-none ${formErrors[item.key] || labErrors[item.key]
+                                ? 'border-red-500 bg-red-50 text-red-900 font-bold'
+                                : 'border-slate-300'
+                                }`}
+                            />
+                            {item.unit ? (
+                              <span className="text-[10px] text-slate-500 font-medium whitespace-nowrap shrink-0 w-12 text-left">{item.unit}</span>
+                            ) : (
+                              <span className="shrink-0 w-12"></span>
+                            )}
+                          </div>
+                          {item.clsKey && cls.status && (
+                            <span className={`text-[8px] px-1.5 py-0.5 rounded-full font-bold mt-0.5 whitespace-nowrap leading-none ${cls.status === 'normal' ? 'bg-emerald-100 text-emerald-800' :
+                              cls.status === 'borderline' ? 'bg-amber-100 text-amber-800' :
+                                'bg-rose-100 text-rose-800'
+                              }`}>{cls.message}</span>
+                          )}
+                          {displayErr && (
+                            <span className="text-red-500 text-[8px] block font-bold mt-0.5 text-center leading-tight">{displayErr}</span>
+                          )}
+                        </div>
+                        <div className="col-span-3">
+                          {renderLabDateInput(labTests[item.key].date, (val) => handleLabChange(item.key, 'date', val))}
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                  {/* Custom Lab Field */}
+                  <div className="grid grid-cols-12 items-center gap-2 py-1">
+                    <div className="col-span-5 flex items-center gap-1.5">
+                      <input disabled={readOnly} type="checkbox" checked={labTests.other.checked} onChange={(e) => handleLabChange('other', 'checked', e.target.checked)} className={CHECKBOX_STYLES} />
+                      <input disabled={readOnly} type="text" placeholder="Other Lab Name..." value={labTests.other.name || ''} onChange={(e) => handleLabChange('other', 'name', e.target.value)} className={INPUT_NORMAL_STYLES + ' py-1 text-xs'} />
+                    </div>
+                    <div className="col-span-4 flex items-center justify-center">
+                      <input disabled={readOnly} type="text" placeholder="Result..." value={labTests.other.result ?? ''} onChange={(e) => handleLabChange('other', 'result', e.target.value)} className={INPUT_NORMAL_STYLES + ' w-24 sm:w-28 py-1 text-xs text-center'} />
+                      <span className="shrink-0 w-12"></span>
                     </div>
                     <div className="col-span-3">
-                      {renderLabDateInput(labTests[item.key].date, (val) => handleLabChange(item.key, 'date', val))}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Right Column Labs */}
-            <div className="space-y-2">
-              <div className="grid grid-cols-12 text-[10px] uppercase tracking-wider font-bold text-slate-500 pb-1.5 border-b border-slate-200">
-                <span className="col-span-5">When Required</span>
-                <span className="col-span-4 text-center">Result Value</span>
-                <span className="col-span-3 text-right">Test Date</span>
-              </div>
-              {[
-                { key: 'bnp', label: 'BNP', unit: 'pg/mL', clsKey: 'bnp', placeholder: '' },
-                { key: 'ntProBnp', label: 'NT-pro BNP', unit: 'pg/mL', clsKey: 'ntProBnp', placeholder: '' },
-                { key: 'ldl', label: 'LDL', unit: 'mg/dL', clsKey: 'ldl', placeholder: '' },
-                { key: 'inr', label: 'INR', unit: 'ratio', clsKey: 'inr', placeholder: '' },
-                { key: 'st2', label: 'ST2', unit: 'ng/mL', clsKey: 'st2', placeholder: '' }
-              ].map((item) => {
-                const valStr = labTests[item.key].result;
-                const cls = item.clsKey ? getClassification(item.clsKey, valStr) : { status: '', classNames: '', message: '' };
-                const displayErr = formErrors[item.key] || labErrors[item.key];
-                
-                return (
-                  <div key={item.key} className="grid grid-cols-12 items-center gap-2 py-1 border-b border-slate-100 last:border-0" id={`lab-${item.key}`}>
-                    <label className="col-span-5 flex items-center gap-1.5 truncate">
-                      <span className="text-xs font-semibold text-slate-700 truncate">{item.label}</span>
-                    </label>
-                    <div className="col-span-4 flex flex-col items-center justify-center w-full">
-                      <div className="flex items-center gap-1.5 justify-center w-full">
-                        <input disabled={readOnly}
-                          type="text"
-                          value={valStr ?? ''}
-                          placeholder={item.placeholder}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            const res = validateField(item.key, val);
-                            setLabErrors(prev => ({
-                              ...prev,
-                              [item.key]: res.isValid ? null : res.error
-                            }));
-                            handleLabChange(item.key, 'result', val);
-                          }}
-                          className={`w-24 sm:w-28 text-center py-1.5 border rounded-md px-2 text-xs bg-white text-slate-900 focus:ring-teal-600 focus:border-teal-600 focus:outline-none ${
-                            formErrors[item.key] || labErrors[item.key]
-                              ? 'border-red-500 bg-red-50 text-red-900 font-bold'
-                              : 'border-slate-300'
-                          }`}
-                        />
-                        {item.unit ? (
-                          <span className="text-[10px] text-slate-500 font-medium whitespace-nowrap shrink-0 w-12 text-left">{item.unit}</span>
-                        ) : (
-                          <span className="shrink-0 w-12"></span>
-                        )}
-                      </div>
-                      {item.clsKey && cls.status && (
-                        <span className={`text-[8px] px-1.5 py-0.5 rounded-full font-bold mt-0.5 whitespace-nowrap leading-none ${
-                          cls.status === 'normal' ? 'bg-emerald-100 text-emerald-800' :
-                          cls.status === 'borderline' ? 'bg-amber-100 text-amber-800' :
-                          'bg-rose-100 text-rose-800'
-                        }`}>{cls.message}</span>
-                      )}
-                      {displayErr && (
-                        <span className="text-red-500 text-[8px] block font-bold mt-0.5 text-center leading-tight">{displayErr}</span>
-                      )}
-                    </div>
-                    <div className="col-span-3">
-                      {renderLabDateInput(labTests[item.key].date, (val) => handleLabChange(item.key, 'date', val))}
-                    </div>
-                  </div>
-                );
-              })}
-
-              {/* Custom Lab Field */}
-              <div className="grid grid-cols-12 items-center gap-2 py-1">
-                <div className="col-span-5 flex items-center gap-1.5">
-                  <input disabled={readOnly} type="checkbox" checked={labTests.other.checked} onChange={(e) => handleLabChange('other', 'checked', e.target.checked)} className={CHECKBOX_STYLES} />
-                  <input disabled={readOnly} type="text" placeholder="Other Lab Name..." value={labTests.other.name || ''} onChange={(e) => handleLabChange('other', 'name', e.target.value)} className={INPUT_NORMAL_STYLES + ' py-1 text-xs'} />
-                </div>
-                <div className="col-span-4 flex items-center justify-center">
-                  <input disabled={readOnly} type="text" placeholder="Result..." value={labTests.other.result ?? ''} onChange={(e) => handleLabChange('other', 'result', e.target.value)} className={INPUT_NORMAL_STYLES + ' w-24 sm:w-28 py-1 text-xs text-center'} />
-                  <span className="shrink-0 w-12"></span>
-                </div>
-                <div className="col-span-3">
-                  {renderLabDateInput(labTests.other.date, (val) => handleLabChange('other', 'date', val))}
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </SectionCard>
-
-      {/* 6. Medical Therapy (Dose & Frequency) */}
-      <SectionCard title="6. Medical Therapy (Dose & Frequency)">
-        <div className="w-full">
-          <div className="border border-slate-300 rounded-xl overflow-hidden text-xs bg-white divide-y divide-slate-300">
-          
-            {/* Recommended Consults & Intolerances */}
-            <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-slate-300">
-              <div className="p-3.5 space-y-1.5">
-                <label className={LABEL_STYLES}>Recommended Consults</label>
-                <textarea disabled={readOnly}
-                  rows={2}
-                  value={recommendedConsults ?? ''}
-                  onChange={(e) => setRecommendedConsults(e.target.value)}
-                  className={INPUT_NORMAL_STYLES + ' min-h-[44px] resize-y'}
-                  placeholder="Specify consults (e.g. Electrophysiology, Nephrology)..."
-                />
-              </div>
-
-              <div className="p-3.5 space-y-1.5">
-                <label className={LABEL_STYLES}>Drug Intolerance(s) / Contraindications</label>
-                <textarea disabled={readOnly}
-                  rows={2}
-                  value={drugIntoleranceContraindications ?? ''}
-                  onChange={(e) => setDrugIntoleranceContraindications(e.target.value)}
-                  className={INPUT_NORMAL_STYLES + ' min-h-[44px] resize-y'}
-                  placeholder="Specify drug intolerance / contraindications..."
-                />
-              </div>
-            </div>
-
-            {/* Beta Blockers Row */}
-            <div className="bg-white p-3.5 space-y-3" id="drugBetaBlocker">
-              <div className="flex justify-between items-center border-b border-slate-200 pb-2">
-                <span className={SUBSECTION_HEADER_STYLES + ' border-0 pb-0 mb-0'}>Beta-Blocker Therapy</span>
-                {formErrors.betaBlocker && (
-                  <span className="text-red-500 text-xs font-bold">{formErrors.betaBlocker}</span>
-                )}
-              </div>
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-                <div className="lg:col-span-8 grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-2">
-                  {[
-                    { val: carvedilol, set: setCarvedilol, dose: carvedilolDose, setDose: setCarvedilolDose, label: 'Carvedilol', clsKey: 'carvedilol' },
-                    { val: bisoprolol, set: setBisoprolol, dose: bisoprololDose, setDose: setBisoprololDose, label: 'Bisoprolol', clsKey: 'bisoprolol' },
-                    { val: metoprololSuccinate, set: setMetoprololSuccinate, dose: metoprololSuccinateDose, setDose: setMetoprololSuccinateDose, label: 'Metoprolol Succinate', clsKey: 'metoprolol' },
-                    { val: nebivolol, set: setNebivolol, dose: nebivololDose, setDose: setNebivololDose, label: 'Nebivolol', clsKey: 'nebivolol' },
-                    { val: betaBlockerOther, set: setBetaBlockerOther, dose: betaBlockerOtherDose, setDose: setBetaBlockerOtherDose, label: 'Other:', name: betaBlockerOtherName, setName: setBetaBlockerOtherName, isOther: true }
-                  ].map((drug) => {
-                    const errorKey = drug.label === 'Metoprolol Succinate' ? 'metoprololSuccinateDose' : (drug.label === 'Carvedilol' ? 'carvedilolDose' : (drug.label === 'Bisoprolol' ? 'bisoprololDose' : (drug.label === 'Nebivolol' ? 'nebivololDose' : '')));
-                    return renderDrugRow(drug, errorKey);
-                  })}
-                </div>
-                <div className="lg:col-span-4 p-3 bg-white border border-slate-200 rounded-lg space-y-2">
-                  <span className="block font-bold text-slate-700 uppercase text-[10px] tracking-wider mb-1">Contraindication / Reason Not Prescribed:</span>
-                  <div className="grid grid-cols-2 gap-2">
-                    {[
-                      { val: betaNotUsedBradycardia, set: setBetaNotUsedBradycardia, label: 'Bradycardia' },
-                      { val: betaNotUsedHeartBlocks, set: setBetaNotUsedHeartBlocks, label: 'Heart blocks' },
-                      { val: betaNotUsedCopdAsthma, set: setBetaNotUsedCopdAsthma, label: 'COPD/Asthma' },
-                      { val: betaNotUsedHypotension, set: setBetaNotUsedHypotension, label: 'Hypotension' },
-                      { val: betaNotUsedOther, set: setBetaNotUsedOther, label: 'Other' }
-                    ].map((item) => (
-                      <label key={item.label} className="flex items-center gap-1.5 cursor-pointer text-slate-700">
-                        <input disabled={readOnly}
-                          type="checkbox"
-                          checked={item.val === 'Yes'}
-                          onChange={(e) => item.set(e.target.checked ? 'Yes' : 'No')}
-                          className={CHECKBOX_STYLES}
-                        />
-                        <span>{item.label}</span>
-                      </label>
-                    ))}
-                  </div>
-                  {betaNotUsedOther === 'Yes' && (
-                    <div className="mt-2">
-                      <input disabled={readOnly}
-                        type="text"
-                        value={betaNotUsedOtherReason ?? ''}
-                        onChange={(e) => setBetaNotUsedOtherReason(e.target.value)}
-                        className={INPUT_NORMAL_STYLES}
-                        placeholder="Specify reason..."
-                      />
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* ACE Inhibitors Row */}
-            <div className="bg-white p-3.5 space-y-3" id="drugAceInhibitor">
-              <div className="flex justify-between items-center border-b border-slate-200 pb-2">
-                <span className={SUBSECTION_HEADER_STYLES + ' border-0 pb-0 mb-0'}>ACE Inhibitor Therapy</span>
-                {formErrors.aceInhibitor && (
-                  <span className="text-red-500 text-xs font-bold">{formErrors.aceInhibitor}</span>
-                )}
-              </div>
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-                <div className="lg:col-span-8 grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-2">
-                  {[
-                    { val: enalapril, set: setEnalapril, dose: enalaprilDose, setDose: setEnalaprilDose, label: 'Enalapril', clsKey: 'enalapril' },
-                    { val: ramipril, set: setRamipril, dose: ramiprilDose, setDose: setRamiprilDose, label: 'Ramipril', clsKey: 'ramipril' },
-                    { val: lisinopril, set: setLisinopril, dose: lisinoprilDose, setDose: setLisinoprilDose, label: 'Lisinopril', clsKey: 'lisinopril' },
-                    { val: perindopril, set: setPerindopril, dose: perindoprilDose, setDose: setPerindoprilDose, label: 'Perindopril', clsKey: 'perindopril' },
-                    { val: aceOther, set: setAceOther, dose: aceOtherDose, setDose: setAceOtherDose, label: 'Other:', name: aceOtherName, setName: setAceOtherName, isOther: true }
-                  ].map((drug) => {
-                    const errorKey = drug.label === 'Enalapril' ? 'enalaprilDose' : (drug.label === 'Ramipril' ? 'ramiprilDose' : (drug.label === 'Lisinopril' ? 'lisinoprilDose' : (drug.label === 'Perindopril' ? 'perindoprilDose' : (drug.isOther ? 'aceOtherDose' : ''))));
-                    return renderDrugRow(drug, errorKey);
-                  })}
-                </div>
-                <div className="lg:col-span-4 p-3 bg-white border border-slate-200 rounded-lg space-y-2">
-                  <span className="block font-bold text-slate-700 uppercase text-[10px] tracking-wider mb-1">Contraindication / Reason Not Prescribed:</span>
-                  <div className="grid grid-cols-2 gap-2">
-                    {[
-                      { val: aceNotUsedElevatedCreatinine, set: setAceNotUsedElevatedCreatinine, label: 'Renal Failure (Elevated Cr)' },
-                      { val: aceNotUsedHyperkalemia, set: setAceNotUsedHyperkalemia, label: 'Hyperkalemia' },
-                      { val: aceNotUsedCough, set: setAceNotUsedCough, label: 'Intolerable Cough' },
-                      { val: aceNotUsedHypotension, set: setAceNotUsedHypotension, label: 'Hypotension' },
-                      { val: aceNotUsedOther, set: setAceNotUsedOther, label: 'Other' }
-                    ].map((item) => (
-                      <label key={item.label} className="flex items-center gap-1.5 cursor-pointer text-slate-700">
-                        <input disabled={readOnly}
-                          type="checkbox"
-                          checked={item.val === 'Yes'}
-                          onChange={(e) => item.set(e.target.checked ? 'Yes' : 'No')}
-                          className={CHECKBOX_STYLES}
-                        />
-                        <span>{item.label}</span>
-                      </label>
-                    ))}
-                  </div>
-                  {aceNotUsedOther === 'Yes' && (
-                    <div className="mt-2">
-                      <input disabled={readOnly}
-                        type="text"
-                        value={aceNotUsedOtherReason ?? ''}
-                        onChange={(e) => setAceNotUsedOtherReason(e.target.value)}
-                        className={INPUT_NORMAL_STYLES}
-                        placeholder="Specify reason..."
-                      />
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* ARBs Row */}
-            <div className="bg-white p-3.5 space-y-3" id="drugArb">
-              <div className="flex justify-between items-center border-b border-slate-200 pb-2">
-                <span className={SUBSECTION_HEADER_STYLES + ' border-0 pb-0 mb-0'}>Angiotensin Receptor Blocker (ARB)</span>
-                {formErrors.arb && (
-                  <span className="text-red-500 text-xs font-bold">{formErrors.arb}</span>
-                )}
-              </div>
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-                <div className="lg:col-span-8 grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-2">
-                  {[
-                    { val: valsartan, set: setValsartan, dose: valsartanDose, setDose: setValsartanDose, label: 'Valsartan', clsKey: 'valsartan' },
-                    { val: losartan, set: setLosartan, dose: losartanDose, setDose: setLosartanDose, label: 'Losartan', clsKey: 'losartan' },
-                    { val: telmisartan, set: setTelmisartan, dose: telmisartanDose, setDose: setTelmisartanDose, label: 'Telmisartan', clsKey: 'telmisartan' },
-                    { val: olmesartan, set: setOlmesartan, dose: olmesartanDose, setDose: setOlmesartanDose, label: 'Olmesartan', clsKey: 'olmesartan' },
-                    { val: arbOther, set: setArbOther, dose: arbOtherDose, setDose: setArbOtherDose, label: 'Other:', name: arbOtherName, setName: setArbOtherName, isOther: true }
-                  ].map((drug) => {
-                    const errorKey = drug.label === 'Valsartan' ? 'valsartanDose' : (drug.label === 'Losartan' ? 'losartanDose' : (drug.label === 'Telmisartan' ? 'telmisartanDose' : (drug.label === 'Olmesartan' ? 'olmesartanDose' : (drug.isOther ? 'arbOtherDose' : ''))));
-                    return renderDrugRow(drug, errorKey);
-                  })}
-                </div>
-                <div className="lg:col-span-4 p-3 bg-white border border-slate-200 rounded-lg space-y-2">
-                  <span className="block font-bold text-slate-700 uppercase text-[10px] tracking-wider mb-1">Contraindication / Reason Not Prescribed:</span>
-                  <div className="grid grid-cols-2 gap-2">
-                    {[
-                      { val: arbNotUsedElevatedCreatinine, set: setArbNotUsedElevatedCreatinine, label: 'Renal Failure (Elevated Cr)' },
-                      { val: arbNotUsedHyperkalemia, set: setArbNotUsedHyperkalemia, label: 'Hyperkalemia' },
-                      { val: arbNotUsedHypotension, set: setArbNotUsedHypotension, label: 'Hypotension' },
-                      { val: arbNotUsedOther, set: setArbNotUsedOther, label: 'Others' }
-                    ].map((item) => (
-                      <label key={item.label} className="flex items-center gap-1.5 cursor-pointer text-slate-700">
-                        <input disabled={readOnly}
-                          type="checkbox"
-                          checked={item.val === 'Yes'}
-                          onChange={(e) => item.set(e.target.checked ? 'Yes' : 'No')}
-                          className={CHECKBOX_STYLES}
-                        />
-                        <span>{item.label}</span>
-                      </label>
-                    ))}
-                  </div>
-                  {arbNotUsedOther === 'Yes' && (
-                    <div className="mt-2">
-                      <input disabled={readOnly}
-                        type="text"
-                        value={arbNotUsedOtherReason ?? ''}
-                        onChange={(e) => setArbNotUsedOtherReason(e.target.value)}
-                        className={INPUT_NORMAL_STYLES}
-                        placeholder="Specify reason..."
-                      />
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-
-          {/* Aldosterone Antagonists Row */}
-          <div className="bg-white" id="drugAldosterone">
-            <div className="bg-slate-100 px-3 py-1.5 flex justify-between items-center border-b border-slate-200">
-              <span className="font-bold text-slate-800 text-[11px] uppercase">Aldosterone Antagonist</span>
-              {formErrors.aldosterone && (
-                <span className="text-red-500 text-[10px] font-bold block">{formErrors.aldosterone}</span>
-              )}
-            </div>
-            <div className={`grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 ${formErrors.aldosterone ? 'bg-red-50/20' : ''}`}>
-              <div className="lg:col-span-8 p-3 grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-2">
-                {[
-                  { val: spironolactone, set: setSpironolactone, dose: spironolactoneDose, setDose: setSpironolactoneDose, label: 'Spironolactone', clsKey: 'spironolactone' },
-                  { val: eplerenone, set: setEplerenone, dose: eplerenoneDose, setDose: setEplerenoneDose, label: 'Eplerenone', clsKey: 'eplerenone' }
-                ].map((drug) => {
-                  const errorKey = drug.label === 'Spironolactone' ? 'spironolactoneDose' : (drug.label === 'Eplerenone' ? 'eplerenoneDose' : '');
-                  return renderDrugRow(drug, errorKey);
-                })}
-              </div>
-              <div className="lg:col-span-4 p-3 bg-white space-y-2">
-                <span className="block font-semibold text-slate-500 uppercase text-[9px] mb-1">Contraindication/reason not used:</span>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {[
-                    { val: aldosteroneNotUsedHyperkalemia, set: setAldosteroneNotUsedHyperkalemia, label: 'Hyperkalemia' },
-                    { val: aldosteroneNotUsedHyponatremia, set: setAldosteroneNotUsedHyponatremia, label: 'Hyponatremia' },
-                    { val: aldosteroneNotUsedElevatedCreatinine, set: setAldosteroneNotUsedElevatedCreatinine, label: 'Elevated creatinine (Renal failure)' },
-                    { val: aldosteroneNotUsedOther, set: setAldosteroneNotUsedOther, label: 'Other' }
-                  ].map((item) => (
-                    <label key={item.label} className="flex items-start gap-1.5 cursor-pointer text-slate-700">
-                      <input disabled={readOnly}
-                        type="checkbox"
-                        checked={item.val === 'Yes'}
-                        onChange={(e) => item.set(e.target.checked ? 'Yes' : 'No')}
-                        className="rounded border-slate-300 text-teal-600 focus:ring-teal-500 w-3.5 h-3.5 mt-0.5"
-                      />
-                      <span>{item.label}</span>
-                    </label>
-                  ))}
-                </div>
-                <div className="mt-1.5">
-                  <input disabled={readOnly || aldosteroneNotUsedOther !== 'Yes'}
-                    type="text"
-                    value={aldosteroneNotUsedOtherReason ?? ''}
-                    onChange={(e) => setAldosteroneNotUsedOtherReason(e.target.value)}
-                    className="border border-slate-300 rounded p-1 text-xs w-full focus:border-teal-600 focus:ring-teal-600 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
-                    placeholder="Specify other reason..."
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Hydralazine Row */}
-          <div className="bg-white" id="drugHydralazine">
-            <div className="bg-slate-100 px-3 py-1.5 flex justify-between items-center border-b border-slate-200">
-              <span className="font-bold text-slate-800 text-[11px] uppercase">Hydralazine</span>
-              {formErrors.hydralazine && (
-                <span className="text-red-500 text-[10px] font-bold block">{formErrors.hydralazine}</span>
-              )}
-            </div>
-            <div className={`p-3 flex flex-col items-end justify-center ${formErrors.hydralazine ? 'bg-red-50/20' : ''}`}>
-              <div className="flex items-center gap-2 w-full justify-end">
-                <input disabled={readOnly}
-                  type="text"
-                  value={hydralazineName ?? ''}
-                  onChange={(e) => setHydralazineName(e.target.value)}
-                  className="border border-slate-300 rounded p-1 text-xs flex-1 min-w-[120px] focus:border-teal-600 focus:ring-teal-600 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
-                  placeholder="Details"
-                />
-                <div className="flex items-center gap-1.5 flex-shrink-0">
-                  <input disabled={readOnly}
-                    type="text"
-                    value={hydralazineDose ?? ''}
-                    onChange={(e) => handleDoseChange(e.target.value, setHydralazineDose, 'Hydralazine')}
-                    className={`border border-slate-300 rounded p-1 text-xs w-24 focus:ring-0 outline-none text-right disabled:bg-slate-100 disabled:text-slate-400 ${
-                      doseErrors['Hydralazine'] ? 'border-red-500 bg-red-50 text-red-800 font-bold' : ''
-                    }`}
-                    placeholder="Dose"
-                  />
-                  <span className="text-[10px] text-slate-400 whitespace-nowrap flex-shrink-0 w-12 text-left">/per day</span>
-                </div>
-              </div>
-              {doseErrors['Hydralazine'] && (
-                <span className="text-red-500 text-[9px] block font-bold text-right w-full mt-0.5">{doseErrors['Hydralazine']}</span>
-              )}
-            </div>
-          </div>
-
-          {/* Nitrate Row */}
-          <div className="bg-white" id="drugNitrate">
-            <div className="bg-slate-100 px-3 py-1.5 flex justify-between items-center border-b border-slate-200">
-              <span className="font-bold text-slate-800 text-[11px] uppercase">Nitrate</span>
-              {formErrors.nitrate && (
-                <span className="text-red-500 text-[10px] font-bold block">{formErrors.nitrate}</span>
-              )}
-            </div>
-            <div className={`p-3 space-y-3 ${formErrors.nitrate ? 'bg-red-50/20' : ''}`}>
-              {[
-                { val: nitrate1, set: setNitrate1, name: nitrate1Name, setName: setNitrate1Name, dose: nitrate1Dose, setDose: setNitrate1Dose, label: 'Nitrate 1' },
-                { val: nitrate2, set: setNitrate2, name: nitrate2Name, setName: setNitrate2Name, dose: nitrate2Dose, setDose: setNitrate2Dose, label: 'Nitrate 2' }
-              ].map((nitrate, idx) => (
-                <div key={idx} className="flex flex-wrap sm:flex-nowrap items-center gap-3 border-b border-slate-100 last:border-0 pb-2 last:pb-0 px-2">
-                  <label className="flex items-center gap-1.5 cursor-pointer whitespace-nowrap min-w-[80px] flex-shrink-0">
-                    <input disabled={readOnly}
-                      type="checkbox"
-                      checked={nitrate.val === 'Yes'}
-                      onChange={(e) => {
-                        const checked = e.target.checked;
-                        nitrate.set(checked ? 'Yes' : 'No');
-                        if (!checked) {
-                          nitrate.setName('');
-                          nitrate.setDose('');
-                        }
-                      }}
-                      className="rounded border-slate-300 text-teal-600 focus:ring-teal-500 w-3.5 h-3.5 cursor-pointer accent-teal-600"
-                    />
-                    <span className="font-semibold text-slate-700">{nitrate.label}</span>
-                  </label>
-
-                  <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full sm:flex-1 justify-end">
-                    <input disabled={readOnly || nitrate.val !== 'Yes'}
-                      type="text"
-                      value={nitrate.name ?? ''}
-                      onChange={(e) => nitrate.setName(e.target.value)}
-                      className="border border-slate-300 rounded p-1 text-xs w-full sm:flex-1 sm:max-w-md focus:border-teal-600 focus:ring-teal-600 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
-                      placeholder={`${nitrate.label} Details`}
-                    />
-                    <div className="flex items-center gap-1 flex-shrink-0">
-                      <input disabled={readOnly || nitrate.val !== 'Yes'}
-                        type="text"
-                        value={nitrate.dose ?? ''}
-                        onChange={(e) => handleDoseChange(e.target.value, nitrate.setDose, `${nitrate.label.replace(' ', '')}Dose`)}
-                        className="border border-slate-300 rounded p-1 text-xs w-24 focus:border-teal-600 focus:ring-teal-600 focus:outline-none text-right disabled:bg-slate-100 disabled:text-slate-400"
-                        placeholder="Dose"
-                      />
-                      <span className="text-[10px] text-slate-400 whitespace-nowrap flex-shrink-0 w-12 text-left">/per day</span>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Anticoagulation Row */}
-          <div className="bg-white" id="drugAnticoagulation">
-            <div className="bg-slate-100 px-3 py-1.5 flex justify-between items-center border-b border-slate-200">
-              <span className="font-bold text-slate-800 text-[11px] uppercase">Anticoagulation</span>
-              {formErrors.anticoagulation && (
-                <span className="text-red-500 text-[10px] font-bold block">{formErrors.anticoagulation}</span>
-              )}
-            </div>
-            <div className={`p-3 space-y-3 ${formErrors.anticoagulation ? 'bg-red-50/20' : ''}`}>
-              {/* Warfarin */}
-              <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 py-1 border-b border-slate-100/50 px-2">
-                <label className="flex items-center gap-1.5 cursor-pointer whitespace-nowrap min-w-fit flex-shrink-0">
-                  <span className="font-semibold text-slate-700">Warfarin</span>
-                </label>
-                <div className="flex flex-col items-end justify-center flex-1 ml-auto">
-                  <div className="flex items-center gap-2 w-full justify-end">
-                    <div className="flex items-center gap-1 flex-1 min-w-[120px] justify-end">
-                      <span className="text-xs text-slate-600 whitespace-nowrap">INR:</span>
-                      <input disabled={readOnly}
-                        type="text"
-                        value={warfarinInr ?? ''}
-                        onChange={(e) => handleFieldChange('inr', e.target.value, setWarfarinInr, (err) => {})}
-                        className="border border-slate-300 rounded p-1 text-xs w-24 focus:border-teal-600 focus:ring-teal-600 focus:outline-none text-right disabled:bg-slate-100 disabled:text-slate-400"
-                        placeholder="INR"
-                      />
-                    </div>
-                    <div className="flex items-center gap-1 flex-shrink-0">
-                      <span className="text-xs text-slate-600 whitespace-nowrap">Target INR:</span>
-                      <input disabled={readOnly}
-                        type="text"
-                        value={warfarinTargetInr ?? ''}
-                        onChange={(e) => setWarfarinTargetInr(e.target.value)}
-                        className="border border-slate-300 rounded p-1 text-xs w-24 focus:border-teal-600 focus:ring-teal-600 focus:outline-none text-right disabled:bg-slate-100 disabled:text-slate-400"
-                        placeholder="Target INR"
-                      />
-                      <span className="text-[10px] text-slate-400 whitespace-nowrap flex-shrink-0 w-12 text-left"></span>
+                      {renderLabDateInput(labTests.other.date, (val) => handleLabChange('other', 'date', val))}
                     </div>
                   </div>
                 </div>
               </div>
-
-              {/* Vitamin K Inhibitor */}
-              <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 py-1 border-b border-slate-100/50 px-2">
-                <label className="flex items-center gap-1.5 cursor-pointer whitespace-nowrap min-w-fit flex-shrink-0">
-                  <span className="font-semibold text-slate-700">Vitamin K Inhibitor</span>
-                </label>
-                <div className="flex flex-col items-end justify-center flex-1 ml-auto">
-                  <div className="flex items-center gap-2 w-full justify-end">
-                    <input disabled={readOnly}
-                      type="text"
-                      value={vitaminKInhibitorName ?? ''}
-                      onChange={(e) => setVitaminKInhibitorName(e.target.value)}
-                      className="border border-slate-300 rounded p-1 text-xs flex-1 min-w-[120px] focus:border-teal-600 focus:ring-teal-600 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
-                      placeholder="Name"
-                    />
-                    <div className="flex items-center gap-1 flex-shrink-0">
-                      <input disabled={readOnly}
-                        type="text"
-                        value={vitaminKInhibitorDose ?? ''}
-                        onChange={(e) => setVitaminKInhibitorDose(e.target.value)}
-                        className="border border-slate-300 rounded p-1 text-xs w-24 focus:border-teal-600 focus:ring-teal-600 focus:outline-none text-right disabled:bg-slate-100 disabled:text-slate-400"
-                        placeholder="Dose"
-                      />
-                      <span className="text-[10px] text-slate-400 whitespace-nowrap flex-shrink-0 w-12 text-left">/per day</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* NOAC */}
-              <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 py-1 border-b border-slate-100/50 last:border-0 px-2">
-                <label className="flex items-center gap-1.5 cursor-pointer whitespace-nowrap min-w-fit flex-shrink-0">
-                  <span className="font-semibold text-slate-700">NOAC</span>
-                </label>
-                <div className="flex flex-col items-end justify-center flex-1 ml-auto">
-                  <div className="flex items-center gap-2 w-full justify-end">
-                    <input disabled={readOnly}
-                      type="text"
-                      value={noacName ?? ''}
-                      onChange={(e) => setNoacName(e.target.value)}
-                      className="border border-slate-300 rounded p-1 text-xs flex-1 min-w-[120px] focus:border-teal-600 focus:ring-teal-600 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
-                      placeholder="Name"
-                    />
-                    <div className="flex items-center gap-1 flex-shrink-0">
-                      <input disabled={readOnly}
-                        type="text"
-                        value={noacDose ?? ''}
-                        onChange={(e) => setNoacDose(e.target.value)}
-                        className="border border-slate-300 rounded p-1 text-xs w-24 focus:border-teal-600 focus:ring-teal-600 focus:outline-none text-right disabled:bg-slate-100 disabled:text-slate-400"
-                        placeholder="Dose"
-                      />
-                      <span className="text-[10px] text-slate-400 whitespace-nowrap flex-shrink-0 w-12 text-left">/per day</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Acitrom, UFH, LMWH */}
-              <div className="space-y-2">
-                {[
-                  { val: acitrom, set: setAcitrom, dose: acitromDose, setDose: setAcitromDose, label: 'Acitrom', clsKey: 'acitrom' },
-                  { val: ufh, set: setUfh, dose: ufhDose, setDose: setUfhDose, label: 'UFH', clsKey: 'ufh', unit: 'units/day' },
-                  { val: lmwh, set: setLmwh, dose: lmwhDose, setDose: setLmwhDose, label: 'LMWH', clsKey: 'lmwh' }
-                ].map((drug) => {
-                  const errorKey = drug.label === 'Acitrom' ? 'acitromDose' : (drug.label === 'UFH' ? 'ufhDose' : (drug.label === 'LMWH' ? 'lmwhDose' : ''));
-                  return renderDrugRow(drug, errorKey);
-                })}
-              </div>
             </div>
-          </div>
+          </SectionCard>
 
-          {/* Antiplatelets Row */}
-          <div className="bg-white" id="drugAntiplatelet">
-            <div className="bg-slate-100 px-3 py-1.5 flex justify-between items-center border-b border-slate-200">
-              <span className="font-bold text-slate-800 text-[11px] uppercase">Anti-platelet</span>
-              {formErrors.antiplatelet && (
-                <span className="text-red-500 text-[10px] font-bold block">{formErrors.antiplatelet}</span>
-              )}
-            </div>
-            <div className={`p-3.5 grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2 ${formErrors.antiplatelet ? 'bg-red-50/20' : ''}`}>
-              {[
-                { val: aspirin, set: setAspirin, dose: aspirinDose, setDose: setAspirinDose, label: 'Aspirin', clsKey: 'aspirin' },
-                { val: clopidogrel, set: setClopidogrel, dose: clopidogrelDose, setDose: setClopidogrelDose, label: 'Clopidogrel', clsKey: 'clopidogrel' },
-                { val: prasugrel, set: setPrasugrel, dose: prasugrelDose, setDose: setPrasugrelDose, label: 'Prasugrel', clsKey: 'prasugrel' },
-                { val: ticagrelor, set: setTicagrelor, dose: ticagrelorDose, setDose: setTicagrelorDose, label: 'Ticagrelor', clsKey: 'ticagrelor' }
-              ].map((drug) => {
-                const errorKey = drug.label === 'Aspirin' ? 'aspirinDose' : (drug.label === 'Clopidogrel' ? 'clopidogrelDose' : (drug.label === 'Prasugrel' ? 'prasugrelDose' : (drug.label === 'Ticagrelor' ? 'ticagrelorDose' : '')));
-                return renderDrugRow(drug, errorKey);
-              })}
-            </div>
-          </div>
+          {/* 6. Medical Therapy (Dose & Frequency) */}
+          <SectionCard title="6. Medical Therapy (Dose & Frequency)">
+            <div className="w-full">
+              <div className="border border-slate-300 rounded-xl overflow-hidden text-xs bg-white divide-y divide-slate-300">
 
-          {/* Antiarrhythmics Row */}
-          <div className="bg-white" id="drugAntiarrhythmic">
-            <div className="bg-slate-100 px-3 py-1.5 flex justify-between items-center border-b border-slate-200">
-              <span className="font-bold text-slate-800 text-[11px] uppercase">Antiarrhythmic</span>
-              {formErrors.antiarrhythmic && (
-                <span className="text-red-500 text-[10px] font-bold block">{formErrors.antiarrhythmic}</span>
-              )}
-            </div>
-            <div className={`p-3.5 grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2 ${formErrors.antiarrhythmic ? 'bg-red-50/20' : ''}`}>
-              {[
-                { val: amiodarone, set: setAmiodarone, dose: amiodaroneDose, setDose: setAmiodaroneDose, label: 'Amiodarone', clsKey: 'amiodarone' },
-                { val: antiarrhythmicOther, set: setAntiarrhythmicOther, dose: antiarrhythmicOtherDose, setDose: setAntiarrhythmicOtherDose, label: 'Other:', name: antiarrhythmicOtherName, setName: setAntiarrhythmicOtherName, isOther: true }
-              ].map((drug) => {
-                const errorKey = drug.label === 'Amiodarone' ? 'amiodaroneDose' : (drug.isOther ? 'antiarrhythmicOtherDose' : '');
-                return renderDrugRow(drug, errorKey);
-              })}
-            </div>
-          </div>
-
-          {/* Diuretics Row */}
-          <div className="bg-white" id="drugDiuretic">
-            <div className="bg-slate-100 px-3 py-1.5 flex justify-between items-center border-b border-slate-200">
-              <span className="font-bold text-slate-800 text-[11px] uppercase">Diuretic</span>
-              {formErrors.diuretic && (
-                <span className="text-red-500 text-[10px] font-bold block">{formErrors.diuretic}</span>
-              )}
-            </div>
-            <div className={`grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 ${formErrors.diuretic ? 'bg-red-50/20' : ''}`}>
-              <div className="lg:col-span-8 p-3.5 grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2">
-                {[
-                  { val: furosemide, set: setFurosemide, dose: furosemideDose, setDose: setFurosemideDose, label: 'Furosemide', clsKey: 'furosemide' },
-                  { val: torsemide, set: setTorsemide, dose: torsemideDose, setDose: setTorsemideDose, label: 'Torsemide', clsKey: 'torsemide' },
-                  { val: metolazone, set: setMetolazone, dose: metolazoneDose, setDose: setMetolazoneDose, label: 'Metolazone', clsKey: 'metolazone' },
-                  { val: diureticOther, set: setDiureticOther, dose: diureticOtherDose, setDose: setDiureticOtherDose, label: 'Other:', name: diureticOtherName, setName: setDiureticOtherName, isOther: true }
-                ].map((drug) => {
-                  const errorKey = drug.label === 'Furosemide' ? 'furosemideDose' : (drug.label === 'Torsemide' ? 'torsemideDose' : (drug.label === 'Metolazone' ? 'metolazoneDose' : (drug.isOther ? 'diureticOtherDose' : '')));
-                  return renderDrugRow(drug, errorKey);
-                })}
-              </div>
-              <div className="lg:col-span-4 p-3 bg-white space-y-2">
-                <span className="block font-semibold text-slate-500 uppercase text-[9px] mb-1">Contraindication/reason not used:</span>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {[
-                    { val: diureticNotUsedHyponatremia, set: setDiureticNotUsedHyponatremia, label: 'Hyponatremia' },
-                    { val: diureticNotUsedHypokalemia, set: setDiureticNotUsedHypokalemia, label: 'Hypokalemia' },
-                    { val: diureticNotUsedWorseningRenalFailure, set: setDiureticNotUsedWorseningRenalFailure, label: 'Worsening renal failure' },
-                    { val: diureticNotUsedHypotension, set: setDiureticNotUsedHypotension, label: 'Hypotension' },
-                    { val: diureticNotUsedOther, set: setDiureticNotUsedOther, label: 'Other' }
-                  ].map((item) => (
-                    <label key={item.label} className="flex items-start gap-1.5 cursor-pointer text-slate-700">
-                      <input disabled={readOnly}
-                        type="checkbox"
-                        checked={item.val === 'Yes'}
-                        onChange={(e) => item.set(e.target.checked ? 'Yes' : 'No')}
-                        className="rounded border-slate-300 text-teal-600 focus:ring-teal-500 w-3.5 h-3.5 mt-0.5"
-                      />
-                      <span>{item.label}</span>
-                    </label>
-                  ))}
-                </div>
-                <div className="mt-1.5">
-                  <input disabled={readOnly || diureticNotUsedOther !== 'Yes'}
-                    type="text"
-                    value={diureticNotUsedOtherReason ?? ''}
-                    onChange={(e) => setDiureticNotUsedOtherReason(e.target.value)}
-                    className="border border-slate-300 rounded p-1 text-xs w-full focus:border-teal-600 focus:ring-teal-600 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
-                    placeholder="Specify other reason..."
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Digoxin Row */}
-          <div className="bg-white" id="drugDigoxin">
-            <div className="bg-slate-100 px-3 py-1.5 flex justify-between items-center border-b border-slate-200">
-              <span className="font-bold text-slate-800 text-[11px] uppercase">Digoxin</span>
-              {formErrors.digoxin && (
-                <span className="text-red-500 text-[10px] font-bold block">{formErrors.digoxin}</span>
-              )}
-            </div>
-            <div className={`p-3 ${formErrors.digoxin ? 'bg-red-50/20' : ''}`}>
-              {renderDrugRow({ val: digoxin, set: setDigoxin, dose: digoxinDose, setDose: setDigoxinDose, label: 'Digoxin', name: digoxinName, setName: setDigoxinName, clsKey: 'digoxin' }, 'digoxinDose')}
-            </div>
-           </div>
- 
-           {/* Ivabradine Row */}
-           <div className="bg-white" id="drugIvabradine">
-             <div className="bg-slate-100 px-3 py-1.5 flex justify-between items-center border-b border-slate-200">
-               <span className="font-bold text-slate-800 text-[11px] uppercase">Ivabradine</span>
-               {formErrors.ivabradine && (
-                 <span className="text-red-500 text-[10px] font-bold block">{formErrors.ivabradine}</span>
-               )}
-             </div>
-             <div className={`p-3 ${formErrors.ivabradine ? 'bg-red-50/20' : ''}`}>
-               {renderDrugRow({ val: ivabradine, set: setIvabradine, dose: ivabradineDose, setDose: setIvabradineDose, label: 'Ivabradine', isOther: true, clsKey: 'ivabradine' }, 'ivabradineDose')}
-             </div>
-          </div>
-
-          {/* Statins Row */}
-          <div className="bg-white" id="drugStatins">
-            <div className="bg-slate-100 px-3 py-1.5 flex justify-between items-center border-b border-slate-200">
-              <span className="font-bold text-slate-800 text-[11px] uppercase">Statins</span>
-              {formErrors.statins && (
-                <span className="text-red-500 text-[10px] font-bold block">{formErrors.statins}</span>
-              )}
-            </div>
-            <div className={`p-3.5 grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2 ${formErrors.statins ? 'bg-red-50/20' : ''}`}>
-              {[
-                { val: atorvastatin, set: setAtorvastatin, dose: atorvastatinDose, setDose: setAtorvastatinDose, label: 'Atorvastatin', clsKey: 'atorvastatin' },
-                { val: simvastatin, set: setSimvastatin, dose: simvastatinDose, setDose: setSimvastatinDose, label: 'Simvastatin', clsKey: 'simvastatin' },
-                { val: rosuvastatin, set: setRosuvastatin, dose: rosuvastatinDose, setDose: setRosuvastatinDose, label: 'Rosuvastatin', clsKey: 'rosuvastatin' }
-              ].map((drug) => {
-                const errorKey = drug.label === 'Atorvastatin' ? 'atorvastatinDose' : (drug.label === 'Simvastatin' ? 'simvastatinDose' : (drug.label === 'Rosuvastatin' ? 'rosuvuvastatinDose' : ''));
-                return renderDrugRow(drug, errorKey);
-              })}
-            </div>
-          </div>
-
-          {/* Antidiabetics Row */}
-          <div className="bg-white" id="drugAntidiabetics">
-            <div className="bg-slate-100 px-3 py-1.5 flex justify-between items-center border-b border-slate-200">
-              <span className="font-bold text-slate-800 text-[11px] uppercase">Antidiabetics</span>
-              {formErrors.antidiabetics && (
-                <span className="text-red-500 text-[10px] font-bold block">{formErrors.antidiabetics}</span>
-              )}
-            </div>
-            <div className={`p-3.5 grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2 ${formErrors.antidiabetics ? 'bg-red-50/20' : ''}`}>
-              {[
-                { val: sulfonylureas, set: setSulfonylureas, dose: sulfonylureasDose, setDose: setSulfonylureasDose, label: 'Sulfonylureas', clsKey: 'sulfonylureas' },
-                { val: metformin, set: setMetformin, dose: metforminDose, setDose: setMetforminDose, label: 'Metformin', clsKey: 'metformin' },
-                { val: glitazone, set: setGlitazone, dose: glitazoneDose, setDose: setGlitazoneDose, label: 'Glitazone', clsKey: 'glitazone' },
-                { val: gliptin, set: setGliptin, dose: gliptinDose, setDose: setGliptinDose, label: 'Gliptin', clsKey: 'gliptin' },
-                { val: acarboseDerivative, set: setAcarboseDerivative, dose: acarboseDerivativeDose, setDose: setAcarboseDerivativeDose, label: 'Acarbose Derivative', clsKey: 'acarbose' },
-                { val: humanInsulin, set: setHumanInsulin, dose: humanInsulinDose, setDose: setHumanInsulinDose, label: 'Human Insulin', unit: 'units/day', clsKey: 'insulin' },
-                { val: syntheticInsulin, set: setSyntheticInsulin, dose: syntheticInsulinDose, setDose: setSyntheticInsulinDose, label: 'Synthetic Insulin', unit: 'units/day', clsKey: 'insulin' }
-              ].map((drug) => {
-                const errorKey = drug.label === 'Sulfonylureas' ? 'sulfonylureasDose' : (drug.label === 'Metformin' ? 'metforminDose' : (drug.label === 'Glitazone' ? 'glitazoneDose' : (drug.label === 'Gliptin' ? 'gliptinDose' : (drug.label === 'Acarbose Derivative' ? 'acarboseDerivativeDose' : (drug.label === 'Human Insulin' ? 'humanInsulinDose' : (drug.label === 'Synthetic Insulin' ? 'syntheticInsulinDose' : ''))))));
-                return renderDrugRow(drug, errorKey);
-              })}
-            </div>
-          </div>
-
-          {/* Other Row */}
-          <div className="bg-white" id="drugOther">
-            <div className="bg-slate-100 px-3 py-1.5 flex justify-between items-center border-b border-slate-200">
-              <span className="font-bold text-slate-800 text-[11px] uppercase">Other</span>
-            </div>
-            <div className="p-3 space-y-3">
-              {renderDrugRow({
-                val: antihypertensiveName || antihypertensiveDose ? 'Yes' : 'No',
-                set: () => {},
-                dose: antihypertensiveDose,
-                setDose: setAntihypertensiveDose,
-                label: 'Anti-hypertensive',
-                name: antihypertensiveName,
-                setName: setAntihypertensiveName,
-                clsKey: 'antihypertensive',
-                unit: 'mg/day'
-              }, 'antihypertensiveDose')}
-
-              {renderDrugRow({
-                val: thyroxineDose ? 'Yes' : 'No',
-                set: () => {},
-                dose: thyroxineDose,
-                setDose: setThyroxineDose,
-                label: 'Thyroxine',
-                name: thyroxineName,
-                setName: setThyroxineName,
-                clsKey: 'thyroxine',
-                unit: 'mcg/day'
-              }, 'thyroxineDose')}
-
-              {/* Custom Other Medications 1 - 4 */}
-              {[
-                { val: otherMedication1, set: setOtherMedication1, name: otherMedication1Name, setName: setOtherMedication1Name, dose: otherMedication1Dose, setDose: setOtherMedication1Dose, label: 'Other Medication 1', isOther: true },
-                { val: otherMedication2, set: setOtherMedication2, name: otherMedication2Name, setName: setOtherMedication2Name, dose: otherMedication2Dose, setDose: setOtherMedication2Dose, label: 'Other Medication 2', isOther: true },
-                { val: otherMedication3, set: setOtherMedication3, name: otherMedication3Name, setName: setOtherMedication3Name, dose: otherMedication3Dose, setDose: setOtherMedication3Dose, label: 'Other Medication 3', isOther: true },
-                { val: otherMedication4, set: setOtherMedication4, name: otherMedication4Name, setName: setOtherMedication4Name, dose: otherMedication4Dose, setDose: setOtherMedication4Dose, label: 'Other Medication 4', isOther: true }
-              ].map((drug, idx) => (
-                <div key={idx} className="flex flex-wrap sm:flex-nowrap items-center gap-3 pt-2 border-t border-slate-100 last:border-0 px-2">
-                  <label className="flex items-center gap-1.5 cursor-pointer whitespace-nowrap flex-shrink-0">
-                    <input disabled={readOnly}
-                      type="checkbox"
-                      checked={drug.val === 'Yes'}
-                      onChange={(e) => {
-                        const checked = e.target.checked;
-                        drug.set(checked ? 'Yes' : 'No');
-                        if (!checked) {
-                          drug.setName('');
-                          drug.setDose('');
-                        }
-                      }}
-                      className="rounded border-slate-300 text-teal-600 focus:ring-teal-500 w-3.5 h-3.5 cursor-pointer accent-teal-600"
-                    />
-                    <span className="font-semibold text-slate-700">{drug.label}</span>
-                  </label>
-                  <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full sm:flex-1 justify-end">
-                    <input disabled={readOnly || drug.val !== 'Yes'}
-                      type="text"
-                      value={drug.name ?? ''}
-                      onChange={(e) => drug.setName(e.target.value)}
-                      className="border border-slate-300 rounded p-1 text-xs w-full sm:flex-1 sm:max-w-md focus:border-teal-600 focus:ring-teal-600 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
-                      placeholder={`Other Medication ${idx + 1} Name`}
-                    />
-                    <div className="flex items-center gap-1 flex-shrink-0">
-                      <input disabled={readOnly || drug.val !== 'Yes'}
-                        type="text"
-                        value={drug.dose ?? ''}
-                        onChange={(e) => handleDoseChange(e.target.value, drug.setDose, drug.label)}
-                        className="border border-slate-300 rounded p-1 text-xs w-24 focus:border-teal-600 focus:ring-teal-600 focus:outline-none text-right disabled:bg-slate-100 disabled:text-slate-400"
-                        placeholder="Dose"
-                      />
-                      <span className="text-[10px] text-slate-400 whitespace-nowrap flex-shrink-0 w-12 text-left">/per day</span>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-        </div>
-        </div>
-      </SectionCard>   {/* 7. Device Therapy */}
-      <SectionCard title="7. Device Therapy">
-        <div className="border border-slate-300 rounded-lg overflow-hidden text-xs bg-white divide-y divide-slate-300">
-          
-          {/* Current Device Therapy */}
-          <div className={`grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 ${formErrors.currentDevice ? 'border border-red-500 bg-red-50/20' : ''}`} id="currentDeviceBlock">
-            <div className="lg:col-span-3 bg-slate-50/70 p-3 flex flex-col justify-center">
-              <span className="font-bold text-slate-800 text-[11px] uppercase">Current Device Therapy</span>
-              {formErrors.currentDevice && (
-                <span className="text-red-500 text-[10px] font-bold block mt-1">{formErrors.currentDevice}</span>
-              )}
-            </div>
-            <div className="lg:col-span-9 p-3 space-y-3">
-              <div className="flex items-center gap-6 pb-2 border-b border-slate-100">
-                <label className="flex items-center gap-1.5 cursor-pointer">
-                  <input disabled={readOnly}
-                    type="checkbox"
-                    checked={currentDeviceNone === 'Yes'}
-                    onChange={(e) => {
-                      const val = e.target.checked ? 'Yes' : 'No';
-                      setCurrentDeviceNone(val);
-                      if (val === 'Yes') {
-                        setCurrentDeviceYes('No');
-                        setCurrentCrtP('No');
-                        setCurrentCrtD('No');
-                        setCurrentIcdSc('No');
-                        setCurrentIcdDc('No');
-                        setCurrentDualChamberPacemaker('No');
-                        setCurrentSingleChamberPacemaker('No');
-                        setCurrentDeviceOther('No');
-                        setCurrentDeviceOtherName('');
-                        setCurrentDeviceBrand('');
-                      }
-                    }}
-                    className="rounded border-slate-300 text-teal-600 focus:ring-teal-500 w-3.5 h-3.5"
-                  />
-                  <span className="font-medium text-slate-700">No Device</span>
-                </label>
-                <label className="flex items-center gap-1.5 cursor-pointer">
-                  <input disabled={readOnly}
-                    type="checkbox"
-                    checked={currentDeviceYes === 'Yes'}
-                    onChange={(e) => {
-                      const val = e.target.checked ? 'Yes' : 'No';
-                      setCurrentDeviceYes(val);
-                      if (val === 'Yes') {
-                        setCurrentDeviceNone('No');
-                      }
-                    }}
-                    className="rounded border-slate-300 text-teal-600 focus:ring-teal-500 w-3.5 h-3.5"
-                  />
-                  <span className="font-medium text-slate-700">Yes, Has Device</span>
-                </label>
-              </div>
-
-              <div className="space-y-3">
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                    {[
-                      { val: currentCrtP, set: setCurrentCrtP, label: 'CRT-P' },
-                      { val: currentCrtD, set: setCurrentCrtD, label: 'CRT-D' },
-                      { val: currentIcdSc, set: setCurrentIcdSc, label: 'ICD-SC' },
-                      { val: currentIcdDc, set: setCurrentIcdDc, label: 'ICD-DC' },
-                      { val: currentDualChamberPacemaker, set: setCurrentDualChamberPacemaker, label: 'Dual Chamber Pacer Mode' },
-                      { val: currentSingleChamberPacemaker, set: setCurrentSingleChamberPacemaker, label: 'Single Chamber Pacer Mode' },
-                      { val: currentDeviceOther, set: setCurrentDeviceOther, label: 'Other', isOther: true }
-                    ].map((device) => (
-                      <div key={device.label} className="flex items-center gap-2 py-0.5 col-span-1 sm:col-span-2">
-                        <label className="flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
-                          <input disabled={readOnly || currentDeviceYes !== 'Yes'}
-                            type="checkbox"
-                            checked={device.val === 'Yes'}
-                            onChange={(e) => {
-                              const checked = e.target.checked;
-                              device.set(checked ? 'Yes' : 'No');
-                              if (!checked && device.isOther) {
-                                setCurrentDeviceOtherName('');
-                              }
-                            }}
-                            className="rounded border-slate-300 text-teal-600 focus:ring-teal-500 w-3.5 h-3.5"
-                          />
-                          <span className="text-slate-700">{device.label}</span>
-                        </label>
-                        {device.isOther && (
-                          <input disabled={readOnly || device.val !== 'Yes'}
-                            type="text"
-                            value={currentDeviceOtherName ?? ''}
-                            onChange={(e) => setCurrentDeviceOtherName(e.target.value)}
-                            className="border border-slate-300 rounded p-1 text-xs flex-1 max-w-md focus:border-teal-600 focus:ring-teal-600 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
-                            placeholder="Specify device..."
-                          />
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                  <div>
-                    <label className="form-field-label">Device Brand / Model</label>
-                    <input type="text"
-                      disabled={readOnly || currentDeviceYes !== 'Yes'}
-                      value={currentDeviceBrand ?? ''}
-                      onChange={(e) => setCurrentDeviceBrand(e.target.value)}
-                      className="border border-slate-300 rounded p-1.5 text-xs w-full max-w-md focus:border-teal-600 focus:ring-teal-600 focus:outline-none"
-                      placeholder="E.g. Medtronic, Boston Scientific"
-                    />
-                  </div>
-                </div>
-            </div>
-          </div>
-
-          {/* Eligibility for device therapy */}
-          <div className={`grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 ${formErrors.eligibleDevice ? 'border border-red-500 bg-red-50/20' : ''}`} id="eligibleDeviceBlock">
-            <div className="lg:col-span-3 bg-slate-50/70 p-3 flex flex-col justify-center">
-              <span className="font-bold text-slate-800 text-[11px] uppercase">Eligibility for Device Therapy</span>
-              {formErrors.eligibleDevice && (
-                <span className="text-red-500 text-[10px] font-bold block mt-1">{formErrors.eligibleDevice}</span>
-              )}
-            </div>
-            <div className="lg:col-span-9 p-3 space-y-3">
-              <div className="flex items-center gap-6 pb-2 border-b border-slate-100">
-                <label className="flex items-center gap-1.5 cursor-pointer">
-                  <input disabled={readOnly}
-                    type="checkbox"
-                    checked={eligibleNo === 'Yes'}
-                    onChange={(e) => {
-                      const val = e.target.checked ? 'Yes' : 'No';
-                      setEligibleNo(val);
-                      if (val === 'Yes') {
-                        setEligibleYes('No');
-                        setEligibleCrtP('No');
-                        setEligibleCrtD('No');
-                        setEligibleIcdSc('No');
-                        setEligibleIcdDc('No');
-                        setEligibleDualChamberPacemaker('No');
-                        setEligibleSingleChamberPacemaker('No');
-                        setEligibleOther('No');
-                        setEligibleOtherName('');
-                        setEligibleDeviceBrand('');
-                        setPatientAcceptanceYes('No');
-                        setPatientAcceptanceNo('No');
-                        setPatientAcceptanceReason('');
-                      }
-                    }}
-                    className="rounded border-slate-300 text-teal-600 focus:ring-teal-500 w-3.5 h-3.5"
-                  />
-                  <span className="font-medium text-slate-700">Not Eligible</span>
-                </label>
-                <label className="flex items-center gap-1.5 cursor-pointer">
-                  <input disabled={readOnly}
-                    type="checkbox"
-                    checked={eligibleYes === 'Yes'}
-                    onChange={(e) => {
-                      const val = e.target.checked ? 'Yes' : 'No';
-                      setEligibleYes(val);
-                      if (val === 'Yes') {
-                        setEligibleNo('No');
-                      }
-                    }}
-                    className="rounded border-slate-300 text-teal-600 focus:ring-teal-500 w-3.5 h-3.5"
-                  />
-                  <span className="font-medium text-slate-700">Eligible</span>
-                </label>
-              </div>
-
-              <div className="space-y-4">
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                    {[
-                      { val: eligibleCrtP, set: setEligibleCrtP, label: 'CRT-P' },
-                      { val: eligibleCrtD, set: setEligibleCrtD, label: 'CRT-D' },
-                      { val: eligibleIcdSc, set: setEligibleIcdSc, label: 'ICD-SC' },
-                      { val: eligibleIcdDc, set: setEligibleIcdDc, label: 'ICD-DC' },
-                      { val: eligibleDualChamberPacemaker, set: setEligibleDualChamberPacemaker, label: 'Dual Chamber Pacer Mode' },
-                      { val: eligibleSingleChamberPacemaker, set: setEligibleSingleChamberPacemaker, label: 'Single Chamber Pacer Mode' },
-                      { val: eligibleOther, set: setEligibleOther, label: 'Other', isOther: true }
-                    ].map((device) => (
-                      <div key={device.label} className="flex items-center gap-2 py-0.5 col-span-1 sm:col-span-2">
-                        <label className="flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
-                          <input disabled={readOnly || eligibleYes !== 'Yes'}
-                            type="checkbox"
-                            checked={device.val === 'Yes'}
-                            onChange={(e) => {
-                              const checked = e.target.checked;
-                              device.set(checked ? 'Yes' : 'No');
-                              if (!checked && device.isOther) {
-                                setEligibleOtherName('');
-                              }
-                            }}
-                            className="rounded border-slate-300 text-teal-600 focus:ring-teal-500 w-3.5 h-3.5"
-                          />
-                          <span className="text-slate-700">{device.label}</span>
-                        </label>
-                        {device.isOther && (
-                          <input disabled={readOnly || device.val !== 'Yes'}
-                            type="text"
-                            value={eligibleOtherName ?? ''}
-                            onChange={(e) => setEligibleOtherName(e.target.value)}
-                            className="border border-slate-300 rounded p-1 text-xs flex-1 max-w-md focus:border-teal-600 focus:ring-teal-600 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
-                            placeholder="Specify device..."
-                          />
-                        )}
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className="form-field-label">Recommended Brand / Model</label>
-                      <input type="text"
-                        disabled={readOnly || eligibleYes !== 'Yes'}
-                        value={eligibleDeviceBrand ?? ''}
-                        onChange={(e) => setEligibleDeviceBrand(e.target.value)}
-                        className={`border rounded p-1.5 text-xs w-full focus:border-teal-600 focus:ring-teal-600 focus:outline-none ${formErrors.eligibleDeviceBrand ? 'border-red-500 bg-red-50 text-red-700' : 'border-slate-300'}`}
-                        placeholder="E.g. Medtronic, Boston Scientific"
-                      />
-                    </div>
-                    <div>
-                      <label className="form-field-label">Patient Acceptance</label>
-                      <div className={`flex items-center gap-4 mt-2 p-1 rounded ${formErrors.patientAcceptance ? 'border border-red-500 bg-red-50/20' : ''}`}>
-                        <label className="flex items-center gap-1.5 cursor-pointer">
-                          <input disabled={readOnly}
-                            type="checkbox"
-                            checked={patientAcceptanceYes === 'Yes'}
-                            onChange={(e) => {
-                              const val = e.target.checked ? 'Yes' : 'No';
-                              setPatientAcceptanceYes(val);
-                              if (val === 'Yes') {
-                                setPatientAcceptanceNo('No');
-                                setPatientAcceptanceReason('');
-                              }
-                            }}
-                            className="rounded border-slate-300 text-teal-600 focus:ring-teal-500 w-3.5 h-3.5"
-                          />
-                          <span className="text-slate-700">Yes</span>
-                        </label>
-                        <label className="flex items-center gap-1.5 cursor-pointer">
-                          <input disabled={readOnly}
-                            type="checkbox"
-                            checked={patientAcceptanceNo === 'Yes'}
-                            onChange={(e) => {
-                              const val = e.target.checked ? 'Yes' : 'No';
-                              setPatientAcceptanceNo(val);
-                              if (val === 'Yes') {
-                                setPatientAcceptanceYes('No');
-                              }
-                            }}
-                            className="rounded border-slate-300 text-teal-600 focus:ring-teal-500 w-3.5 h-3.5"
-                          />
-                          <span className="text-slate-700">No</span>
-                        </label>
-                      </div>
-                      {formErrors.patientAcceptance && (
-                        <span className="text-red-500 text-[10px] font-bold block mt-1">{formErrors.patientAcceptance}</span>
-                      )}
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="form-field-label">If No, reasons:</label>
-                    <textarea disabled={readOnly || patientAcceptanceNo !== 'Yes'}
-                      value={patientAcceptanceReason ?? ''}
-                      onChange={(e) => setPatientAcceptanceReason(e.target.value)}
-                      className="border border-slate-300 rounded p-1.5 text-xs w-full focus:border-teal-600 focus:ring-teal-600 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
-                      placeholder="Describe patient refusal or clinical reasons..."
+                {/* Recommended Consults & Intolerances */}
+                <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-slate-300">
+                  <div className="p-3.5 space-y-1.5">
+                    <label className={LABEL_STYLES}>Recommended Consults</label>
+                    <textarea disabled={readOnly}
                       rows={2}
+                      value={recommendedConsults ?? ''}
+                      onChange={(e) => setRecommendedConsults(e.target.value)}
+                      className={INPUT_NORMAL_STYLES + ' min-h-[44px] resize-y'}
+                      placeholder="Specify consults (e.g. Electrophysiology, Nephrology)..."
+                    />
+                  </div>
+
+                  <div className="p-3.5 space-y-1.5">
+                    <label className={LABEL_STYLES}>Drug Intolerance(s) / Contraindications</label>
+                    <textarea disabled={readOnly}
+                      rows={2}
+                      value={drugIntoleranceContraindications ?? ''}
+                      onChange={(e) => setDrugIntoleranceContraindications(e.target.value)}
+                      className={INPUT_NORMAL_STYLES + ' min-h-[44px] resize-y'}
+                      placeholder="Specify drug intolerance / contraindications..."
                     />
                   </div>
                 </div>
-            </div>
-          </div>
 
-          {/* Date of Implant */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-200">
-            <div className="lg:col-span-3 bg-slate-50/70 p-3 flex flex-col justify-center">
-              <span className="font-bold text-slate-800 text-[11px] uppercase">Date of Implant</span>
-            </div>
-            <div className="lg:col-span-9 p-3">
-              <input disabled={readOnly}
-                type="date"
-                value={implantDate ?? ''}
-                onChange={(e) => setImplantDate(e.target.value)}
-                className="border border-slate-300 rounded p-1.5 text-xs focus:border-teal-600 focus:ring-teal-600 focus:outline-none w-full max-w-xs"
-              />
-            </div>
-          </div>
-
-          {/* ICD Therapy Administered */}
-          <div className={`grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 ${formErrors.icdShock || formErrors.atp ? 'border border-red-500 bg-red-50/20' : ''}`} id="icdTherapyBlock">
-            <div className="lg:col-span-3 bg-slate-50/70 p-3 flex flex-col justify-center">
-              <span className="font-bold text-slate-800 text-[11px] uppercase">ICD Therapy Administered</span>
-              {(formErrors.icdShock || formErrors.atp) && (
-                <span className="text-red-500 text-[10px] font-bold block mt-1">{formErrors.icdShock || formErrors.atp}</span>
-              )}
-            </div>
-            <div className="lg:col-span-9 p-3 space-y-4">
-              {/* ICD Shock */}
-              <div className="space-y-3 pb-3 border-b border-slate-100">
-                <label className="flex items-center gap-1.5 cursor-pointer">
-                  <input disabled={readOnly}
-                    type="checkbox"
-                    checked={icdShock === 'Yes'}
-                    onChange={(e) => setIcdShock(e.target.checked ? 'Yes' : 'No')}
-                    className="rounded border-slate-300 text-teal-600 focus:ring-teal-500 w-3.5 h-3.5"
-                  />
-                  <span className="font-semibold text-slate-700">ICD Shock</span>
-                </label>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pl-5">
-                  {renderDeviceMetric('# of shocks', numberOfShocks, setNumberOfShocks, 'numberOfShocks', 'Count', 'numberOfShocks', true, icdShock !== 'Yes', 'number')}
-                  {renderDeviceMetric('# of appropriate shocks', appropriateShocks, setAppropriateShocks, 'appropriateShocks', 'Count', 'appropriateShocks', true, icdShock !== 'Yes', 'number')}
-                  {renderDeviceMetric('# of inappropriate shocks', inappropriateShocks, setInappropriateShocks, 'inappropriateShocks', 'Count', 'inappropriateShocks', true, icdShock !== 'Yes', 'number')}
-                  <div className="md:col-span-3">
-                    <label className="form-field-label">Cause of Shocks</label>
-                    <input disabled={readOnly || icdShock !== 'Yes'}
-                      type="text"
-                      value={causeOfShocks ?? ''}
-                      onChange={(e) => setCauseOfShocks(e.target.value)}
-                      className="border border-slate-300 rounded p-1 text-xs w-full focus:border-teal-600 focus:ring-teal-600 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
-                      placeholder="E.g. VT, VF, noise, SVT"
-                    />
+                {/* Beta Blockers Row */}
+                <div className="bg-white p-3.5 space-y-3" id="drugBetaBlocker">
+                  <div className="flex justify-between items-center border-b border-slate-200 pb-2">
+                    <span className={SUBSECTION_HEADER_STYLES + ' border-0 pb-0 mb-0'}>Beta-Blocker Therapy</span>
+                    {formErrors.betaBlocker && (
+                      <span className="text-red-500 text-xs font-bold">{formErrors.betaBlocker}</span>
+                    )}
                   </div>
-                </div>
-              </div>
-
-              {/* ATP */}
-              <div className="space-y-3">
-                <label className="flex items-center gap-1.5 cursor-pointer">
-                  <input disabled={readOnly}
-                    type="checkbox"
-                    checked={atp === 'Yes'}
-                    onChange={(e) => setAtp(e.target.checked ? 'Yes' : 'No')}
-                    className="rounded border-slate-300 text-teal-600 focus:ring-teal-500 w-3.5 h-3.5"
-                  />
-                  <span className="font-semibold text-slate-700">ATP</span>
-                </label>
-                {atp === 'Yes' && (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pl-5 animate-fadeIn">
-                    <div>
-                      <label className="form-field-label"># of times</label>
-                      <input disabled={readOnly}
-                        type="number"
-                        value={atpTimes ?? ''}
-                        onChange={(e) => handleNumericChange(setAtpTimes, e.target.value)}
-                        className={`border rounded p-1 text-xs w-28 focus:border-teal-600 focus:ring-teal-600 focus:outline-none text-right ${formErrors.atpTimes ? 'border-red-500 bg-red-50 text-red-700' : 'border-slate-300'}`}
-                      />
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                    <div className="lg:col-span-8 grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-2">
+                      {[
+                        { val: carvedilol, set: setCarvedilol, dose: carvedilolDose, setDose: setCarvedilolDose, label: 'Carvedilol', clsKey: 'carvedilol' },
+                        { val: bisoprolol, set: setBisoprolol, dose: bisoprololDose, setDose: setBisoprololDose, label: 'Bisoprolol', clsKey: 'bisoprolol' },
+                        { val: metoprololSuccinate, set: setMetoprololSuccinate, dose: metoprololSuccinateDose, setDose: setMetoprololSuccinateDose, label: 'Metoprolol Succinate', clsKey: 'metoprolol' },
+                        { val: nebivolol, set: setNebivolol, dose: nebivololDose, setDose: setNebivololDose, label: 'Nebivolol', clsKey: 'nebivolol' },
+                        { val: betaBlockerOther, set: setBetaBlockerOther, dose: betaBlockerOtherDose, setDose: setBetaBlockerOtherDose, label: 'Other:', name: betaBlockerOtherName, setName: setBetaBlockerOtherName, isOther: true }
+                      ].map((drug) => {
+                        const errorKey = drug.label === 'Metoprolol Succinate' ? 'metoprololSuccinateDose' : (drug.label === 'Carvedilol' ? 'carvedilolDose' : (drug.label === 'Bisoprolol' ? 'bisoprololDose' : (drug.label === 'Nebivolol' ? 'nebivololDose' : '')));
+                        return renderDrugRow(drug, errorKey);
+                      })}
                     </div>
-                    <div>
-                      <label className="form-field-label">ATP successful?</label>
-                      <div className="flex flex-wrap items-center gap-3 mt-1.5">
+                    <div className="lg:col-span-4 p-3 bg-white border border-slate-200 rounded-lg space-y-2">
+                      <span className="block font-bold text-slate-700 uppercase text-[10px] tracking-wider mb-1">Contraindication / Reason Not Prescribed:</span>
+                      <div className="grid grid-cols-2 gap-2">
                         {[
-                          { val: atpSuccessAlways, set: setAtpSuccessAlways, label: 'Always' },
-                          { val: atpSuccessMostTimes, set: setAtpSuccessMostTimes, label: 'Most times' },
-                          { val: atpSuccessSometimes, set: setAtpSuccessSometimes, label: 'Sometimes' },
-                          { val: atpSuccessNotSuccessful, set: setAtpSuccessNotSuccessful, label: 'Not successful' }
-                        ].map((choice) => (
-                          <label key={choice.label} className="flex items-center gap-1 cursor-pointer text-slate-700">
+                          { val: betaNotUsedBradycardia, set: setBetaNotUsedBradycardia, label: 'Bradycardia' },
+                          { val: betaNotUsedHeartBlocks, set: setBetaNotUsedHeartBlocks, label: 'Heart blocks' },
+                          { val: betaNotUsedCopdAsthma, set: setBetaNotUsedCopdAsthma, label: 'COPD/Asthma' },
+                          { val: betaNotUsedHypotension, set: setBetaNotUsedHypotension, label: 'Hypotension' },
+                          { val: betaNotUsedOther, set: setBetaNotUsedOther, label: 'Other' }
+                        ].map((item) => (
+                          <label key={item.label} className="flex items-center gap-1.5 cursor-pointer text-slate-700">
                             <input disabled={readOnly}
                               type="checkbox"
-                              checked={choice.val === 'Yes'}
-                              onChange={(e) => {
-                                const checked = e.target.checked ? 'Yes' : 'No';
-                                choice.set(checked);
-                                if (checked === 'Yes') {
-                                  if (choice.label !== 'Always') setAtpSuccessAlways('No');
-                                  if (choice.label !== 'Most times') setAtpSuccessMostTimes('No');
-                                  if (choice.label !== 'Sometimes') setAtpSuccessSometimes('No');
-                                  if (choice.label !== 'Not successful') setAtpSuccessNotSuccessful('No');
-                                }
-                              }}
-                              className="rounded-full border-slate-300 text-teal-600 focus:ring-teal-500 w-3 h-3"
+                              checked={item.val === 'Yes'}
+                              onChange={(e) => item.set(e.target.checked ? 'Yes' : 'No')}
+                              className={CHECKBOX_STYLES}
                             />
-                            <span className="text-[10px]">{choice.label}</span>
+                            <span>{item.label}</span>
                           </label>
                         ))}
                       </div>
+                      {betaNotUsedOther === 'Yes' && (
+                        <div className="mt-2">
+                          <input disabled={readOnly}
+                            type="text"
+                            value={betaNotUsedOtherReason ?? ''}
+                            onChange={(e) => setBetaNotUsedOtherReason(e.target.value)}
+                            className={INPUT_NORMAL_STYLES}
+                            placeholder="Specify reason..."
+                          />
+                        </div>
+                      )}
                     </div>
                   </div>
-                )}
+                </div>
+
+                {/* ACE Inhibitors Row */}
+                <div className="bg-white p-3.5 space-y-3" id="drugAceInhibitor">
+                  <div className="flex justify-between items-center border-b border-slate-200 pb-2">
+                    <span className={SUBSECTION_HEADER_STYLES + ' border-0 pb-0 mb-0'}>ACE Inhibitor Therapy</span>
+                    {formErrors.aceInhibitor && (
+                      <span className="text-red-500 text-xs font-bold">{formErrors.aceInhibitor}</span>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                    <div className="lg:col-span-8 grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-2">
+                      {[
+                        { val: enalapril, set: setEnalapril, dose: enalaprilDose, setDose: setEnalaprilDose, label: 'Enalapril', clsKey: 'enalapril' },
+                        { val: ramipril, set: setRamipril, dose: ramiprilDose, setDose: setRamiprilDose, label: 'Ramipril', clsKey: 'ramipril' },
+                        { val: lisinopril, set: setLisinopril, dose: lisinoprilDose, setDose: setLisinoprilDose, label: 'Lisinopril', clsKey: 'lisinopril' },
+                        { val: perindopril, set: setPerindopril, dose: perindoprilDose, setDose: setPerindoprilDose, label: 'Perindopril', clsKey: 'perindopril' },
+                        { val: aceOther, set: setAceOther, dose: aceOtherDose, setDose: setAceOtherDose, label: 'Other:', name: aceOtherName, setName: setAceOtherName, isOther: true }
+                      ].map((drug) => {
+                        const errorKey = drug.label === 'Enalapril' ? 'enalaprilDose' : (drug.label === 'Ramipril' ? 'ramiprilDose' : (drug.label === 'Lisinopril' ? 'lisinoprilDose' : (drug.label === 'Perindopril' ? 'perindoprilDose' : (drug.isOther ? 'aceOtherDose' : ''))));
+                        return renderDrugRow(drug, errorKey);
+                      })}
+                    </div>
+                    <div className="lg:col-span-4 p-3 bg-white border border-slate-200 rounded-lg space-y-2">
+                      <span className="block font-bold text-slate-700 uppercase text-[10px] tracking-wider mb-1">Contraindication / Reason Not Prescribed:</span>
+                      <div className="grid grid-cols-2 gap-2">
+                        {[
+                          { val: aceNotUsedElevatedCreatinine, set: setAceNotUsedElevatedCreatinine, label: 'Renal Failure (Elevated Cr)' },
+                          { val: aceNotUsedHyperkalemia, set: setAceNotUsedHyperkalemia, label: 'Hyperkalemia' },
+                          { val: aceNotUsedCough, set: setAceNotUsedCough, label: 'Intolerable Cough' },
+                          { val: aceNotUsedHypotension, set: setAceNotUsedHypotension, label: 'Hypotension' },
+                          { val: aceNotUsedOther, set: setAceNotUsedOther, label: 'Other' }
+                        ].map((item) => (
+                          <label key={item.label} className="flex items-center gap-1.5 cursor-pointer text-slate-700">
+                            <input disabled={readOnly}
+                              type="checkbox"
+                              checked={item.val === 'Yes'}
+                              onChange={(e) => item.set(e.target.checked ? 'Yes' : 'No')}
+                              className={CHECKBOX_STYLES}
+                            />
+                            <span>{item.label}</span>
+                          </label>
+                        ))}
+                      </div>
+                      {aceNotUsedOther === 'Yes' && (
+                        <div className="mt-2">
+                          <input disabled={readOnly}
+                            type="text"
+                            value={aceNotUsedOtherReason ?? ''}
+                            onChange={(e) => setAceNotUsedOtherReason(e.target.value)}
+                            className={INPUT_NORMAL_STYLES}
+                            placeholder="Specify reason..."
+                          />
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* ARBs Row */}
+                <div className="bg-white p-3.5 space-y-3" id="drugArb">
+                  <div className="flex justify-between items-center border-b border-slate-200 pb-2">
+                    <span className={SUBSECTION_HEADER_STYLES + ' border-0 pb-0 mb-0'}>Angiotensin Receptor Blocker (ARB)</span>
+                    {formErrors.arb && (
+                      <span className="text-red-500 text-xs font-bold">{formErrors.arb}</span>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                    <div className="lg:col-span-8 grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-2">
+                      {[
+                        { val: valsartan, set: setValsartan, dose: valsartanDose, setDose: setValsartanDose, label: 'Valsartan', clsKey: 'valsartan' },
+                        { val: losartan, set: setLosartan, dose: losartanDose, setDose: setLosartanDose, label: 'Losartan', clsKey: 'losartan' },
+                        { val: telmisartan, set: setTelmisartan, dose: telmisartanDose, setDose: setTelmisartanDose, label: 'Telmisartan', clsKey: 'telmisartan' },
+                        { val: olmesartan, set: setOlmesartan, dose: olmesartanDose, setDose: setOlmesartanDose, label: 'Olmesartan', clsKey: 'olmesartan' },
+                        { val: arbOther, set: setArbOther, dose: arbOtherDose, setDose: setArbOtherDose, label: 'Other:', name: arbOtherName, setName: setArbOtherName, isOther: true }
+                      ].map((drug) => {
+                        const errorKey = drug.label === 'Valsartan' ? 'valsartanDose' : (drug.label === 'Losartan' ? 'losartanDose' : (drug.label === 'Telmisartan' ? 'telmisartanDose' : (drug.label === 'Olmesartan' ? 'olmesartanDose' : (drug.isOther ? 'arbOtherDose' : ''))));
+                        return renderDrugRow(drug, errorKey);
+                      })}
+                    </div>
+                    <div className="lg:col-span-4 p-3 bg-white border border-slate-200 rounded-lg space-y-2">
+                      <span className="block font-bold text-slate-700 uppercase text-[10px] tracking-wider mb-1">Contraindication / Reason Not Prescribed:</span>
+                      <div className="grid grid-cols-2 gap-2">
+                        {[
+                          { val: arbNotUsedElevatedCreatinine, set: setArbNotUsedElevatedCreatinine, label: 'Renal Failure (Elevated Cr)' },
+                          { val: arbNotUsedHyperkalemia, set: setArbNotUsedHyperkalemia, label: 'Hyperkalemia' },
+                          { val: arbNotUsedHypotension, set: setArbNotUsedHypotension, label: 'Hypotension' },
+                          { val: arbNotUsedOther, set: setArbNotUsedOther, label: 'Others' }
+                        ].map((item) => (
+                          <label key={item.label} className="flex items-center gap-1.5 cursor-pointer text-slate-700">
+                            <input disabled={readOnly}
+                              type="checkbox"
+                              checked={item.val === 'Yes'}
+                              onChange={(e) => item.set(e.target.checked ? 'Yes' : 'No')}
+                              className={CHECKBOX_STYLES}
+                            />
+                            <span>{item.label}</span>
+                          </label>
+                        ))}
+                      </div>
+                      {arbNotUsedOther === 'Yes' && (
+                        <div className="mt-2">
+                          <input disabled={readOnly}
+                            type="text"
+                            value={arbNotUsedOtherReason ?? ''}
+                            onChange={(e) => setArbNotUsedOtherReason(e.target.value)}
+                            className={INPUT_NORMAL_STYLES}
+                            placeholder="Specify reason..."
+                          />
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Aldosterone Antagonists Row */}
+                <div className="bg-white" id="drugAldosterone">
+                  <div className="bg-slate-100 px-3 py-1.5 flex justify-between items-center border-b border-slate-200">
+                    <span className="font-bold text-slate-800 text-[11px] uppercase">Aldosterone Antagonist</span>
+                    {formErrors.aldosterone && (
+                      <span className="text-red-500 text-[10px] font-bold block">{formErrors.aldosterone}</span>
+                    )}
+                  </div>
+                  <div className={`grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 ${formErrors.aldosterone ? 'bg-red-50/20' : ''}`}>
+                    <div className="lg:col-span-8 p-3 grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-2">
+                      {[
+                        { val: spironolactone, set: setSpironolactone, dose: spironolactoneDose, setDose: setSpironolactoneDose, label: 'Spironolactone', clsKey: 'spironolactone' },
+                        { val: eplerenone, set: setEplerenone, dose: eplerenoneDose, setDose: setEplerenoneDose, label: 'Eplerenone', clsKey: 'eplerenone' }
+                      ].map((drug) => {
+                        const errorKey = drug.label === 'Spironolactone' ? 'spironolactoneDose' : (drug.label === 'Eplerenone' ? 'eplerenoneDose' : '');
+                        return renderDrugRow(drug, errorKey);
+                      })}
+                    </div>
+                    <div className="lg:col-span-4 p-3 bg-white space-y-2">
+                      <span className="block font-semibold text-slate-500 uppercase text-[9px] mb-1">Contraindication/reason not used:</span>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {[
+                          { val: aldosteroneNotUsedHyperkalemia, set: setAldosteroneNotUsedHyperkalemia, label: 'Hyperkalemia' },
+                          { val: aldosteroneNotUsedHyponatremia, set: setAldosteroneNotUsedHyponatremia, label: 'Hyponatremia' },
+                          { val: aldosteroneNotUsedElevatedCreatinine, set: setAldosteroneNotUsedElevatedCreatinine, label: 'Elevated creatinine (Renal failure)' },
+                          { val: aldosteroneNotUsedOther, set: setAldosteroneNotUsedOther, label: 'Other' }
+                        ].map((item) => (
+                          <label key={item.label} className="flex items-start gap-1.5 cursor-pointer text-slate-700">
+                            <input disabled={readOnly}
+                              type="checkbox"
+                              checked={item.val === 'Yes'}
+                              onChange={(e) => item.set(e.target.checked ? 'Yes' : 'No')}
+                              className="rounded border-slate-300 text-teal-600 focus:ring-teal-500 w-3.5 h-3.5 mt-0.5"
+                            />
+                            <span>{item.label}</span>
+                          </label>
+                        ))}
+                      </div>
+                      <div className="mt-1.5">
+                        <input disabled={readOnly || aldosteroneNotUsedOther !== 'Yes'}
+                          type="text"
+                          value={aldosteroneNotUsedOtherReason ?? ''}
+                          onChange={(e) => setAldosteroneNotUsedOtherReason(e.target.value)}
+                          className="border border-slate-300 rounded p-1 text-xs w-full focus:border-teal-600 focus:ring-teal-600 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
+                          placeholder="Specify other reason..."
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Hydralazine Row */}
+                <div className="bg-white" id="drugHydralazine">
+                  <div className="bg-slate-100 px-3 py-1.5 flex justify-between items-center border-b border-slate-200">
+                    <span className="font-bold text-slate-800 text-[11px] uppercase">Hydralazine</span>
+                    {formErrors.hydralazine && (
+                      <span className="text-red-500 text-[10px] font-bold block">{formErrors.hydralazine}</span>
+                    )}
+                  </div>
+                  <div className={`p-3 flex flex-col items-end justify-center ${formErrors.hydralazine ? 'bg-red-50/20' : ''}`}>
+                    <div className="flex items-center gap-2 w-full justify-end">
+                      <input disabled={readOnly}
+                        type="text"
+                        value={hydralazineName ?? ''}
+                        onChange={(e) => setHydralazineName(e.target.value)}
+                        className="border border-slate-300 rounded p-1 text-xs flex-1 min-w-[120px] focus:border-teal-600 focus:ring-teal-600 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
+                        placeholder="Details"
+                      />
+                      <div className="flex items-center gap-1.5 flex-shrink-0">
+                        <input disabled={readOnly}
+                          type="text"
+                          value={hydralazineDose ?? ''}
+                          onChange={(e) => handleDoseChange(e.target.value, setHydralazineDose, 'Hydralazine')}
+                          className={`border border-slate-300 rounded p-1 text-xs w-24 focus:ring-0 outline-none text-right disabled:bg-slate-100 disabled:text-slate-400 ${doseErrors['Hydralazine'] ? 'border-red-500 bg-red-50 text-red-800 font-bold' : ''
+                            }`}
+                          placeholder="Dose"
+                        />
+                        <span className="text-[10px] text-slate-400 whitespace-nowrap flex-shrink-0 w-12 text-left">/per day</span>
+                      </div>
+                    </div>
+                    {doseErrors['Hydralazine'] && (
+                      <span className="text-red-500 text-[9px] block font-bold text-right w-full mt-0.5">{doseErrors['Hydralazine']}</span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Nitrate Row */}
+                <div className="bg-white" id="drugNitrate">
+                  <div className="bg-slate-100 px-3 py-1.5 flex justify-between items-center border-b border-slate-200">
+                    <span className="font-bold text-slate-800 text-[11px] uppercase">Nitrate</span>
+                    {formErrors.nitrate && (
+                      <span className="text-red-500 text-[10px] font-bold block">{formErrors.nitrate}</span>
+                    )}
+                  </div>
+                  <div className={`p-3 space-y-3 ${formErrors.nitrate ? 'bg-red-50/20' : ''}`}>
+                    {[
+                      { val: nitrate1, set: setNitrate1, name: nitrate1Name, setName: setNitrate1Name, dose: nitrate1Dose, setDose: setNitrate1Dose, label: 'Nitrate 1' },
+                      { val: nitrate2, set: setNitrate2, name: nitrate2Name, setName: setNitrate2Name, dose: nitrate2Dose, setDose: setNitrate2Dose, label: 'Nitrate 2' }
+                    ].map((nitrate, idx) => (
+                      <div key={idx} className="flex flex-wrap sm:flex-nowrap items-center gap-3 border-b border-slate-100 last:border-0 pb-2 last:pb-0 px-2">
+                        <label className="flex items-center gap-1.5 cursor-pointer whitespace-nowrap min-w-[80px] flex-shrink-0">
+                          <input disabled={readOnly}
+                            type="checkbox"
+                            checked={nitrate.val === 'Yes'}
+                            onChange={(e) => {
+                              const checked = e.target.checked;
+                              nitrate.set(checked ? 'Yes' : 'No');
+                              if (!checked) {
+                                nitrate.setName('');
+                                nitrate.setDose('');
+                              }
+                            }}
+                            className="rounded border-slate-300 text-teal-600 focus:ring-teal-500 w-3.5 h-3.5 cursor-pointer accent-teal-600"
+                          />
+                          <span className="font-semibold text-slate-700">{nitrate.label}</span>
+                        </label>
+
+                        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full sm:flex-1 justify-end">
+                          <input disabled={readOnly || nitrate.val !== 'Yes'}
+                            type="text"
+                            value={nitrate.name ?? ''}
+                            onChange={(e) => nitrate.setName(e.target.value)}
+                            className="border border-slate-300 rounded p-1 text-xs w-full sm:flex-1 sm:max-w-md focus:border-teal-600 focus:ring-teal-600 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
+                            placeholder={`${nitrate.label} Details`}
+                          />
+                          <div className="flex items-center gap-1 flex-shrink-0">
+                            <input disabled={readOnly || nitrate.val !== 'Yes'}
+                              type="text"
+                              value={nitrate.dose ?? ''}
+                              onChange={(e) => handleDoseChange(e.target.value, nitrate.setDose, `${nitrate.label.replace(' ', '')}Dose`)}
+                              className="border border-slate-300 rounded p-1 text-xs w-24 focus:border-teal-600 focus:ring-teal-600 focus:outline-none text-right disabled:bg-slate-100 disabled:text-slate-400"
+                              placeholder="Dose"
+                            />
+                            <span className="text-[10px] text-slate-400 whitespace-nowrap flex-shrink-0 w-12 text-left">/per day</span>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Anticoagulation Row */}
+                <div className="bg-white" id="drugAnticoagulation">
+                  <div className="bg-slate-100 px-3 py-1.5 flex justify-between items-center border-b border-slate-200">
+                    <span className="font-bold text-slate-800 text-[11px] uppercase">Anticoagulation</span>
+                    {formErrors.anticoagulation && (
+                      <span className="text-red-500 text-[10px] font-bold block">{formErrors.anticoagulation}</span>
+                    )}
+                  </div>
+                  <div className={`p-3 space-y-3 ${formErrors.anticoagulation ? 'bg-red-50/20' : ''}`}>
+                    {/* Warfarin */}
+                    <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 py-1 border-b border-slate-100/50 px-2">
+                      <label className="flex items-center gap-1.5 cursor-pointer whitespace-nowrap min-w-fit flex-shrink-0">
+                        <span className="font-semibold text-slate-700">Warfarin</span>
+                      </label>
+                      <div className="flex flex-col items-end justify-center flex-1 ml-auto">
+                        <div className="flex items-center gap-2 w-full justify-end">
+                          <div className="flex items-center gap-1 flex-1 min-w-[120px] justify-end">
+                            <span className="text-xs text-slate-600 whitespace-nowrap">INR:</span>
+                            <input disabled={readOnly}
+                              type="text"
+                              value={warfarinInr ?? ''}
+                              onChange={(e) => handleFieldChange('inr', e.target.value, setWarfarinInr, (err) => { })}
+                              className="border border-slate-300 rounded p-1 text-xs w-24 focus:border-teal-600 focus:ring-teal-600 focus:outline-none text-right disabled:bg-slate-100 disabled:text-slate-400"
+                              placeholder="INR"
+                            />
+                          </div>
+                          <div className="flex items-center gap-1 flex-shrink-0">
+                            <span className="text-xs text-slate-600 whitespace-nowrap">Target INR:</span>
+                            <input disabled={readOnly}
+                              type="text"
+                              value={warfarinTargetInr ?? ''}
+                              onChange={(e) => setWarfarinTargetInr(e.target.value)}
+                              className="border border-slate-300 rounded p-1 text-xs w-24 focus:border-teal-600 focus:ring-teal-600 focus:outline-none text-right disabled:bg-slate-100 disabled:text-slate-400"
+                              placeholder="Target INR"
+                            />
+                            <span className="text-[10px] text-slate-400 whitespace-nowrap flex-shrink-0 w-12 text-left"></span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Vitamin K Inhibitor */}
+                    <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 py-1 border-b border-slate-100/50 px-2">
+                      <label className="flex items-center gap-1.5 cursor-pointer whitespace-nowrap min-w-fit flex-shrink-0">
+                        <span className="font-semibold text-slate-700">Vitamin K Inhibitor</span>
+                      </label>
+                      <div className="flex flex-col items-end justify-center flex-1 ml-auto">
+                        <div className="flex items-center gap-2 w-full justify-end">
+                          <input disabled={readOnly}
+                            type="text"
+                            value={vitaminKInhibitorName ?? ''}
+                            onChange={(e) => setVitaminKInhibitorName(e.target.value)}
+                            className="border border-slate-300 rounded p-1 text-xs flex-1 min-w-[120px] focus:border-teal-600 focus:ring-teal-600 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
+                            placeholder="Name"
+                          />
+                          <div className="flex items-center gap-1 flex-shrink-0">
+                            <input disabled={readOnly}
+                              type="text"
+                              value={vitaminKInhibitorDose ?? ''}
+                              onChange={(e) => setVitaminKInhibitorDose(e.target.value)}
+                              className="border border-slate-300 rounded p-1 text-xs w-24 focus:border-teal-600 focus:ring-teal-600 focus:outline-none text-right disabled:bg-slate-100 disabled:text-slate-400"
+                              placeholder="Dose"
+                            />
+                            <span className="text-[10px] text-slate-400 whitespace-nowrap flex-shrink-0 w-12 text-left">/per day</span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* NOAC */}
+                    <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 py-1 border-b border-slate-100/50 last:border-0 px-2">
+                      <label className="flex items-center gap-1.5 cursor-pointer whitespace-nowrap min-w-fit flex-shrink-0">
+                        <span className="font-semibold text-slate-700">NOAC</span>
+                      </label>
+                      <div className="flex flex-col items-end justify-center flex-1 ml-auto">
+                        <div className="flex items-center gap-2 w-full justify-end">
+                          <input disabled={readOnly}
+                            type="text"
+                            value={noacName ?? ''}
+                            onChange={(e) => setNoacName(e.target.value)}
+                            className="border border-slate-300 rounded p-1 text-xs flex-1 min-w-[120px] focus:border-teal-600 focus:ring-teal-600 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
+                            placeholder="Name"
+                          />
+                          <div className="flex items-center gap-1 flex-shrink-0">
+                            <input disabled={readOnly}
+                              type="text"
+                              value={noacDose ?? ''}
+                              onChange={(e) => setNoacDose(e.target.value)}
+                              className="border border-slate-300 rounded p-1 text-xs w-24 focus:border-teal-600 focus:ring-teal-600 focus:outline-none text-right disabled:bg-slate-100 disabled:text-slate-400"
+                              placeholder="Dose"
+                            />
+                            <span className="text-[10px] text-slate-400 whitespace-nowrap flex-shrink-0 w-12 text-left">/per day</span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Acitrom, UFH, LMWH */}
+                    <div className="space-y-2">
+                      {[
+                        { val: acitrom, set: setAcitrom, dose: acitromDose, setDose: setAcitromDose, label: 'Acitrom', clsKey: 'acitrom' },
+                        { val: ufh, set: setUfh, dose: ufhDose, setDose: setUfhDose, label: 'UFH', clsKey: 'ufh', unit: 'units/day' },
+                        { val: lmwh, set: setLmwh, dose: lmwhDose, setDose: setLmwhDose, label: 'LMWH', clsKey: 'lmwh' }
+                      ].map((drug) => {
+                        const errorKey = drug.label === 'Acitrom' ? 'acitromDose' : (drug.label === 'UFH' ? 'ufhDose' : (drug.label === 'LMWH' ? 'lmwhDose' : ''));
+                        return renderDrugRow(drug, errorKey);
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Antiplatelets Row */}
+                <div className="bg-white" id="drugAntiplatelet">
+                  <div className="bg-slate-100 px-3 py-1.5 flex justify-between items-center border-b border-slate-200">
+                    <span className="font-bold text-slate-800 text-[11px] uppercase">Anti-platelet</span>
+                    {formErrors.antiplatelet && (
+                      <span className="text-red-500 text-[10px] font-bold block">{formErrors.antiplatelet}</span>
+                    )}
+                  </div>
+                  <div className={`p-3.5 grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2 ${formErrors.antiplatelet ? 'bg-red-50/20' : ''}`}>
+                    {[
+                      { val: aspirin, set: setAspirin, dose: aspirinDose, setDose: setAspirinDose, label: 'Aspirin', clsKey: 'aspirin' },
+                      { val: clopidogrel, set: setClopidogrel, dose: clopidogrelDose, setDose: setClopidogrelDose, label: 'Clopidogrel', clsKey: 'clopidogrel' },
+                      { val: prasugrel, set: setPrasugrel, dose: prasugrelDose, setDose: setPrasugrelDose, label: 'Prasugrel', clsKey: 'prasugrel' },
+                      { val: ticagrelor, set: setTicagrelor, dose: ticagrelorDose, setDose: setTicagrelorDose, label: 'Ticagrelor', clsKey: 'ticagrelor' }
+                    ].map((drug) => {
+                      const errorKey = drug.label === 'Aspirin' ? 'aspirinDose' : (drug.label === 'Clopidogrel' ? 'clopidogrelDose' : (drug.label === 'Prasugrel' ? 'prasugrelDose' : (drug.label === 'Ticagrelor' ? 'ticagrelorDose' : '')));
+                      return renderDrugRow(drug, errorKey);
+                    })}
+                  </div>
+                </div>
+
+                {/* Antiarrhythmics Row */}
+                <div className="bg-white" id="drugAntiarrhythmic">
+                  <div className="bg-slate-100 px-3 py-1.5 flex justify-between items-center border-b border-slate-200">
+                    <span className="font-bold text-slate-800 text-[11px] uppercase">Antiarrhythmic</span>
+                    {formErrors.antiarrhythmic && (
+                      <span className="text-red-500 text-[10px] font-bold block">{formErrors.antiarrhythmic}</span>
+                    )}
+                  </div>
+                  <div className={`p-3.5 grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2 ${formErrors.antiarrhythmic ? 'bg-red-50/20' : ''}`}>
+                    {[
+                      { val: amiodarone, set: setAmiodarone, dose: amiodaroneDose, setDose: setAmiodaroneDose, label: 'Amiodarone', clsKey: 'amiodarone' },
+                      { val: antiarrhythmicOther, set: setAntiarrhythmicOther, dose: antiarrhythmicOtherDose, setDose: setAntiarrhythmicOtherDose, label: 'Other:', name: antiarrhythmicOtherName, setName: setAntiarrhythmicOtherName, isOther: true }
+                    ].map((drug) => {
+                      const errorKey = drug.label === 'Amiodarone' ? 'amiodaroneDose' : (drug.isOther ? 'antiarrhythmicOtherDose' : '');
+                      return renderDrugRow(drug, errorKey);
+                    })}
+                  </div>
+                </div>
+
+                {/* Diuretics Row */}
+                <div className="bg-white" id="drugDiuretic">
+                  <div className="bg-slate-100 px-3 py-1.5 flex justify-between items-center border-b border-slate-200">
+                    <span className="font-bold text-slate-800 text-[11px] uppercase">Diuretic</span>
+                    {formErrors.diuretic && (
+                      <span className="text-red-500 text-[10px] font-bold block">{formErrors.diuretic}</span>
+                    )}
+                  </div>
+                  <div className={`grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 ${formErrors.diuretic ? 'bg-red-50/20' : ''}`}>
+                    <div className="lg:col-span-8 p-3.5 grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2">
+                      {[
+                        { val: furosemide, set: setFurosemide, dose: furosemideDose, setDose: setFurosemideDose, label: 'Furosemide', clsKey: 'furosemide' },
+                        { val: torsemide, set: setTorsemide, dose: torsemideDose, setDose: setTorsemideDose, label: 'Torsemide', clsKey: 'torsemide' },
+                        { val: metolazone, set: setMetolazone, dose: metolazoneDose, setDose: setMetolazoneDose, label: 'Metolazone', clsKey: 'metolazone' },
+                        { val: diureticOther, set: setDiureticOther, dose: diureticOtherDose, setDose: setDiureticOtherDose, label: 'Other:', name: diureticOtherName, setName: setDiureticOtherName, isOther: true }
+                      ].map((drug) => {
+                        const errorKey = drug.label === 'Furosemide' ? 'furosemideDose' : (drug.label === 'Torsemide' ? 'torsemideDose' : (drug.label === 'Metolazone' ? 'metolazoneDose' : (drug.isOther ? 'diureticOtherDose' : '')));
+                        return renderDrugRow(drug, errorKey);
+                      })}
+                    </div>
+                    <div className="lg:col-span-4 p-3 bg-white space-y-2">
+                      <span className="block font-semibold text-slate-500 uppercase text-[9px] mb-1">Contraindication/reason not used:</span>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {[
+                          { val: diureticNotUsedHyponatremia, set: setDiureticNotUsedHyponatremia, label: 'Hyponatremia' },
+                          { val: diureticNotUsedHypokalemia, set: setDiureticNotUsedHypokalemia, label: 'Hypokalemia' },
+                          { val: diureticNotUsedWorseningRenalFailure, set: setDiureticNotUsedWorseningRenalFailure, label: 'Worsening renal failure' },
+                          { val: diureticNotUsedHypotension, set: setDiureticNotUsedHypotension, label: 'Hypotension' },
+                          { val: diureticNotUsedOther, set: setDiureticNotUsedOther, label: 'Other' }
+                        ].map((item) => (
+                          <label key={item.label} className="flex items-start gap-1.5 cursor-pointer text-slate-700">
+                            <input disabled={readOnly}
+                              type="checkbox"
+                              checked={item.val === 'Yes'}
+                              onChange={(e) => item.set(e.target.checked ? 'Yes' : 'No')}
+                              className="rounded border-slate-300 text-teal-600 focus:ring-teal-500 w-3.5 h-3.5 mt-0.5"
+                            />
+                            <span>{item.label}</span>
+                          </label>
+                        ))}
+                      </div>
+                      <div className="mt-1.5">
+                        <input disabled={readOnly || diureticNotUsedOther !== 'Yes'}
+                          type="text"
+                          value={diureticNotUsedOtherReason ?? ''}
+                          onChange={(e) => setDiureticNotUsedOtherReason(e.target.value)}
+                          className="border border-slate-300 rounded p-1 text-xs w-full focus:border-teal-600 focus:ring-teal-600 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
+                          placeholder="Specify other reason..."
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Digoxin Row */}
+                <div className="bg-white" id="drugDigoxin">
+                  <div className="bg-slate-100 px-3 py-1.5 flex justify-between items-center border-b border-slate-200">
+                    <span className="font-bold text-slate-800 text-[11px] uppercase">Digoxin</span>
+                    {formErrors.digoxin && (
+                      <span className="text-red-500 text-[10px] font-bold block">{formErrors.digoxin}</span>
+                    )}
+                  </div>
+                  <div className={`p-3 ${formErrors.digoxin ? 'bg-red-50/20' : ''}`}>
+                    {renderDrugRow({ val: digoxin, set: setDigoxin, dose: digoxinDose, setDose: setDigoxinDose, label: 'Digoxin', name: digoxinName, setName: setDigoxinName, clsKey: 'digoxin' }, 'digoxinDose')}
+                  </div>
+                </div>
+
+                {/* Ivabradine Row */}
+                <div className="bg-white" id="drugIvabradine">
+                  <div className="bg-slate-100 px-3 py-1.5 flex justify-between items-center border-b border-slate-200">
+                    <span className="font-bold text-slate-800 text-[11px] uppercase">Ivabradine</span>
+                    {formErrors.ivabradine && (
+                      <span className="text-red-500 text-[10px] font-bold block">{formErrors.ivabradine}</span>
+                    )}
+                  </div>
+                  <div className={`p-3 ${formErrors.ivabradine ? 'bg-red-50/20' : ''}`}>
+                    {renderDrugRow({ val: ivabradine, set: setIvabradine, dose: ivabradineDose, setDose: setIvabradineDose, label: 'Ivabradine', isOther: true, clsKey: 'ivabradine' }, 'ivabradineDose')}
+                  </div>
+                </div>
+
+                {/* Statins Row */}
+                <div className="bg-white" id="drugStatins">
+                  <div className="bg-slate-100 px-3 py-1.5 flex justify-between items-center border-b border-slate-200">
+                    <span className="font-bold text-slate-800 text-[11px] uppercase">Statins</span>
+                    {formErrors.statins && (
+                      <span className="text-red-500 text-[10px] font-bold block">{formErrors.statins}</span>
+                    )}
+                  </div>
+                  <div className={`p-3.5 grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2 ${formErrors.statins ? 'bg-red-50/20' : ''}`}>
+                    {[
+                      { val: atorvastatin, set: setAtorvastatin, dose: atorvastatinDose, setDose: setAtorvastatinDose, label: 'Atorvastatin', clsKey: 'atorvastatin' },
+                      { val: simvastatin, set: setSimvastatin, dose: simvastatinDose, setDose: setSimvastatinDose, label: 'Simvastatin', clsKey: 'simvastatin' },
+                      { val: rosuvastatin, set: setRosuvastatin, dose: rosuvastatinDose, setDose: setRosuvastatinDose, label: 'Rosuvastatin', clsKey: 'rosuvastatin' }
+                    ].map((drug) => {
+                      const errorKey = drug.label === 'Atorvastatin' ? 'atorvastatinDose' : (drug.label === 'Simvastatin' ? 'simvastatinDose' : (drug.label === 'Rosuvastatin' ? 'rosuvuvastatinDose' : ''));
+                      return renderDrugRow(drug, errorKey);
+                    })}
+                  </div>
+                </div>
+
+                {/* Antidiabetics Row */}
+                <div className="bg-white" id="drugAntidiabetics">
+                  <div className="bg-slate-100 px-3 py-1.5 flex justify-between items-center border-b border-slate-200">
+                    <span className="font-bold text-slate-800 text-[11px] uppercase">Antidiabetics</span>
+                    {formErrors.antidiabetics && (
+                      <span className="text-red-500 text-[10px] font-bold block">{formErrors.antidiabetics}</span>
+                    )}
+                  </div>
+                  <div className={`p-3.5 grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2 ${formErrors.antidiabetics ? 'bg-red-50/20' : ''}`}>
+                    {[
+                      { val: sulfonylureas, set: setSulfonylureas, dose: sulfonylureasDose, setDose: setSulfonylureasDose, label: 'Sulfonylureas', clsKey: 'sulfonylureas' },
+                      { val: metformin, set: setMetformin, dose: metforminDose, setDose: setMetforminDose, label: 'Metformin', clsKey: 'metformin' },
+                      { val: glitazone, set: setGlitazone, dose: glitazoneDose, setDose: setGlitazoneDose, label: 'Glitazone', clsKey: 'glitazone' },
+                      { val: gliptin, set: setGliptin, dose: gliptinDose, setDose: setGliptinDose, label: 'Gliptin', clsKey: 'gliptin' },
+                      { val: acarboseDerivative, set: setAcarboseDerivative, dose: acarboseDerivativeDose, setDose: setAcarboseDerivativeDose, label: 'Acarbose Derivative', clsKey: 'acarbose' },
+                      { val: humanInsulin, set: setHumanInsulin, dose: humanInsulinDose, setDose: setHumanInsulinDose, label: 'Human Insulin', unit: 'units/day', clsKey: 'insulin' },
+                      { val: syntheticInsulin, set: setSyntheticInsulin, dose: syntheticInsulinDose, setDose: setSyntheticInsulinDose, label: 'Synthetic Insulin', unit: 'units/day', clsKey: 'insulin' }
+                    ].map((drug) => {
+                      const errorKey = drug.label === 'Sulfonylureas' ? 'sulfonylureasDose' : (drug.label === 'Metformin' ? 'metforminDose' : (drug.label === 'Glitazone' ? 'glitazoneDose' : (drug.label === 'Gliptin' ? 'gliptinDose' : (drug.label === 'Acarbose Derivative' ? 'acarboseDerivativeDose' : (drug.label === 'Human Insulin' ? 'humanInsulinDose' : (drug.label === 'Synthetic Insulin' ? 'syntheticInsulinDose' : ''))))));
+                      return renderDrugRow(drug, errorKey);
+                    })}
+                  </div>
+                </div>
+
+                {/* Other Row */}
+                <div className="bg-white" id="drugOther">
+                  <div className="bg-slate-100 px-3 py-1.5 flex justify-between items-center border-b border-slate-200">
+                    <span className="font-bold text-slate-800 text-[11px] uppercase">Other</span>
+                  </div>
+                  <div className="p-3 space-y-3">
+                    {renderDrugRow({
+                      val: antihypertensiveName || antihypertensiveDose ? 'Yes' : 'No',
+                      set: () => { },
+                      dose: antihypertensiveDose,
+                      setDose: setAntihypertensiveDose,
+                      label: 'Anti-hypertensive',
+                      name: antihypertensiveName,
+                      setName: setAntihypertensiveName,
+                      clsKey: 'antihypertensive',
+                      unit: 'mg/day'
+                    }, 'antihypertensiveDose')}
+
+                    {renderDrugRow({
+                      val: thyroxineDose ? 'Yes' : 'No',
+                      set: () => { },
+                      dose: thyroxineDose,
+                      setDose: setThyroxineDose,
+                      label: 'Thyroxine',
+                      name: thyroxineName,
+                      setName: setThyroxineName,
+                      clsKey: 'thyroxine',
+                      unit: 'mcg/day'
+                    }, 'thyroxineDose')}
+
+                    {/* Custom Other Medications 1 - 4 */}
+                    {[
+                      { val: otherMedication1, set: setOtherMedication1, name: otherMedication1Name, setName: setOtherMedication1Name, dose: otherMedication1Dose, setDose: setOtherMedication1Dose, label: 'Other Medication 1', isOther: true },
+                      { val: otherMedication2, set: setOtherMedication2, name: otherMedication2Name, setName: setOtherMedication2Name, dose: otherMedication2Dose, setDose: setOtherMedication2Dose, label: 'Other Medication 2', isOther: true },
+                      { val: otherMedication3, set: setOtherMedication3, name: otherMedication3Name, setName: setOtherMedication3Name, dose: otherMedication3Dose, setDose: setOtherMedication3Dose, label: 'Other Medication 3', isOther: true },
+                      { val: otherMedication4, set: setOtherMedication4, name: otherMedication4Name, setName: setOtherMedication4Name, dose: otherMedication4Dose, setDose: setOtherMedication4Dose, label: 'Other Medication 4', isOther: true }
+                    ].map((drug, idx) => (
+                      <div key={idx} className="flex flex-wrap sm:flex-nowrap items-center gap-3 pt-2 border-t border-slate-100 last:border-0 px-2">
+                        <label className="flex items-center gap-1.5 cursor-pointer whitespace-nowrap flex-shrink-0">
+                          <input disabled={readOnly}
+                            type="checkbox"
+                            checked={drug.val === 'Yes'}
+                            onChange={(e) => {
+                              const checked = e.target.checked;
+                              drug.set(checked ? 'Yes' : 'No');
+                              if (!checked) {
+                                drug.setName('');
+                                drug.setDose('');
+                              }
+                            }}
+                            className="rounded border-slate-300 text-teal-600 focus:ring-teal-500 w-3.5 h-3.5 cursor-pointer accent-teal-600"
+                          />
+                          <span className="font-semibold text-slate-700">{drug.label}</span>
+                        </label>
+                        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full sm:flex-1 justify-end">
+                          <input disabled={readOnly || drug.val !== 'Yes'}
+                            type="text"
+                            value={drug.name ?? ''}
+                            onChange={(e) => drug.setName(e.target.value)}
+                            className="border border-slate-300 rounded p-1 text-xs w-full sm:flex-1 sm:max-w-md focus:border-teal-600 focus:ring-teal-600 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
+                            placeholder={`Other Medication ${idx + 1} Name`}
+                          />
+                          <div className="flex items-center gap-1 flex-shrink-0">
+                            <input disabled={readOnly || drug.val !== 'Yes'}
+                              type="text"
+                              value={drug.dose ?? ''}
+                              onChange={(e) => handleDoseChange(e.target.value, drug.setDose, drug.label)}
+                              className="border border-slate-300 rounded p-1 text-xs w-24 focus:border-teal-600 focus:ring-teal-600 focus:outline-none text-right disabled:bg-slate-100 disabled:text-slate-400"
+                              placeholder="Dose"
+                            />
+                            <span className="text-[10px] text-slate-400 whitespace-nowrap flex-shrink-0 w-12 text-left">/per day</span>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
               </div>
             </div>
-          </div>
+          </SectionCard>   {/* 7. Device Therapy */}
+          <SectionCard title="7. Device Therapy">
+            <div className="border border-slate-300 rounded-lg overflow-hidden text-xs bg-white divide-y divide-slate-300">
 
-          {/* Technical Log Parameters */}
-          <div className={`grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 ${formErrors.bivPacingPercent || formErrors.afibBurden || formErrors.nsvtEpisodes ? 'border border-red-500 bg-red-50/20' : ''}`} id="technicalLogBlock">
-            <div className="lg:col-span-3 bg-slate-50/70 p-3 flex flex-col justify-center">
-              <span className="font-bold text-slate-800 text-[11px] uppercase">Technical Log Parameters</span>
-              {(formErrors.bivPacingPercent || formErrors.afibBurden || formErrors.nsvtEpisodes) && (
-                <span className="text-red-500 text-[10px] font-bold block mt-1">Please fill mandatory parameters</span>
-              )}
-            </div>
-            <div className="lg:col-span-9 p-3 grid grid-cols-2 md:grid-cols-3 gap-3">
-              {renderDeviceMetric('BiV pacing (%)', bivPacingPercent, setBivPacingPercent, 'bivPacingPercent', '%', 'bivPacingPercent', true)}
-              {renderDeviceMetric('AFib burden', afibBurden, setAfibBurden, 'afibBurden', '%', 'afibBurden', true)}
-              {renderDeviceMetric('NSVT episodes (#)', nsvtEpisodes, setNsvtEpisodes, 'nsvtEpisodes', 'Count', 'nsvtEpisodes', true, false, 'number')}
-              {renderDeviceMetric('SVT episodes (#)', svtEpisodes, setSvtEpisodes, 'svtEpisodes', 'Count', 'svtEpisodes', false, false, 'number')}
-              <div className="col-span-2">
-                <label className="form-field-label">Device Volume alert</label>
-                <input disabled={readOnly}
-                  type="text"
-                  value={deviceVolumeAlert ?? ''}
-                  onChange={(e) => setDeviceVolumeAlert(e.target.value)}
-                  className="border border-slate-300 rounded p-1 text-xs w-full focus:border-teal-600 focus:ring-teal-600 focus:outline-none"
-                  placeholder="Details of any volume/fluid alerts"
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Notes */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-200">
-            <div className="lg:col-span-3 bg-slate-50/70 p-3 flex flex-col justify-center">
-              <span className="font-bold text-slate-800 text-[11px] uppercase">Notes</span>
-            </div>
-            <div className="lg:col-span-9 p-3">
-              <textarea disabled={readOnly}
-                value={deviceNotes ?? ''}
-                onChange={(e) => setDeviceNotes(e.target.value)}
-                className="w-full border border-slate-300 rounded p-1.5 text-xs focus:border-teal-600 focus:ring-teal-600 focus:outline-none"
-                placeholder="Additional device notes..."
-                rows={3}
-              />
-            </div>
-          </div>
-
-        </div>
-      </SectionCard>
-
-      {/* 8. Patient Education */}
-      <SectionCard title="8. Patient Education">
-        <div className={`border rounded-lg overflow-hidden text-xs bg-white ${formErrors.patientEducation ? 'border-red-500 bg-red-50/20' : 'border-slate-300'}`} id="patientEducationBlock">
-          <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-200">
-            <div className="lg:col-span-3 bg-slate-50/70 p-3 flex flex-col justify-center">
-              <span className="font-bold text-slate-800 text-[11px] uppercase">Recommend Patient Education</span>
-              {formErrors.patientEducation && (
-                <span className="text-red-500 text-[10px] font-bold block mt-1">{formErrors.patientEducation}</span>
-              )}
-            </div>
-            <div className="lg:col-span-9 p-3">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {[
-                  { val: eduDiet, set: setEduDiet, label: 'Diet: 2000-mg salt restriction' },
-                  { val: eduExercise, set: setEduExercise, label: 'Exercise/activity promoted' },
-                  { val: eduWeight, set: setEduWeight, label: 'Daily weight monitoring' },
-                  { val: eduDisease, set: setEduDisease, label: 'Disease process explained' },
-                  { val: eduSmoking, set: setEduSmoking, label: 'Smoking cessation' },
-                  { val: eduAlcohol, set: setEduAlcohol, label: 'Alcohol cessation' },
-                  { val: eduCompliance, set: setEduCompliance, label: 'Medication compliance' },
-                  { val: eduWorsened, set: setEduWorsened, label: 'What to do for worsened symptoms' },
-                  { val: eduDevice, set: setEduDevice, label: 'Device therapy education' },
-                  { val: eduOther, set: setEduOther, label: 'Other', isOther: true }
-                ].map((item) => (
-                  <div key={item.label} className="flex items-center gap-2 py-0.5">
-                    <label className="flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
+              {/* Current Device Therapy */}
+              <div className={`grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 ${formErrors.currentDevice ? 'border border-red-500 bg-red-50/20' : ''}`} id="currentDeviceBlock">
+                <div className="lg:col-span-3 bg-slate-50/70 p-3 flex flex-col justify-center">
+                  <span className="font-bold text-slate-800 text-[11px] uppercase">Current Device Therapy</span>
+                  {formErrors.currentDevice && (
+                    <span className="text-red-500 text-[10px] font-bold block mt-1">{formErrors.currentDevice}</span>
+                  )}
+                </div>
+                <div className="lg:col-span-9 p-3 space-y-3">
+                  <div className="flex items-center gap-6 pb-2 border-b border-slate-100">
+                    <label className="flex items-center gap-1.5 cursor-pointer">
                       <input disabled={readOnly}
                         type="checkbox"
-                        checked={item.val === 'Yes'}
+                        checked={currentDeviceNone === 'Yes'}
                         onChange={(e) => {
-                          const checked = e.target.checked;
-                          item.set(checked ? 'Yes' : 'No');
-                          if (!checked && item.isOther) {
-                            setEduOtherDetails('');
+                          const val = e.target.checked ? 'Yes' : 'No';
+                          setCurrentDeviceNone(val);
+                          if (val === 'Yes') {
+                            setCurrentDeviceYes('No');
+                            setCurrentCrtP('No');
+                            setCurrentCrtD('No');
+                            setCurrentIcdSc('No');
+                            setCurrentIcdDc('No');
+                            setCurrentDualChamberPacemaker('No');
+                            setCurrentSingleChamberPacemaker('No');
+                            setCurrentDeviceOther('No');
+                            setCurrentDeviceOtherName('');
+                            setCurrentDeviceBrand('');
                           }
                         }}
                         className="rounded border-slate-300 text-teal-600 focus:ring-teal-500 w-3.5 h-3.5"
                       />
-                      <span className="text-slate-700">{item.label}</span>
+                      <span className="font-medium text-slate-700">No Device</span>
                     </label>
-                    {item.isOther && (
-                      <input disabled={readOnly || item.val !== 'Yes'}
-                        type="text"
-                        value={eduOtherDetails ?? ''}
-                        onChange={(e) => setEduOtherDetails(e.target.value)}
-                        className="border border-slate-300 rounded p-1.5 text-xs flex-1 max-w-md focus:border-teal-600 focus:ring-teal-600 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
-                        placeholder="Specify other counseling topic..."
+                    <label className="flex items-center gap-1.5 cursor-pointer">
+                      <input disabled={readOnly}
+                        type="checkbox"
+                        checked={currentDeviceYes === 'Yes'}
+                        onChange={(e) => {
+                          const val = e.target.checked ? 'Yes' : 'No';
+                          setCurrentDeviceYes(val);
+                          if (val === 'Yes') {
+                            setCurrentDeviceNone('No');
+                          }
+                        }}
+                        className="rounded border-slate-300 text-teal-600 focus:ring-teal-500 w-3.5 h-3.5"
                       />
-                    )}
+                      <span className="font-medium text-slate-700">Yes, Has Device</span>
+                    </label>
                   </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-      </SectionCard>
 
-      {/* 9. Recommendations */}
-      <SectionCard title="9. Recommendations">
-        <div className={`border rounded-lg overflow-hidden text-xs bg-white divide-y divide-slate-300 ${formErrors.recommendations ? 'border-red-500 bg-red-50/20' : 'border-slate-300'}`} id="recommendationsBlock">
-          {formErrors.recommendations && (
-            <div className="p-2.5 bg-red-50 text-red-700 font-bold text-xs border-b border-red-200">
-              {formErrors.recommendations}
-            </div>
-          )}
-          {[
-            { val: recFluidDiet, set: setRecFluidDiet, details: recFluidDietDetails, setDetails: setRecFluidDietDetails, label: 'Fluid and Diet' },
-            { val: recExercise, set: setRecExercise, details: recExerciseDetails, setDetails: setRecExerciseDetails, label: 'Exercise' },
-            { val: recYoga, set: setRecYoga, details: recYogaDetails, setDetails: setRecYogaDetails, label: 'Yoga' },
-            { val: recSmokingCessation, set: setRecSmokingCessation, details: recSmokingCessationDetails, setDetails: setRecSmokingCessationDetails, label: 'Smoking Cessation' },
-            { val: recStressManagement, set: setRecStressManagement, details: recStressManagementDetails, setDetails: setRecStressManagementDetails, label: 'Stress Management' },
-            { val: recDrugs, set: setRecDrugs, details: recDrugsDetails, setDetails: setRecDrugsDetails, label: 'Drugs' },
-            { val: recInvestigations, set: setRecInvestigations, details: recInvestigationsDetails, setDetails: setRecInvestigationsDetails, label: 'Investigations' },
-            { val: recProcedures, set: setRecProcedures, details: recProceduresDetails, setDetails: setRecProceduresDetails, label: 'Procedures' },
-            { val: recOther, set: setRecOther, details: recOtherDetails, setDetails: setRecOtherDetails, label: 'Others' }
-          ].map((rec) => (
-            <div key={rec.label} className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-200">
-              <div className="lg:col-span-3 bg-slate-50/70 p-3 flex items-center">
-                <label className="flex items-center gap-1.5 cursor-pointer">
-                  <span className="font-bold text-slate-800 text-[11px] uppercase">
-                    {rec.label}
-                  </span>
-                </label>
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                      {[
+                        { val: currentCrtP, set: setCurrentCrtP, label: 'CRT-P' },
+                        { val: currentCrtD, set: setCurrentCrtD, label: 'CRT-D' },
+                        { val: currentIcdSc, set: setCurrentIcdSc, label: 'ICD-SC' },
+                        { val: currentIcdDc, set: setCurrentIcdDc, label: 'ICD-DC' },
+                        { val: currentDualChamberPacemaker, set: setCurrentDualChamberPacemaker, label: 'Dual Chamber Pacer Mode' },
+                        { val: currentSingleChamberPacemaker, set: setCurrentSingleChamberPacemaker, label: 'Single Chamber Pacer Mode' },
+                        { val: currentDeviceOther, set: setCurrentDeviceOther, label: 'Other', isOther: true }
+                      ].map((device) => (
+                        <div key={device.label} className="flex items-center gap-2 py-0.5 col-span-1 sm:col-span-2">
+                          <label className="flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
+                            <input disabled={readOnly || currentDeviceYes !== 'Yes'}
+                              type="checkbox"
+                              checked={device.val === 'Yes'}
+                              onChange={(e) => {
+                                const checked = e.target.checked;
+                                device.set(checked ? 'Yes' : 'No');
+                                if (!checked && device.isOther) {
+                                  setCurrentDeviceOtherName('');
+                                }
+                              }}
+                              className="rounded border-slate-300 text-teal-600 focus:ring-teal-500 w-3.5 h-3.5"
+                            />
+                            <span className="text-slate-700">{device.label}</span>
+                          </label>
+                          {device.isOther && (
+                            <input disabled={readOnly || device.val !== 'Yes'}
+                              type="text"
+                              value={currentDeviceOtherName ?? ''}
+                              onChange={(e) => setCurrentDeviceOtherName(e.target.value)}
+                              className="border border-slate-300 rounded p-1 text-xs flex-1 max-w-md focus:border-teal-600 focus:ring-teal-600 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
+                              placeholder="Specify device..."
+                            />
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                    <div>
+                      <label className="form-field-label">Device Brand / Model</label>
+                      <input type="text"
+                        disabled={readOnly || currentDeviceYes !== 'Yes'}
+                        value={currentDeviceBrand ?? ''}
+                        onChange={(e) => setCurrentDeviceBrand(e.target.value)}
+                        className="border border-slate-300 rounded p-1.5 text-xs w-full max-w-md focus:border-teal-600 focus:ring-teal-600 focus:outline-none"
+                        placeholder="E.g. Medtronic, Boston Scientific"
+                      />
+                    </div>
+                  </div>
+                </div>
               </div>
-              <div className="lg:col-span-9 p-3">
-                <textarea disabled={readOnly}
-                  value={rec.details ?? ''}
-                  onChange={(e) => rec.setDetails(e.target.value)}
-                  className={`w-full border rounded p-1.5 text-xs focus:border-teal-600 focus:ring-teal-600 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed ${formErrors.recommendations ? 'border-red-500 bg-red-50 text-red-700 font-bold' : 'border-slate-300'}`}
-                  placeholder={`Details for ${rec.label}...`}
-                  rows={2}
-                />
+
+              {/* Eligibility for device therapy */}
+              <div className={`grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 ${formErrors.eligibleDevice ? 'border border-red-500 bg-red-50/20' : ''}`} id="eligibleDeviceBlock">
+                <div className="lg:col-span-3 bg-slate-50/70 p-3 flex flex-col justify-center">
+                  <span className="font-bold text-slate-800 text-[11px] uppercase">Eligibility for Device Therapy</span>
+                  {formErrors.eligibleDevice && (
+                    <span className="text-red-500 text-[10px] font-bold block mt-1">{formErrors.eligibleDevice}</span>
+                  )}
+                </div>
+                <div className="lg:col-span-9 p-3 space-y-3">
+                  <div className="flex items-center gap-6 pb-2 border-b border-slate-100">
+                    <label className="flex items-center gap-1.5 cursor-pointer">
+                      <input disabled={readOnly}
+                        type="checkbox"
+                        checked={eligibleNo === 'Yes'}
+                        onChange={(e) => {
+                          const val = e.target.checked ? 'Yes' : 'No';
+                          setEligibleNo(val);
+                          if (val === 'Yes') {
+                            setEligibleYes('No');
+                            setEligibleCrtP('No');
+                            setEligibleCrtD('No');
+                            setEligibleIcdSc('No');
+                            setEligibleIcdDc('No');
+                            setEligibleDualChamberPacemaker('No');
+                            setEligibleSingleChamberPacemaker('No');
+                            setEligibleOther('No');
+                            setEligibleOtherName('');
+                            setEligibleDeviceBrand('');
+                            setPatientAcceptanceYes('No');
+                            setPatientAcceptanceNo('No');
+                            setPatientAcceptanceReason('');
+                          }
+                        }}
+                        className="rounded border-slate-300 text-teal-600 focus:ring-teal-500 w-3.5 h-3.5"
+                      />
+                      <span className="font-medium text-slate-700">Not Eligible</span>
+                    </label>
+                    <label className="flex items-center gap-1.5 cursor-pointer">
+                      <input disabled={readOnly}
+                        type="checkbox"
+                        checked={eligibleYes === 'Yes'}
+                        onChange={(e) => {
+                          const val = e.target.checked ? 'Yes' : 'No';
+                          setEligibleYes(val);
+                          if (val === 'Yes') {
+                            setEligibleNo('No');
+                          }
+                        }}
+                        className="rounded border-slate-300 text-teal-600 focus:ring-teal-500 w-3.5 h-3.5"
+                      />
+                      <span className="font-medium text-slate-700">Eligible</span>
+                    </label>
+                  </div>
+
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                      {[
+                        { val: eligibleCrtP, set: setEligibleCrtP, label: 'CRT-P' },
+                        { val: eligibleCrtD, set: setEligibleCrtD, label: 'CRT-D' },
+                        { val: eligibleIcdSc, set: setEligibleIcdSc, label: 'ICD-SC' },
+                        { val: eligibleIcdDc, set: setEligibleIcdDc, label: 'ICD-DC' },
+                        { val: eligibleDualChamberPacemaker, set: setEligibleDualChamberPacemaker, label: 'Dual Chamber Pacer Mode' },
+                        { val: eligibleSingleChamberPacemaker, set: setEligibleSingleChamberPacemaker, label: 'Single Chamber Pacer Mode' },
+                        { val: eligibleOther, set: setEligibleOther, label: 'Other', isOther: true }
+                      ].map((device) => (
+                        <div key={device.label} className="flex items-center gap-2 py-0.5 col-span-1 sm:col-span-2">
+                          <label className="flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
+                            <input disabled={readOnly || eligibleYes !== 'Yes'}
+                              type="checkbox"
+                              checked={device.val === 'Yes'}
+                              onChange={(e) => {
+                                const checked = e.target.checked;
+                                device.set(checked ? 'Yes' : 'No');
+                                if (!checked && device.isOther) {
+                                  setEligibleOtherName('');
+                                }
+                              }}
+                              className="rounded border-slate-300 text-teal-600 focus:ring-teal-500 w-3.5 h-3.5"
+                            />
+                            <span className="text-slate-700">{device.label}</span>
+                          </label>
+                          {device.isOther && (
+                            <input disabled={readOnly || device.val !== 'Yes'}
+                              type="text"
+                              value={eligibleOtherName ?? ''}
+                              onChange={(e) => setEligibleOtherName(e.target.value)}
+                              className="border border-slate-300 rounded p-1 text-xs flex-1 max-w-md focus:border-teal-600 focus:ring-teal-600 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
+                              placeholder="Specify device..."
+                            />
+                          )}
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="form-field-label">Recommended Brand / Model</label>
+                        <input type="text"
+                          disabled={readOnly || eligibleYes !== 'Yes'}
+                          value={eligibleDeviceBrand ?? ''}
+                          onChange={(e) => setEligibleDeviceBrand(e.target.value)}
+                          className={`border rounded p-1.5 text-xs w-full focus:border-teal-600 focus:ring-teal-600 focus:outline-none ${formErrors.eligibleDeviceBrand ? 'border-red-500 bg-red-50 text-red-700' : 'border-slate-300'}`}
+                          placeholder="E.g. Medtronic, Boston Scientific"
+                        />
+                      </div>
+                      <div>
+                        <label className="form-field-label">Patient Acceptance</label>
+                        <div className={`flex items-center gap-4 mt-2 p-1 rounded ${formErrors.patientAcceptance ? 'border border-red-500 bg-red-50/20' : ''}`}>
+                          <label className="flex items-center gap-1.5 cursor-pointer">
+                            <input disabled={readOnly}
+                              type="checkbox"
+                              checked={patientAcceptanceYes === 'Yes'}
+                              onChange={(e) => {
+                                const val = e.target.checked ? 'Yes' : 'No';
+                                setPatientAcceptanceYes(val);
+                                if (val === 'Yes') {
+                                  setPatientAcceptanceNo('No');
+                                  setPatientAcceptanceReason('');
+                                }
+                              }}
+                              className="rounded border-slate-300 text-teal-600 focus:ring-teal-500 w-3.5 h-3.5"
+                            />
+                            <span className="text-slate-700">Yes</span>
+                          </label>
+                          <label className="flex items-center gap-1.5 cursor-pointer">
+                            <input disabled={readOnly}
+                              type="checkbox"
+                              checked={patientAcceptanceNo === 'Yes'}
+                              onChange={(e) => {
+                                const val = e.target.checked ? 'Yes' : 'No';
+                                setPatientAcceptanceNo(val);
+                                if (val === 'Yes') {
+                                  setPatientAcceptanceYes('No');
+                                }
+                              }}
+                              className="rounded border-slate-300 text-teal-600 focus:ring-teal-500 w-3.5 h-3.5"
+                            />
+                            <span className="text-slate-700">No</span>
+                          </label>
+                        </div>
+                        {formErrors.patientAcceptance && (
+                          <span className="text-red-500 text-[10px] font-bold block mt-1">{formErrors.patientAcceptance}</span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="form-field-label">If No, reasons:</label>
+                      <textarea disabled={readOnly || patientAcceptanceNo !== 'Yes'}
+                        value={patientAcceptanceReason ?? ''}
+                        onChange={(e) => setPatientAcceptanceReason(e.target.value)}
+                        className="border border-slate-300 rounded p-1.5 text-xs w-full focus:border-teal-600 focus:ring-teal-600 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
+                        placeholder="Describe patient refusal or clinical reasons..."
+                        rows={2}
+                      />
+                    </div>
+                  </div>
+                </div>
               </div>
-            </div>
-          ))}
-        </div>
-      </SectionCard>
-      {/* 10. Imaging & Document Upload */}
-      <SectionCard title="10. Imaging & Document Upload">
-        <div className="space-y-4">
-          {uploadedDocs.length > 0 ? (
-            <div className="space-y-2">
-              <label className="form-field-label">Uploaded Documents ({uploadedDocs.length}/5):</label>
-              <div className="border border-slate-200 rounded-lg overflow-hidden bg-white text-xs divide-y divide-slate-100">
-                {uploadedDocs.map(doc => (
-                  <div key={doc.id} className="p-3 flex items-center justify-between flex-wrap gap-2 hover:bg-slate-50 transition-colors">
-                    <div className="flex-1 min-w-[200px]">
-                      <span className="font-bold text-slate-800 uppercase text-[10px] bg-slate-100 px-1.5 py-0.5 rounded mr-2">{doc.document_type}</span>
-                      <a href={getDocumentUrl(doc.file_path)} target="_blank" rel="noopener noreferrer" className="text-teal-600 hover:text-teal-700 hover:underline font-semibold break-all">
-                        {doc.original_file_name}
-                      </a>
-                      <span className="text-slate-400 text-[10px] ml-2">({doc.file_size_kb} KB)</span>
-                      {doc.notes && <p className="text-slate-500 text-[10px] mt-1 font-medium italic">Notes: {doc.notes}</p>}
-                      {doc.mime_type && doc.mime_type.startsWith('image/') && (
-                        <div className="mt-2">
-                          <img 
-                            src={getDocumentUrl(doc.file_path)} 
-                            alt={doc.original_file_name} 
-                            className="max-h-24 rounded border border-slate-200 object-contain hover:scale-105 transition-transform duration-200 cursor-pointer"
-                            onClick={() => window.open(getDocumentUrl(doc.file_path), '_blank')}
+
+              {/* Date of Implant */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-200">
+                <div className="lg:col-span-3 bg-slate-50/70 p-3 flex flex-col justify-center">
+                  <span className="font-bold text-slate-800 text-[11px] uppercase">Date of Implant</span>
+                </div>
+                <div className="lg:col-span-9 p-3">
+                  <input disabled={readOnly}
+                    type="date"
+                    value={implantDate ?? ''}
+                    onChange={(e) => setImplantDate(e.target.value)}
+                    className="border border-slate-300 rounded p-1.5 text-xs focus:border-teal-600 focus:ring-teal-600 focus:outline-none w-full max-w-xs"
+                  />
+                </div>
+              </div>
+
+              {/* ICD Therapy Administered */}
+              <div className={`grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 ${formErrors.icdShock || formErrors.atp ? 'border border-red-500 bg-red-50/20' : ''}`} id="icdTherapyBlock">
+                <div className="lg:col-span-3 bg-slate-50/70 p-3 flex flex-col justify-center">
+                  <span className="font-bold text-slate-800 text-[11px] uppercase">ICD Therapy Administered</span>
+                  {(formErrors.icdShock || formErrors.atp) && (
+                    <span className="text-red-500 text-[10px] font-bold block mt-1">{formErrors.icdShock || formErrors.atp}</span>
+                  )}
+                </div>
+                <div className="lg:col-span-9 p-3 space-y-4">
+                  {/* ICD Shock */}
+                  <div className="space-y-3 pb-3 border-b border-slate-100">
+                    <label className="flex items-center gap-1.5 cursor-pointer">
+                      <input disabled={readOnly}
+                        type="checkbox"
+                        checked={icdShock === 'Yes'}
+                        onChange={(e) => setIcdShock(e.target.checked ? 'Yes' : 'No')}
+                        className="rounded border-slate-300 text-teal-600 focus:ring-teal-500 w-3.5 h-3.5"
+                      />
+                      <span className="font-semibold text-slate-700">ICD Shock</span>
+                    </label>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pl-5">
+                      {renderDeviceMetric('# of shocks', numberOfShocks, setNumberOfShocks, 'numberOfShocks', 'Count', 'numberOfShocks', true, icdShock !== 'Yes', 'number')}
+                      {renderDeviceMetric('# of appropriate shocks', appropriateShocks, setAppropriateShocks, 'appropriateShocks', 'Count', 'appropriateShocks', true, icdShock !== 'Yes', 'number')}
+                      {renderDeviceMetric('# of inappropriate shocks', inappropriateShocks, setInappropriateShocks, 'inappropriateShocks', 'Count', 'inappropriateShocks', true, icdShock !== 'Yes', 'number')}
+                      <div className="md:col-span-3">
+                        <label className="form-field-label">Cause of Shocks</label>
+                        <input disabled={readOnly || icdShock !== 'Yes'}
+                          type="text"
+                          value={causeOfShocks ?? ''}
+                          onChange={(e) => setCauseOfShocks(e.target.value)}
+                          className="border border-slate-300 rounded p-1 text-xs w-full focus:border-teal-600 focus:ring-teal-600 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
+                          placeholder="E.g. VT, VF, noise, SVT"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* ATP */}
+                  <div className="space-y-3">
+                    <label className="flex items-center gap-1.5 cursor-pointer">
+                      <input disabled={readOnly}
+                        type="checkbox"
+                        checked={atp === 'Yes'}
+                        onChange={(e) => setAtp(e.target.checked ? 'Yes' : 'No')}
+                        className="rounded border-slate-300 text-teal-600 focus:ring-teal-500 w-3.5 h-3.5"
+                      />
+                      <span className="font-semibold text-slate-700">ATP</span>
+                    </label>
+                    {atp === 'Yes' && (
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pl-5 animate-fadeIn">
+                        <div>
+                          <label className="form-field-label"># of times</label>
+                          <input disabled={readOnly}
+                            type="number"
+                            value={atpTimes ?? ''}
+                            onChange={(e) => handleNumericChange(setAtpTimes, e.target.value)}
+                            className={`border rounded p-1 text-xs w-28 focus:border-teal-600 focus:ring-teal-600 focus:outline-none text-right ${formErrors.atpTimes ? 'border-red-500 bg-red-50 text-red-700' : 'border-slate-300'}`}
                           />
                         </div>
-                      )}
-                    </div>
-                    {!readOnly && (
-                      <button type="button" onClick={() => handleDeleteDocument(doc.id)} className="px-2.5 py-1 text-[11px] font-bold text-red-600 hover:bg-red-50 rounded border border-red-200 transition-colors">
-                        Delete
+                        <div>
+                          <label className="form-field-label">ATP successful?</label>
+                          <div className="flex flex-wrap items-center gap-3 mt-1.5">
+                            {[
+                              { val: atpSuccessAlways, set: setAtpSuccessAlways, label: 'Always' },
+                              { val: atpSuccessMostTimes, set: setAtpSuccessMostTimes, label: 'Most times' },
+                              { val: atpSuccessSometimes, set: setAtpSuccessSometimes, label: 'Sometimes' },
+                              { val: atpSuccessNotSuccessful, set: setAtpSuccessNotSuccessful, label: 'Not successful' }
+                            ].map((choice) => (
+                              <label key={choice.label} className="flex items-center gap-1 cursor-pointer text-slate-700">
+                                <input disabled={readOnly}
+                                  type="checkbox"
+                                  checked={choice.val === 'Yes'}
+                                  onChange={(e) => {
+                                    const checked = e.target.checked ? 'Yes' : 'No';
+                                    choice.set(checked);
+                                    if (checked === 'Yes') {
+                                      if (choice.label !== 'Always') setAtpSuccessAlways('No');
+                                      if (choice.label !== 'Most times') setAtpSuccessMostTimes('No');
+                                      if (choice.label !== 'Sometimes') setAtpSuccessSometimes('No');
+                                      if (choice.label !== 'Not successful') setAtpSuccessNotSuccessful('No');
+                                    }
+                                  }}
+                                  className="rounded-full border-slate-300 text-teal-600 focus:ring-teal-500 w-3 h-3"
+                                />
+                                <span className="text-[10px]">{choice.label}</span>
+                              </label>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Technical Log Parameters */}
+              <div className={`grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 ${formErrors.bivPacingPercent || formErrors.afibBurden || formErrors.nsvtEpisodes ? 'border border-red-500 bg-red-50/20' : ''}`} id="technicalLogBlock">
+                <div className="lg:col-span-3 bg-slate-50/70 p-3 flex flex-col justify-center">
+                  <span className="font-bold text-slate-800 text-[11px] uppercase">Technical Log Parameters</span>
+                  {(formErrors.bivPacingPercent || formErrors.afibBurden || formErrors.nsvtEpisodes) && (
+                    <span className="text-red-500 text-[10px] font-bold block mt-1">Please fill mandatory parameters</span>
+                  )}
+                </div>
+                <div className="lg:col-span-9 p-3 grid grid-cols-2 md:grid-cols-3 gap-3">
+                  {renderDeviceMetric('BiV pacing (%)', bivPacingPercent, setBivPacingPercent, 'bivPacingPercent', '%', 'bivPacingPercent', true)}
+                  {renderDeviceMetric('AFib burden', afibBurden, setAfibBurden, 'afibBurden', '%', 'afibBurden', true)}
+                  {renderDeviceMetric('NSVT episodes (#)', nsvtEpisodes, setNsvtEpisodes, 'nsvtEpisodes', 'Count', 'nsvtEpisodes', true, false, 'number')}
+                  {renderDeviceMetric('SVT episodes (#)', svtEpisodes, setSvtEpisodes, 'svtEpisodes', 'Count', 'svtEpisodes', false, false, 'number')}
+                  <div className="col-span-2">
+                    <label className="form-field-label">Device Volume alert</label>
+                    <input disabled={readOnly}
+                      type="text"
+                      value={deviceVolumeAlert ?? ''}
+                      onChange={(e) => setDeviceVolumeAlert(e.target.value)}
+                      className="border border-slate-300 rounded p-1 text-xs w-full focus:border-teal-600 focus:ring-teal-600 focus:outline-none"
+                      placeholder="Details of any volume/fluid alerts"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Notes */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-200">
+                <div className="lg:col-span-3 bg-slate-50/70 p-3 flex flex-col justify-center">
+                  <span className="font-bold text-slate-800 text-[11px] uppercase">Notes</span>
+                </div>
+                <div className="lg:col-span-9 p-3">
+                  <textarea disabled={readOnly}
+                    value={deviceNotes ?? ''}
+                    onChange={(e) => setDeviceNotes(e.target.value)}
+                    className="w-full border border-slate-300 rounded p-1.5 text-xs focus:border-teal-600 focus:ring-teal-600 focus:outline-none"
+                    placeholder="Additional device notes..."
+                    rows={3}
+                  />
+                </div>
+              </div>
+
+            </div>
+          </SectionCard>
+
+          {/* 8. Patient Education */}
+          <SectionCard title="8. Patient Education">
+            <div className={`border rounded-lg overflow-hidden text-xs bg-white ${formErrors.patientEducation ? 'border-red-500 bg-red-50/20' : 'border-slate-300'}`} id="patientEducationBlock">
+              <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-200">
+                <div className="lg:col-span-3 bg-slate-50/70 p-3 flex flex-col justify-center">
+                  <span className="font-bold text-slate-800 text-[11px] uppercase">Recommend Patient Education</span>
+                  {formErrors.patientEducation && (
+                    <span className="text-red-500 text-[10px] font-bold block mt-1">{formErrors.patientEducation}</span>
+                  )}
+                </div>
+                <div className="lg:col-span-9 p-3">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {[
+                      { val: eduDiet, set: setEduDiet, label: 'Diet: 2000-mg salt restriction' },
+                      { val: eduExercise, set: setEduExercise, label: 'Exercise/activity promoted' },
+                      { val: eduWeight, set: setEduWeight, label: 'Daily weight monitoring' },
+                      { val: eduDisease, set: setEduDisease, label: 'Disease process explained' },
+                      { val: eduSmoking, set: setEduSmoking, label: 'Smoking cessation' },
+                      { val: eduAlcohol, set: setEduAlcohol, label: 'Alcohol cessation' },
+                      { val: eduCompliance, set: setEduCompliance, label: 'Medication compliance' },
+                      { val: eduWorsened, set: setEduWorsened, label: 'What to do for worsened symptoms' },
+                      { val: eduDevice, set: setEduDevice, label: 'Device therapy education' },
+                      { val: eduOther, set: setEduOther, label: 'Other', isOther: true }
+                    ].map((item) => (
+                      <div key={item.label} className="flex items-center gap-2 py-0.5">
+                        <label className="flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
+                          <input disabled={readOnly}
+                            type="checkbox"
+                            checked={item.val === 'Yes'}
+                            onChange={(e) => {
+                              const checked = e.target.checked;
+                              item.set(checked ? 'Yes' : 'No');
+                              if (!checked && item.isOther) {
+                                setEduOtherDetails('');
+                              }
+                            }}
+                            className="rounded border-slate-300 text-teal-600 focus:ring-teal-500 w-3.5 h-3.5"
+                          />
+                          <span className="text-slate-700">{item.label}</span>
+                        </label>
+                        {item.isOther && (
+                          <input disabled={readOnly || item.val !== 'Yes'}
+                            type="text"
+                            value={eduOtherDetails ?? ''}
+                            onChange={(e) => setEduOtherDetails(e.target.value)}
+                            className="border border-slate-300 rounded p-1.5 text-xs flex-1 max-w-md focus:border-teal-600 focus:ring-teal-600 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
+                            placeholder="Specify other counseling topic..."
+                          />
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </SectionCard>
+
+          {/* 9. Recommendations */}
+          <SectionCard title="9. Recommendations">
+            <div className={`border rounded-lg overflow-hidden text-xs bg-white divide-y divide-slate-300 ${formErrors.recommendations ? 'border-red-500 bg-red-50/20' : 'border-slate-300'}`} id="recommendationsBlock">
+              {formErrors.recommendations && (
+                <div className="p-2.5 bg-red-50 text-red-700 font-bold text-xs border-b border-red-200">
+                  {formErrors.recommendations}
+                </div>
+              )}
+              {[
+                { val: recFluidDiet, set: setRecFluidDiet, details: recFluidDietDetails, setDetails: setRecFluidDietDetails, label: 'Fluid and Diet' },
+                { val: recExercise, set: setRecExercise, details: recExerciseDetails, setDetails: setRecExerciseDetails, label: 'Exercise' },
+                { val: recYoga, set: setRecYoga, details: recYogaDetails, setDetails: setRecYogaDetails, label: 'Yoga' },
+                { val: recSmokingCessation, set: setRecSmokingCessation, details: recSmokingCessationDetails, setDetails: setRecSmokingCessationDetails, label: 'Smoking Cessation' },
+                { val: recStressManagement, set: setRecStressManagement, details: recStressManagementDetails, setDetails: setRecStressManagementDetails, label: 'Stress Management' },
+                { val: recDrugs, set: setRecDrugs, details: recDrugsDetails, setDetails: setRecDrugsDetails, label: 'Drugs' },
+                { val: recInvestigations, set: setRecInvestigations, details: recInvestigationsDetails, setDetails: setRecInvestigationsDetails, label: 'Investigations' },
+                { val: recProcedures, set: setRecProcedures, details: recProceduresDetails, setDetails: setRecProceduresDetails, label: 'Procedures' },
+                { val: recOther, set: setRecOther, details: recOtherDetails, setDetails: setRecOtherDetails, label: 'Others' }
+              ].map((rec) => (
+                <div key={rec.label} className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-200">
+                  <div className="lg:col-span-3 bg-slate-50/70 p-3 flex items-center">
+                    <label className="flex items-center gap-1.5 cursor-pointer">
+                      <span className="font-bold text-slate-800 text-[11px] uppercase">
+                        {rec.label}
+                      </span>
+                    </label>
+                  </div>
+                  <div className="lg:col-span-9 p-3">
+                    <textarea disabled={readOnly}
+                      value={rec.details ?? ''}
+                      onChange={(e) => rec.setDetails(e.target.value)}
+                      className={`w-full border rounded p-1.5 text-xs focus:border-teal-600 focus:ring-teal-600 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed ${formErrors.recommendations ? 'border-red-500 bg-red-50 text-red-700 font-bold' : 'border-slate-300'}`}
+                      placeholder={`Details for ${rec.label}...`}
+                      rows={2}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </SectionCard>
+          {/* 10. Imaging & Document Upload */}
+          <SectionCard title="10. Imaging & Document Upload">
+            <div className="space-y-4">
+              {uploadedDocs.length > 0 ? (
+                <div className="space-y-2">
+                  <label className="form-field-label">Uploaded Documents ({uploadedDocs.length}/5):</label>
+                  <div className="border border-slate-200 rounded-lg overflow-hidden bg-white text-xs divide-y divide-slate-100">
+                    {uploadedDocs.map(doc => (
+                      <div key={doc.id} className="p-3 flex items-center justify-between flex-wrap gap-2 hover:bg-slate-50 transition-colors">
+                        <div className="flex-1 min-w-[200px]">
+                          <span className="font-bold text-slate-800 uppercase text-[10px] bg-slate-100 px-1.5 py-0.5 rounded mr-2">{doc.document_type}</span>
+                          <a href={getDocumentUrl(doc.file_path)} target="_blank" rel="noopener noreferrer" className="text-teal-600 hover:text-teal-700 hover:underline font-semibold break-all">
+                            {doc.original_file_name}
+                          </a>
+                          <span className="text-slate-400 text-[10px] ml-2">({doc.file_size_kb} KB)</span>
+                          {doc.notes && <p className="text-slate-500 text-[10px] mt-1 font-medium italic">Notes: {doc.notes}</p>}
+                          {doc.mime_type && doc.mime_type.startsWith('image/') && (
+                            <div className="mt-2">
+                              <img
+                                src={getDocumentUrl(doc.file_path)}
+                                alt={doc.original_file_name}
+                                className="max-h-24 rounded border border-slate-200 object-contain hover:scale-105 transition-transform duration-200 cursor-pointer"
+                                onClick={() => window.open(getDocumentUrl(doc.file_path), '_blank')}
+                              />
+                            </div>
+                          )}
+                        </div>
+                        {!readOnly && (
+                          <button type="button" onClick={() => handleDeleteDocument(doc.id)} className="px-2.5 py-1 text-[11px] font-bold text-red-600 hover:bg-red-50 rounded border border-red-200 transition-colors">
+                            Delete
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <p className="text-xs text-slate-500 italic mb-2">No documents uploaded yet for this entry.</p>
+              )}
+
+              {!readOnly && uploadedDocs.length < 5 && (
+                <div className="space-y-4 border-t border-slate-100 pt-4">
+                  <div>
+                    <label className="form-field-label mb-1">Select Files to Upload:</label>
+                    <input
+                      type="file"
+                      multiple
+                      onChange={handleFileSelection}
+                      className="w-full text-xs text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-teal-50 file:text-teal-700 hover:file:bg-teal-100 cursor-pointer"
+                      accept=".pdf,.jpeg,.jpg,.png"
+                    />
+                  </div>
+
+                  {selectedFiles.length > 0 && (
+                    <div className="space-y-3 bg-white p-3 rounded-lg border border-slate-200">
+                      <label className="form-field-label">Configure Upload Details:</label>
+                      {selectedFiles.map(file => (
+                        <div key={file.name} className="p-3 bg-white border border-slate-200 rounded-lg space-y-2">
+                          <div className="flex items-center justify-between">
+                            <span className="font-semibold text-slate-800 text-xs truncate max-w-[70%]">{file.name}</span>
+                            <button type="button" onClick={() => handleRemoveSelectedFile(file.name)} className="text-xs text-red-500 hover:underline font-bold">Remove</button>
+                          </div>
+                          <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                            <div className="md:col-span-1">
+                              <label className="form-field-label">Document Type</label>
+                              <select
+                                value={fileMetadata[file.name]?.type || 'Other'}
+                                onChange={(e) => handleMetadataChange(file.name, 'type', e.target.value)}
+                                className="w-full p-1.5 border border-slate-200 rounded text-xs bg-white text-slate-800"
+                              >
+                                <option value="ECG">ECG</option>
+                                <option value="ECHO">ECHO</option>
+                                <option value="Lab Report">Lab Report</option>
+                                <option value="X-Ray">X-Ray</option>
+                                <option value="Other">Other</option>
+                              </select>
+                            </div>
+                            <div className="md:col-span-2">
+                              <label className="form-field-label">Notes</label>
+                              <input
+                                type="text"
+                                placeholder="E.g. Admission ECG, post-procedure echo"
+                                value={fileMetadata[file.name]?.notes || ''}
+                                onChange={(e) => handleMetadataChange(file.name, 'notes', e.target.value)}
+                                className="w-full p-1.5 border border-slate-200 rounded text-xs bg-white text-slate-800"
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+
+                      <button
+                        type="button"
+                        disabled={uploading}
+                        onClick={handleUploadDocuments}
+                        className="w-full py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg shadow-sm disabled:opacity-50 transition-colors"
+                      >
+                        {uploading ? "Uploading..." : `Upload ${selectedFiles.length} Document(s)`}
                       </button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          ) : (
-            <p className="text-xs text-slate-500 italic mb-2">No documents uploaded yet for this entry.</p>
-          )}
-
-          {!readOnly && uploadedDocs.length < 5 && (
-            <div className="space-y-4 border-t border-slate-100 pt-4">
-              <div>
-                <label className="form-field-label mb-1">Select Files to Upload:</label>
-                <input 
-                  type="file" 
-                  multiple 
-                  onChange={handleFileSelection} 
-                  className="w-full text-xs text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-teal-50 file:text-teal-700 hover:file:bg-teal-100 cursor-pointer"
-                  accept=".pdf,.jpeg,.jpg,.png"
-                />
-              </div>
-
-              {selectedFiles.length > 0 && (
-                <div className="space-y-3 bg-white p-3 rounded-lg border border-slate-200">
-                  <label className="form-field-label">Configure Upload Details:</label>
-                  {selectedFiles.map(file => (
-                    <div key={file.name} className="p-3 bg-white border border-slate-200 rounded-lg space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="font-semibold text-slate-800 text-xs truncate max-w-[70%]">{file.name}</span>
-                        <button type="button" onClick={() => handleRemoveSelectedFile(file.name)} className="text-xs text-red-500 hover:underline font-bold">Remove</button>
-                      </div>
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-                        <div className="md:col-span-1">
-                          <label className="form-field-label">Document Type</label>
-                          <select 
-                            value={fileMetadata[file.name]?.type || 'Other'} 
-                            onChange={(e) => handleMetadataChange(file.name, 'type', e.target.value)}
-                            className="w-full p-1.5 border border-slate-200 rounded text-xs bg-white text-slate-800"
-                          >
-                            <option value="ECG">ECG</option>
-                            <option value="ECHO">ECHO</option>
-                            <option value="Lab Report">Lab Report</option>
-                            <option value="X-Ray">X-Ray</option>
-                            <option value="Other">Other</option>
-                          </select>
-                        </div>
-                        <div className="md:col-span-2">
-                          <label className="form-field-label">Notes</label>
-                          <input 
-                            type="text" 
-                            placeholder="E.g. Admission ECG, post-procedure echo"
-                            value={fileMetadata[file.name]?.notes || ''} 
-                            onChange={(e) => handleMetadataChange(file.name, 'notes', e.target.value)}
-                            className="w-full p-1.5 border border-slate-200 rounded text-xs bg-white text-slate-800"
-                          />
-                        </div>
-                      </div>
                     </div>
-                  ))}
-
-                  <button 
-                    type="button" 
-                    disabled={uploading}
-                    onClick={handleUploadDocuments}
-                    className="w-full py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg shadow-sm disabled:opacity-50 transition-colors"
-                  >
-                    {uploading ? "Uploading..." : `Upload ${selectedFiles.length} Document(s)`}
-                  </button>
+                  )}
                 </div>
               )}
             </div>
-          )}
-        </div>
-      </SectionCard>
+          </SectionCard>
 
-      {/* 11. Follow-up Assessment Section */}
-      <FollowupAssessmentForm
-        title="11. Follow-up Assessment"
-        ref={followupAssessmentRef}
-        initialData={followupAssessment}
-        onChange={(data) => setFollowupAssessment(data)}
-        readOnly={readOnly}
-      />
+          {/* 11. Follow-up Assessment Section */}
+          <FollowupAssessmentForm
+            title="11. Follow-up Assessment"
+            ref={followupAssessmentRef}
+            initialData={followupAssessment}
+            onChange={(data) => setFollowupAssessment(data)}
+            readOnly={readOnly}
+          />
 
-      </HFFormWizard>
-    </fieldset>
+        </HFFormWizard>
+      </fieldset>
     </div>
   );
 });

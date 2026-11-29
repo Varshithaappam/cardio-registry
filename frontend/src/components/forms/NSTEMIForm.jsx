@@ -589,7 +589,7 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
     }
   };
 
-    // Sync editingRecord to admission_type and admission_reason
+  // Sync editingRecord to admission_type and admission_reason
   useEffect(() => {
     if (editingRecord) {
       setFormData((prev) => {
@@ -623,7 +623,7 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
     if (!payload.acs_no || String(payload.acs_no).trim() === 'ACS.' || String(payload.acs_no).trim().length <= 4) {
       payload.acs_no = null;
     }
-    
+
     // Map statin doses
     payload.statin_10mg = formData.statin_dose ? (formData.statin_dose === '10 mg' ? 'Yes' : 'No') : null;
     payload.statin_20mg = formData.statin_dose ? (formData.statin_dose === '20 mg' ? 'Yes' : 'No') : null;
@@ -1161,7 +1161,7 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                 name={`${field}-${label}`}
                 checked={isSelected}
                 readOnly
-                className="text-orange-600 focus:ring-0 focus:outline-none accent-orange-500"
+                className="text-orange-600 focus:ring-0 focus:outline-none accent-orange-500 pointer-events-none"
               />
               <span className="text-[14px] font-normal text-slate-800">{opt}</span>
             </label>
@@ -1249,7 +1249,7 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                     name={`${field}-${label}`}
                     checked={isSelected}
                     readOnly
-                    className="text-orange-600 focus:ring-0 focus:outline-none cursor-pointer flex-shrink-0 accent-orange-500"
+                    className="text-orange-600 focus:ring-0 focus:outline-none cursor-pointer flex-shrink-0 accent-orange-500 pointer-events-none"
                   />
                   <span className={`font-semibold ${opt === 'Appropriate' ? 'text-emerald-700' : 'text-slate-600'}`}>{opt}</span>
                 </label>
@@ -1326,66 +1326,63 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
             <div className="flex justify-between items-center mb-1">
               <label className={LABEL_STYLES}>IP No:</label>
               {!readOnly && (
-                <span className={`text-[10px] select-none ${
-                  Math.max(0, 10 - (formData.ip_no || '').length) <= 3
+                <span className={`text-[10px] select-none ${Math.max(0, 10 - (formData.ip_no || '').length) <= 3
                     ? 'text-rose-500 font-bold animate-pulse'
                     : 'text-slate-400 font-medium'
-                }`}>
+                  }`}>
                   {Math.max(0, 10 - (formData.ip_no || '').length)} left
                 </span>
               )}
             </div>
-              <div className="relative">
-                <input
-                  id="ip_no"
-                  name="ip_no"
-                  data-field="ip_no"
-                  type="text"
-                  disabled={readOnly}
-                  value={formData.ip_no || ''}
-                  maxLength={10}
-                  onChange={(e) => {
-                    handleChange('ip_no', e.target.value.slice(0, 10));
-                    clearUniqueError('ip_no');
-                  }}
-                  onBlur={() => {
-                    if (formData.ip_no && String(formData.ip_no).trim()) {
-                      verifyFieldUnique('ip_no', {
-                        table: 'nstemi_registry',
-                        column: 'ip_no',
-                        value: formData.ip_no,
-                        excludeId: currentNstemiId,
-                        label: 'IP Number'
-                      });
-                    }
-                  }}
-                  placeholder="E.g. 1"
-                  className={`w-full p-2 border rounded-md font-medium text-slate-900 font-mono pr-8 ${
-                    uniqueErrors.ip_no
-                      ? 'border-red-500 bg-red-50/50 focus:border-orange-500 focus:ring-orange-500 focus:outline-none'
-                      : 'border-slate-300 focus:border-orange-500 focus:ring-orange-500 focus:outline-none'
+            <div className="relative">
+              <input
+                id="ip_no"
+                name="ip_no"
+                data-field="ip_no"
+                type="text"
+                disabled={readOnly}
+                value={formData.ip_no || ''}
+                maxLength={10}
+                onChange={(e) => {
+                  handleChange('ip_no', e.target.value.slice(0, 10));
+                  clearUniqueError('ip_no');
+                }}
+                onBlur={() => {
+                  if (formData.ip_no && String(formData.ip_no).trim()) {
+                    verifyFieldUnique('ip_no', {
+                      table: 'nstemi_registry',
+                      column: 'ip_no',
+                      value: formData.ip_no,
+                      excludeId: currentNstemiId,
+                      label: 'IP Number'
+                    });
+                  }
+                }}
+                placeholder="E.g. 1"
+                className={`w-full p-2 border rounded-md font-medium text-slate-900 font-mono pr-8 ${uniqueErrors.ip_no
+                    ? 'border-red-500 bg-red-50/50 focus:border-orange-500 focus:ring-orange-500 focus:outline-none'
+                    : 'border-slate-300 focus:border-orange-500 focus:ring-orange-500 focus:outline-none'
                   }`}
-                />
-                {uniqueLoading.ip_no && (
-                  <Loader2 className="w-4 h-4 text-orange-500 animate-spin absolute right-2.5 top-2.5" />
-                )}
-              </div>
-              {uniqueErrors.ip_no && (
-                <span className="text-red-500 text-[10px] block mt-1 font-bold flex items-center gap-1">
-                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                  {uniqueErrors.ip_no}
-                </span>
+              />
+              {uniqueLoading.ip_no && (
+                <Loader2 className="w-4 h-4 text-orange-500 animate-spin absolute right-2.5 top-2.5" />
               )}
             </div>
+            {uniqueErrors.ip_no && (
+              <span className="text-red-500 text-[10px] block mt-1 font-bold flex items-center gap-1">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                {uniqueErrors.ip_no}
+              </span>
+            )}
+          </div>
           <div>
             <div className="flex justify-between items-center mb-1">
               <label className={LABEL_STYLES}>ACS No / Registry No:</label>
               {!readOnly && (
-                <span className={`text-[10px] select-none ${
-                  Math.max(0, 8 - (formData.acs_no || '').length) <= 2
+                <span className={`text-[10px] select-none ${Math.max(0, 8 - (formData.acs_no || '').length) <= 2
                     ? 'text-rose-500 font-bold animate-pulse'
                     : 'text-slate-400 font-medium'
-                }`}>
+                  }`}>
                   {Math.max(0, 8 - (formData.acs_no || '').length)} left
                 </span>
               )}
@@ -1418,11 +1415,10 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                   }
                 }}
                 placeholder="ACS.0001"
-                className={`w-full p-2 border rounded-md font-medium text-slate-900 font-mono pr-8 ${
-                  uniqueErrors.acs_no
+                className={`w-full p-2 border rounded-md font-medium text-slate-900 font-mono pr-8 ${uniqueErrors.acs_no
                     ? 'border-red-500 bg-red-50/50 focus:border-orange-500 focus:ring-orange-500 focus:outline-none'
                     : 'border-slate-300 focus:border-orange-500 focus:ring-orange-500 focus:outline-none'
-                }`}
+                  }`}
               />
               {uniqueLoading.acs_no && (
                 <Loader2 className="w-4 h-4 text-orange-500 animate-spin absolute right-2.5 top-2.5" />
@@ -1486,7 +1482,7 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
               className={INPUT_DISABLED_STYLES}
             />
           </div>
-        
+
           {/* Admission Type & Reason for Admission/Readmission */}
           <div className="col-span-full grid grid-cols-1 md:grid-cols-2 gap-4 pt-3 mt-1 border-t border-slate-100">
             <div>
@@ -1503,7 +1499,7 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                     disabled={readOnly}
                     checked={formData.admission_type === 'Admission'}
                     onChange={() => handleAdmissionTypeChange('Admission')}
-                    className="w-4 h-4 text-orange-600 border-slate-300 focus:ring-orange-500 cursor-pointer"
+                    className="w-4 h-4 text-orange-600 border-slate-300 focus:ring-orange-500 cursor-pointer pointer-events-none"
                   />
                   <span className="text-xs md:text-sm font-medium text-slate-800">Admission</span>
                 </label>
@@ -1515,7 +1511,7 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                     disabled={readOnly}
                     checked={formData.admission_type === 'Readmission'}
                     onChange={() => handleAdmissionTypeChange('Readmission')}
-                    className="w-4 h-4 text-orange-600 border-slate-300 focus:ring-orange-500 cursor-pointer"
+                    className="w-4 h-4 text-orange-600 border-slate-300 focus:ring-orange-500 cursor-pointer pointer-events-none"
                   />
                   <span className="text-xs md:text-sm font-medium text-slate-800">Readmission</span>
                 </label>
@@ -1536,13 +1532,12 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                 disabled={readOnly || !formData.admission_type}
                 value={formData.admission_reason || ''}
                 onChange={(e) => handleChange('admission_reason', e.target.value)}
-                className={`w-full p-2 border rounded-md text-xs md:text-sm font-medium transition-all mt-1 ${
-                  !formData.admission_type
+                className={`w-full p-2 border rounded-md text-xs md:text-sm font-medium transition-all mt-1 ${!formData.admission_type
                     ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
                     : readOnly
                       ? 'bg-slate-50 border-slate-200 text-slate-900 cursor-default opacity-100'
                       : 'bg-white border-slate-300 text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-orange-500'
-                }`}
+                  }`}
               >
                 <option value="">{formData.admission_type ? '-- Select Reason --' : (readOnly ? '— None Selected —' : '-- Select Admission Type First --')}</option>
                 {formData.admission_reason && ![
@@ -1561,8 +1556,8 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                   'Syncope / Bradyarrhythmia',
                   'Uncontrolled Hypertension'
                 ].includes(formData.admission_reason) && (
-                  <option value={formData.admission_reason}>{formData.admission_reason}</option>
-                )}
+                    <option value={formData.admission_reason}>{formData.admission_reason}</option>
+                  )}
                 <option value="Heart Failure Exacerbation">Heart Failure Exacerbation / Volume Overload</option>
                 <option value="Recurrent Angina / Ischemia">Recurrent Angina / Ischemia</option>
                 <option value="Arrhythmia">Arrhythmia (VT/VF/AF)</option>
@@ -1606,11 +1601,10 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
               <div className="flex justify-between items-center mb-1">
                 <label className="form-field-label">Any other</label>
                 {!readOnly && (
-                  <span className={`text-[10px] select-none ${
-                    Math.max(0, 255 - (formData.other_background || '').length) <= 5
+                  <span className={`text-[10px] select-none ${Math.max(0, 255 - (formData.other_background || '').length) <= 5
                       ? 'text-rose-500 font-bold animate-pulse'
                       : 'text-slate-400 font-medium'
-                  }`}>
+                    }`}>
                     {Math.max(0, 255 - (formData.other_background || '').length)} left
                   </span>
                 )}
@@ -1739,7 +1733,7 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                     name="treatment_strategy"
                     checked={isSelected}
                     readOnly
-                    className="text-orange-600 focus:ring-0 focus:outline-none accent-orange-500"
+                    className="text-orange-600 focus:ring-0 focus:outline-none accent-orange-500 pointer-events-none"
                   />
                   <span>{op.label}</span>
                 </label>
@@ -1764,11 +1758,10 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                 <div className="flex justify-between items-center mb-1">
                   <label className="form-field-label">Segment:</label>
                   {!readOnly && (
-                    <span className={`text-[10px] select-none ${
-                      Math.max(0, 100 - (formData.vessel_segment || '').length) <= 5
+                    <span className={`text-[10px] select-none ${Math.max(0, 100 - (formData.vessel_segment || '').length) <= 5
                         ? 'text-rose-500 font-bold animate-pulse'
                         : 'text-slate-400 font-medium'
-                    }`}>
+                      }`}>
                       {Math.max(0, 100 - (formData.vessel_segment || '').length)} left
                     </span>
                   )}
@@ -1803,7 +1796,7 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                           name="thrombosuction"
                           checked={isSelected}
                           readOnly
-                          className="text-orange-600 focus:ring-0 focus:outline-none accent-orange-500"
+                          className="text-orange-600 focus:ring-0 focus:outline-none accent-orange-500 pointer-events-none"
                         />
                         <span>{opt}</span>
                       </label>
@@ -1855,7 +1848,7 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                           name="stent_type"
                           checked={isSelected}
                           readOnly
-                          className="text-orange-600 focus:ring-0 focus:outline-none accent-orange-500"
+                          className="text-orange-600 focus:ring-0 focus:outline-none accent-orange-500 pointer-events-none"
                         />
                         <span>{opt}</span>
                       </label>
@@ -1911,7 +1904,7 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                             name="timi_flow"
                             checked={isSelected}
                             readOnly
-                            className="text-orange-600 focus:ring-0 focus:outline-none accent-orange-500"
+                            className="text-orange-600 focus:ring-0 focus:outline-none accent-orange-500 pointer-events-none"
                           />
                           <span>{grade}</span>
                         </label>
@@ -1986,11 +1979,10 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                 <div className="flex justify-between items-center mb-1">
                   <label className="form-field-label">Dose:</label>
                   {!readOnly && (
-                    <span className={`text-[10px] select-none ${
-                      Math.max(0, 100 - (formData.thrombolysis_dose || '').length) <= 5
+                    <span className={`text-[10px] select-none ${Math.max(0, 100 - (formData.thrombolysis_dose || '').length) <= 5
                         ? 'text-rose-500 font-bold animate-pulse'
                         : 'text-slate-400 font-medium'
-                    }`}>
+                      }`}>
                       {Math.max(0, 100 - (formData.thrombolysis_dose || '').length)} left
                     </span>
                   )}
@@ -2035,7 +2027,7 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                         name="heparin_strategy"
                         checked={isSelected}
                         readOnly
-                        className="text-orange-600 focus:ring-0 focus:outline-none accent-orange-500"
+                        className="text-orange-600 focus:ring-0 focus:outline-none accent-orange-500 pointer-events-none"
                       />
                       <span>{op}</span>
                     </label>
@@ -2067,7 +2059,7 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                           name="statin_dose"
                           checked={isSelected}
                           readOnly
-                          className="text-orange-600 focus:ring-0 focus:outline-none accent-orange-500"
+                          className="text-orange-600 focus:ring-0 focus:outline-none accent-orange-500 pointer-events-none"
                         />
                         <span>{dose}</span>
                       </label>
@@ -2080,11 +2072,10 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
               <div className="flex justify-between items-center mb-1">
                 <label className="form-field-label">Any Other</label>
                 {!readOnly && (
-                  <span className={`text-[10px] select-none ${
-                    Math.max(0, 255 - (formData.other_drugs || '').length) <= 5
+                  <span className={`text-[10px] select-none ${Math.max(0, 255 - (formData.other_drugs || '').length) <= 5
                       ? 'text-rose-500 font-bold animate-pulse'
                       : 'text-slate-400 font-medium'
-                  }`}>
+                    }`}>
                     {Math.max(0, 255 - (formData.other_drugs || '').length)} left
                   </span>
                 )}
@@ -2124,11 +2115,10 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
             <div className="flex justify-between items-center mb-1">
               <label className="form-field-label">Others</label>
               {!readOnly && (
-                <span className={`text-[10px] select-none ${
-                  Math.max(0, 255 - (formData.diagnostic_other || '').length) <= 5
+                <span className={`text-[10px] select-none ${Math.max(0, 255 - (formData.diagnostic_other || '').length) <= 5
                     ? 'text-rose-500 font-bold animate-pulse'
                     : 'text-slate-400 font-medium'
-                }`}>
+                  }`}>
                   {Math.max(0, 255 - (formData.diagnostic_other || '').length)} left
                 </span>
               )}
@@ -2178,7 +2168,7 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                           name="av_block"
                           checked={isSelected}
                           readOnly
-                          className="text-orange-600 focus:ring-0 focus:outline-none accent-orange-500"
+                          className="text-orange-600 focus:ring-0 focus:outline-none accent-orange-500 pointer-events-none"
                         />
                         <span>{opt}</span>
                       </label>
@@ -2207,7 +2197,7 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                           name="bbb"
                           checked={isSelected}
                           readOnly
-                          className="text-orange-600 focus:ring-0 focus:outline-none accent-orange-500"
+                          className="text-orange-600 focus:ring-0 focus:outline-none accent-orange-500 pointer-events-none"
                         />
                         <span>{opt}</span>
                       </label>
@@ -2296,7 +2286,7 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                           name="ecg_rhythm"
                           checked={isSelected}
                           readOnly
-                          className="text-orange-600 focus:ring-0 focus:outline-none accent-orange-500"
+                          className="text-orange-600 focus:ring-0 focus:outline-none accent-orange-500 pointer-events-none"
                         />
                         <span>{r}</span>
                       </label>
@@ -2309,11 +2299,10 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
               <div className="flex justify-between items-center mb-1">
                 <label className="form-field-label">Any other</label>
                 {!readOnly && (
-                  <span className={`text-[10px] select-none ${
-                    Math.max(0, 255 - (formData.ecg_other || '').length) <= 5
+                  <span className={`text-[10px] select-none ${Math.max(0, 255 - (formData.ecg_other || '').length) <= 5
                       ? 'text-rose-500 font-bold animate-pulse'
                       : 'text-slate-400 font-medium'
-                  }`}>
+                    }`}>
                     {Math.max(0, 255 - (formData.ecg_other || '').length)} left
                   </span>
                 )}
@@ -2363,7 +2352,7 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                           name="lv_function"
                           checked={isSelected}
                           readOnly
-                          className="text-orange-600 focus:ring-0 focus:outline-none accent-orange-500"
+                          className="text-orange-600 focus:ring-0 focus:outline-none accent-orange-500 pointer-events-none"
                         />
                         <span>{opt}</span>
                       </label>
@@ -2411,7 +2400,7 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                           name="mr_grade"
                           checked={isSelected}
                           readOnly
-                          className="text-orange-600 focus:ring-0 focus:outline-none accent-orange-500"
+                          className="text-orange-600 focus:ring-0 focus:outline-none accent-orange-500 pointer-events-none"
                         />
                         <span>{opt}</span>
                       </label>
@@ -2480,11 +2469,10 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
               <div className="flex justify-between items-center mb-1">
                 <label className="form-field-label">Others:</label>
                 {!readOnly && (
-                  <span className={`text-[10px] select-none ${
-                    Math.max(0, 255 - (formData.echo_other || '').length) <= 5
+                  <span className={`text-[10px] select-none ${Math.max(0, 255 - (formData.echo_other || '').length) <= 5
                       ? 'text-rose-500 font-bold animate-pulse'
                       : 'text-slate-400 font-medium'
-                  }`}>
+                    }`}>
                     {Math.max(0, 255 - (formData.echo_other || '').length)} left
                   </span>
                 )}
@@ -2529,11 +2517,10 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                 <div className="flex justify-between items-center mb-1">
                   <label className="form-field-label">Trop-I (ng/ml):</label>
                   {!readOnly && (
-                    <span className={`text-[10px] select-none ${
-                      Math.max(0, 50 - (formData.troponin_i || '').length) <= 5
+                    <span className={`text-[10px] select-none ${Math.max(0, 50 - (formData.troponin_i || '').length) <= 5
                         ? 'text-rose-500 font-bold animate-pulse'
                         : 'text-slate-400 font-medium'
-                    }`}>
+                      }`}>
                       {Math.max(0, 50 - (formData.troponin_i || '').length)} left
                     </span>
                   )}
@@ -2552,11 +2539,10 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                 <div className="flex justify-between items-center mb-1">
                   <label className="form-field-label">CPK (U/L):</label>
                   {!readOnly && (
-                    <span className={`text-[10px] select-none ${
-                      Math.max(0, 50 - (formData.cpk || '').length) <= 5
+                    <span className={`text-[10px] select-none ${Math.max(0, 50 - (formData.cpk || '').length) <= 5
                         ? 'text-rose-500 font-bold animate-pulse'
                         : 'text-slate-400 font-medium'
-                    }`}>
+                      }`}>
                       {Math.max(0, 50 - (formData.cpk || '').length)} left
                     </span>
                   )}
@@ -2575,11 +2561,10 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                 <div className="flex justify-between items-center mb-1">
                   <label className="form-field-label">CK-MB (U/L):</label>
                   {!readOnly && (
-                    <span className={`text-[10px] select-none ${
-                      Math.max(0, 50 - (formData.ck_mb || '').length) <= 5
+                    <span className={`text-[10px] select-none ${Math.max(0, 50 - (formData.ck_mb || '').length) <= 5
                         ? 'text-rose-500 font-bold animate-pulse'
                         : 'text-slate-400 font-medium'
-                    }`}>
+                      }`}>
                       {Math.max(0, 50 - (formData.ck_mb || '').length)} left
                     </span>
                   )}
@@ -2652,7 +2637,7 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                         name="angiogram_perf"
                         checked={isSelected}
                         readOnly
-                        className="text-orange-600 focus:ring-0 focus:outline-none accent-orange-500"
+                        className="text-orange-600 focus:ring-0 focus:outline-none accent-orange-500 pointer-events-none"
                       />
                       <span>{opt}</span>
                     </label>
@@ -2694,11 +2679,10 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
             <div className="flex justify-between items-center mb-1">
               <label className="form-field-label">Other</label>
               {!readOnly && (
-                <span className={`text-[10px] select-none ${
-                  Math.max(0, 255 - (formData.other_procedure || '').length) <= 5
+                <span className={`text-[10px] select-none ${Math.max(0, 255 - (formData.other_procedure || '').length) <= 5
                     ? 'text-rose-500 font-bold animate-pulse'
                     : 'text-slate-400 font-medium'
-                }`}>
+                  }`}>
                   {Math.max(0, 255 - (formData.other_procedure || '').length)} left
                 </span>
               )}
@@ -2733,11 +2717,10 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
             <div className="flex justify-between items-center mb-1">
               <label className="form-field-label">Any other</label>
               {!readOnly && (
-                <span className={`text-[10px] select-none ${
-                  Math.max(0, 255 - (formData.outcome_other || '').length) <= 5
+                <span className={`text-[10px] select-none ${Math.max(0, 255 - (formData.outcome_other || '').length) <= 5
                     ? 'text-rose-500 font-bold animate-pulse'
                     : 'text-slate-400 font-medium'
-                }`}>
+                  }`}>
                   {Math.max(0, 255 - (formData.outcome_other || '').length)} left
                 </span>
               )}
@@ -2792,7 +2775,7 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                           name="discharge_statin_dose"
                           checked={isSelected}
                           readOnly
-                          className="text-orange-600 focus:ring-0 focus:outline-none accent-orange-500"
+                          className="text-orange-600 focus:ring-0 focus:outline-none accent-orange-500 pointer-events-none"
                         />
                         <span>{dose}</span>
                       </label>
@@ -2805,11 +2788,10 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
               <div className="flex justify-between items-center mb-1">
                 <label className="form-field-label">Any Other</label>
                 {!readOnly && (
-                  <span className={`text-[10px] select-none ${
-                    Math.max(0, 255 - (formData.discharge_other_medication || '').length) <= 5
+                  <span className={`text-[10px] select-none ${Math.max(0, 255 - (formData.discharge_other_medication || '').length) <= 5
                       ? 'text-rose-500 font-bold animate-pulse'
                       : 'text-slate-400 font-medium'
-                  }`}>
+                    }`}>
                     {Math.max(0, 255 - (formData.discharge_other_medication || '').length)} left
                   </span>
                 )}
@@ -2983,8 +2965,8 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                     : costSum;
 
                   const roundedVal = Math.round(valToUse * 100) / 100;
-                  return roundedVal > 0 
-                    ? roundedVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) 
+                  return roundedVal > 0
+                    ? roundedVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
                     : '0.00';
                 })()}
               </span>
@@ -3014,9 +2996,8 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                   return (
                     <th
                       key={key}
-                      className={`p-2.5 border border-slate-200 text-center transition-all ${
-                        isEnabled ? 'bg-orange-50/60 border-orange-200' : 'bg-slate-100/70 text-slate-400'
-                      }`}
+                      className={`p-2.5 border border-slate-200 text-center transition-all ${isEnabled ? 'bg-orange-50/60 border-orange-200' : 'bg-slate-100/70 text-slate-400'
+                        }`}
                     >
                       <div className="flex flex-col items-center gap-1.5">
                         <label className="flex items-center gap-1.5 cursor-pointer select-none">
@@ -3077,9 +3058,8 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                 {['1m', '3m', '6m', '12m'].map(t => (
                   <td
                     key={t}
-                    className={`p-2 border border-slate-200 text-center transition-opacity ${
-                      !formData[`enabled_${t}`] ? 'bg-slate-50/70 opacity-30 pointer-events-none' : 'bg-white'
-                    }`}
+                    className={`p-2 border border-slate-200 text-center transition-opacity ${!formData[`enabled_${t}`] ? 'bg-slate-50/70 opacity-30 pointer-events-none' : 'bg-white'
+                      }`}
                   >
                     <select
                       value={formData[`angina_${t}`] || 'No'}
@@ -3100,9 +3080,8 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                 {['1m', '3m', '6m', '12m'].map(t => (
                   <td
                     key={t}
-                    className={`p-2 border border-slate-200 text-center transition-opacity ${
-                      !formData[`enabled_${t}`] ? 'bg-slate-50/70 opacity-30 pointer-events-none' : 'bg-white'
-                    }`}
+                    className={`p-2 border border-slate-200 text-center transition-opacity ${!formData[`enabled_${t}`] ? 'bg-slate-50/70 opacity-30 pointer-events-none' : 'bg-white'
+                      }`}
                   >
                     <select
                       value={formData[`func_${t}`] || 'None'}
@@ -3126,9 +3105,8 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                 {['1m', '3m', '6m', '12m'].map(t => (
                   <td
                     key={t}
-                    className={`p-2 border border-slate-200 text-center transition-opacity ${
-                      !formData[`enabled_${t}`] ? 'bg-slate-50/70 opacity-30 pointer-events-none' : 'bg-white'
-                    }`}
+                    className={`p-2 border border-slate-200 text-center transition-opacity ${!formData[`enabled_${t}`] ? 'bg-slate-50/70 opacity-30 pointer-events-none' : 'bg-white'
+                      }`}
                   >
                     <input
                       type="number"
@@ -3147,9 +3125,8 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                 {['1m', '3m', '6m', '12m'].map(t => (
                   <td
                     key={t}
-                    className={`p-2 border border-slate-200 text-center transition-opacity ${
-                      !formData[`enabled_${t}`] ? 'bg-slate-50/70 opacity-30 pointer-events-none' : 'bg-white'
-                    }`}
+                    className={`p-2 border border-slate-200 text-center transition-opacity ${!formData[`enabled_${t}`] ? 'bg-slate-50/70 opacity-30 pointer-events-none' : 'bg-white'
+                      }`}
                   >
                     <select
                       value={formData[`dapt_${t}`] || 'No'}
@@ -3170,9 +3147,8 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                 {['1m', '3m', '6m', '12m'].map(t => (
                   <td
                     key={t}
-                    className={`p-2 border border-slate-200 text-center transition-opacity ${
-                      !formData[`enabled_${t}`] ? 'bg-slate-50/70 opacity-30 pointer-events-none' : 'bg-white'
-                    }`}
+                    className={`p-2 border border-slate-200 text-center transition-opacity ${!formData[`enabled_${t}`] ? 'bg-slate-50/70 opacity-30 pointer-events-none' : 'bg-white'
+                      }`}
                   >
                     <select
                       value={formData[`statin_${t}`] || 'No'}
@@ -3202,9 +3178,8 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                   {['1m', '3m', '6m', '12m'].map(t => (
                     <td
                       key={t}
-                      className={`p-2 border border-slate-200 text-center transition-opacity ${
-                        !formData[`enabled_${t}`] ? 'bg-slate-50/70 opacity-30 pointer-events-none' : 'bg-white'
-                      }`}
+                      className={`p-2 border border-slate-200 text-center transition-opacity ${!formData[`enabled_${t}`] ? 'bg-slate-50/70 opacity-30 pointer-events-none' : 'bg-white'
+                        }`}
                     >
                       <select
                         value={formData[`${row.key}_${t}`] || 'No'}
@@ -3226,9 +3201,8 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                 {['1m', '3m', '6m', '12m'].map(t => (
                   <td
                     key={t}
-                    className={`p-2 border border-slate-200 text-center transition-opacity ${
-                      !formData[`enabled_${t}`] ? 'bg-slate-50/70 opacity-30 pointer-events-none' : 'bg-white'
-                    }`}
+                    className={`p-2 border border-slate-200 text-center transition-opacity ${!formData[`enabled_${t}`] ? 'bg-slate-50/70 opacity-30 pointer-events-none' : 'bg-white'
+                      }`}
                   >
                     <input
                       type="text"
@@ -3257,31 +3231,30 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
               </label>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {['In-Person', 'Phone Check-in'].map((mode) => (
-                    <label
-                      key={mode}
-                      onClick={(e) => {
-                        if (readOnly) return;
-                        e.preventDefault();
-                        handleToggleRadio('visit_mode', mode);
-                      }}
-                      className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-xs font-medium cursor-pointer transition-all ${
-                        formData.visit_mode === mode
-                          ? 'bg-orange-50 border-orange-500 text-orange-950 font-semibold shadow-xs'
-                          : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
+                  <label
+                    key={mode}
+                    onClick={(e) => {
+                      if (readOnly) return;
+                      e.preventDefault();
+                      handleToggleRadio('visit_mode', mode);
+                    }}
+                    className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-xs font-medium cursor-pointer transition-all ${formData.visit_mode === mode
+                        ? 'bg-orange-50 border-orange-500 text-orange-950 font-semibold shadow-xs'
+                        : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
                       } ${readOnly ? 'cursor-not-allowed opacity-75' : ''}`}
-                    >
-                      <input
-                        type="radio"
-                        readOnly
-                        disabled={readOnly}
-                        name={`nstemi_visit_mode_${formData.record_id || 'new'}`}
-                        value={mode}
-                        checked={formData.visit_mode === mode}
-                        className="text-orange-600 focus:ring-orange-500 w-3.5 h-3.5 pointer-events-none"
-                      />
-                      <span>{mode}</span>
-                    </label>
-                  ))}
+                  >
+                    <input
+                      type="radio"
+                      readOnly
+                      disabled={readOnly}
+                      name={`nstemi_visit_mode_${formData.record_id || 'new'}`}
+                      value={mode}
+                      checked={formData.visit_mode === mode}
+                      className="text-orange-600 focus:ring-orange-500 w-3.5 h-3.5 pointer-events-none"
+                    />
+                    <span>{mode}</span>
+                  </label>
+                ))}
               </div>
             </div>
 
@@ -3292,11 +3265,10 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                   Special Clinical Instructions For Patient/Caregiver
                 </label>
                 {!readOnly && (
-                  <span className={`text-[10px] font-mono select-none ${
-                    Math.max(0, 500 - (formData.special_instructions || '').length) <= 5
+                  <span className={`text-[10px] font-mono select-none ${Math.max(0, 500 - (formData.special_instructions || '').length) <= 5
                       ? 'text-rose-500 font-bold animate-pulse'
                       : 'text-slate-400 font-medium'
-                  }`}>
+                    }`}>
                     {(formData.special_instructions?.length || 0)}/500
                   </span>
                 )}

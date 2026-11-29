@@ -58,6 +58,13 @@ import { fetchExecutiveDashboardMetrics } from '../../api/executiveDashboardApi'
 import { computeAnalytics } from '../../utils/gdmtEngine';
 import { computeAcsAnalytics } from '../../utils/acsEngine';
 import { exportExecutiveDashboardExcel } from '../../utils/executiveExcelGenerator';
+import {
+  getAcsBilledCost,
+  isRegistryDeceased,
+  isRegistryInHospitalDeceased,
+  filterExecutiveRecord,
+  buildRiskFactorDistribution
+} from '../../utils/executiveAnalyticsHelpers';
 
 // Currency Formatter
 const formatINR = (val) => {
@@ -274,86 +281,8 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
     return Array.from(set).sort();
   }, [hfCohort, stemiCohort, nstemiCohort]);
 
-  // Record Filter Predicate Function (Strictly based on admission_date, age brackets, vital status, etc.)
-  const filterRecord = (r, registry) => {
-    // 1. Vital Status Filter (All Records vs Living Only vs Deceased Only)
-    let isDead = false;
-    if (registry === 'HF') {
-      isDead = Boolean(
-        r.is_death === 1 || r.is_death === '1' || r.is_death === true ||
-        r.death === 1 || r.death === '1' || r.death === 'Yes' || r.death === 'yes' ||
-        r.death_hospital === 1 || r.death_hospital === 'yes' || r.death_hospital === '1' ||
-        r.in_hospital_death === 1 || r.in_hospital_death === '1'
-      );
-    } else {
-      isDead = Boolean(r.death === 'Yes' || r.death === 'yes' || r.death === '1' || r.death === 1 || r.death === true);
-    }
-
-    if (filters.vitalStatus === 'Exclude Death Records' && isDead) return false;
-    if (filters.vitalStatus === 'Deceased Only' && !isDead) return false;
-
-    // 2. Gender Filter
-    if (filters.gender !== 'All') {
-      const g = (r.gender || '').trim().toLowerCase();
-      if (g !== filters.gender.toLowerCase()) return false;
-    }
-
-    // 3. Admission Date Filter (Strictly admission date / visit date across all naming styles)
-    const rawDate = r.admissionDate || r.admission_date || r.date_of_admission || r.visitDate || r.visit_date || r.presentationDate || r.presentation_date || r.created_at || r.createdAt || r.assessmentDate || r.assessment_date;
-    if (rawDate) {
-      let dateStr = '';
-      if (typeof rawDate === 'string') {
-        dateStr = rawDate.slice(0, 10);
-      } else if (rawDate instanceof Date && !isNaN(rawDate.getTime())) {
-        dateStr = rawDate.toISOString().slice(0, 10);
-      } else {
-        const d = new Date(rawDate);
-        if (!isNaN(d.getTime())) dateStr = d.toISOString().slice(0, 10);
-      }
-
-      if (dateStr && /^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
-        if (filters.startDate && dateStr < filters.startDate) return false;
-        if (filters.endDate && dateStr > filters.endDate) return false;
-      }
-    } else if (filters.startDate || filters.endDate) {
-      return false;
-    }
-
-    // 4. Age Filter
-    let age = r.age !== undefined && r.age !== null && r.age !== '' && !isNaN(Number(r.age)) ? Number(r.age) : null;
-    if (age === null && r.date_of_birth) {
-      const dob = new Date(r.date_of_birth);
-      if (!isNaN(dob.getTime())) {
-        const refDate = rawDate ? new Date(rawDate) : new Date();
-        age = Math.floor((refDate - dob) / (365.25 * 24 * 3600 * 1000));
-      }
-    }
-
-    if (age !== null) {
-      if (filters.minAge !== '' && !isNaN(Number(filters.minAge)) && age < Number(filters.minAge)) return false;
-      if (filters.maxAge !== '' && !isNaN(Number(filters.maxAge)) && age > Number(filters.maxAge)) return false;
-    } else if (filters.minAge !== '' || filters.maxAge !== '') {
-      return false;
-    }
-
-    // 5. Consultant Filter
-    if (filters.consultant !== 'All') {
-      const c = (r.primaryConsultant || r.primary_consultant || r.consultant_name || r.treating_cardiologist || '').trim().toLowerCase();
-      if (!c.includes(filters.consultant.toLowerCase())) return false;
-    }
-
-    // 6. Payment Mode Filter
-    if (filters.paymentMode !== 'All') {
-      const pMode = (r.insurance_mode || r.insuranceMode || r.payment_mode || r.paymentMode || '').trim().toLowerCase();
-      const target = filters.paymentMode.toLowerCase();
-      if (target.includes('insurance') && !(pMode.includes('insurance') || pMode.includes('tpa'))) return false;
-      if (target.includes('arogya') && !pMode.includes('arogya')) return false;
-      if (target.includes('gov') && !(pMode.includes('gov') || pMode.includes('cghs') || pMode.includes('echs'))) return false;
-      if (target.includes('self') && !(pMode.includes('self') || pMode.includes('cash'))) return false;
-    }
-
-    return true;
-  };
+  // Record Filter Predicate Function (Honors all Global Filters consistently)
+  const filterRecord = (r, registry) => filterExecutiveRecord(r, registry, filters);
 
   // Filtered Cohorts based on active filters
   const filteredHfCohort = useMemo(() => hfCohort.filter(r => filterRecord(r, 'HF')), [hfCohort, filters]);
@@ -512,28 +441,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
 
   // 4. Dynamic Total Revenue / Cost of Care (Combined STEMI + NSTEMI with individual breakdown)
   const costStats = useMemo(() => {
-    const sumCohortCost = (cohort) => {
-      let sum = 0;
-      cohort.forEach(p => {
-        const directCost = p.totalCost ?? p.total_cost ?? p.totalHospitalCost ?? p.cost;
-        if (directCost !== null && directCost !== undefined && !isNaN(Number(directCost)) && Number(directCost) > 0) {
-          sum += Number(directCost);
-        } else {
-          const comp = (
-            Number(p.bed_charges || 0) +
-            Number(p.drugs_disposables_cost || 0) +
-            Number(p.package_cost || 0) +
-            Number(p.laboratory_cost || 0) +
-            Number(p.non_invasive_lab_cost || 0) +
-            Number(p.consultation_cost || 0) +
-            Number(p.radiology_cost || 0) +
-            Number(p.miscellaneous_cost || 0)
-          );
-          if (comp > 0) sum += comp;
-        }
-      });
-      return sum;
-    };
+    const sumCohortCost = (cohort) => cohort.reduce((sum, p) => sum + getAcsBilledCost(p), 0);
 
     const stemiCost = sumCohortCost(filteredStemiCohort);
     const nstemiCost = sumCohortCost(filteredNstemiCohort);
@@ -738,12 +646,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
   // 1. Dynamic Cost of Care Breakdown Calculation (ACS Hospitalization from DB)
   const costBreakdown = useMemo(() => {
     const allAcs = [...filteredStemiCohort, ...filteredNstemiCohort];
-    const patientsWithCost = allAcs.filter(p => (
-      (p.totalCost && Number(p.totalCost) > 0) ||
-      (p.total_cost && Number(p.total_cost) > 0) ||
-      (p.bed_charges && Number(p.bed_charges) > 0) ||
-      (p.package_cost && Number(p.package_cost) > 0)
-    ));
+    const patientsWithCost = allAcs.filter(p => getAcsBilledCost(p) > 0);
     const denom = patientsWithCost.length > 0 ? patientsWithCost.length : 1;
 
     let bedSum = 0;
@@ -866,115 +769,10 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
     if (!isFilterActive && backendMetrics?.riskStratification?.riskFactors?.[riskRegistry]) {
       return backendMetrics.riskStratification.riskFactors[riskRegistry];
     }
-
-    let cohort = [];
-    let isDeceased = () => false;
-    let defs = [];
-    let subtitleDesc = '';
-    let footerDesc = '';
-
-    if (riskRegistry === 'STEMI') {
-      cohort = filteredStemiCohort;
-      isDeceased = p => Boolean(p.death === true || p.death === 'Yes' || p.death === '1' || p.death === 1 || p.in_hospital_death === 1 || p.in_hospital_death === '1');
-      subtitleDesc = 'Factors from the STEMI form: TIMI items and Other Risk Factors.';
-      footerDesc = 'TIMI risk items and Other Risk Factors listed in the STEMI form';
-      defs = [
-        { name: 'ST deviation at admission', check: p => p.st_deviation_at_admission },
-        { name: 'Hypertension', check: p => p.hypertension },
-        { name: 'Anterior MI / LBBB', check: p => p.anterior_mi_or_lbbb },
-        { name: 'Diabetes', check: p => p.diabetes },
-        { name: 'Elevated CRP', check: p => p.elevated_crp },
-        { name: 'Elevated BNP', check: p => p.elevated_bnp },
-        { name: 'Reperfusion over 4 hrs', check: p => p.reperfusion_gt_4hrs },
-        { name: 'Age 65 to 74', check: p => p.age_65_to_74 || (p.age >= 65 && p.age < 75) },
-        { name: 'Weight below 67 kg', check: p => p.weight_lt_67kg },
-        { name: 'Age 75 or older', check: p => p.age_gt_75 || p.age >= 75 },
-        { name: 'Heart rate above 100', check: p => p.heart_rate_gt_100 || Number(p.pulseRate || p.pulse_rate || 0) > 100 },
-        { name: 'Killip class II or higher', check: p => p.killip_class_ii_to_iv },
-        { name: 'LVF', check: p => p.lvf },
-        { name: 'VT / VF', check: p => p.vt_vf },
-        { name: 'Systolic BP below 100', check: p => p.sbp_lt_100 || (p.sbp && Number(p.sbp) < 100) },
-        { name: 'BBB / CHB', check: p => p.bbb_chb }
-      ];
-    } else if (riskRegistry === 'NSTEMI') {
-      cohort = filteredNstemiCohort;
-      isDeceased = p => Boolean(p.death === true || p.death === 'Yes' || p.death === '1' || p.death === 1 || p.in_hospital_death === 1 || p.in_hospital_death === '1');
-      subtitleDesc = 'STEMI items plus the NSTEMI-only TIMI items.';
-      footerDesc = 'STEMI form items plus 3 or more CHD risk factors, prior stenosis, angina episodes and cardiac markers (NSTEMI only)';
-      defs = [
-        { name: 'Elevated cardiac markers', check: p => p.elevated_serum_cardiac_markers },
-        { name: 'ST deviation at admission', check: p => p.st_deviation_at_admission },
-        { name: '2 or more angina episodes in 24 hrs', check: p => p.anginal_episodes_ge_2_last_24hrs },
-        { name: '3 or more CHD risk factors', check: p => p.chd_risk_factors_ge_3 },
-        { name: 'Hypertension', check: p => p.hypertension },
-        { name: 'Diabetes', check: p => p.diabetes },
-        { name: 'Elevated CRP', check: p => p.elevated_crp },
-        { name: 'Elevated BNP', check: p => p.elevated_bnp },
-        { name: 'Anterior MI / LBBB', check: p => p.anterior_mi_or_lbbb },
-        { name: 'Age 65 to 74', check: p => p.age_65_to_74 || (p.age >= 65 && p.age < 75) },
-        { name: 'Weight below 67 kg', check: p => p.weight_lt_67kg },
-        { name: 'Reperfusion over 4 hrs', check: p => p.reperfusion_gt_4hrs },
-        { name: 'Prior stenosis over 50%', check: p => p.prior_coronary_stenosis_gt_50 },
-        { name: 'Heart rate above 100', check: p => p.heart_rate_gt_100 || Number(p.pulseRate || p.pulse_rate || 0) > 100 },
-        { name: 'Killip class II or higher', check: p => p.killip_class_ii_to_iv },
-        { name: 'LVF', check: p => p.lvf },
-        { name: 'BBB / CHB', check: p => p.bbb_chb },
-        { name: 'Age 75 or older', check: p => p.age_gt_75 || p.age >= 75 },
-        { name: 'Systolic BP below 100', check: p => p.sbp_lt_100 || (p.sbp && Number(p.sbp) < 100) },
-        { name: 'VT / VF', check: p => p.vt_vf }
-      ];
-    } else { // Heart Failure
-      cohort = filteredHfCohort;
-      isDeceased = p => Boolean(
-        p.death === true || p.death === 'Yes' || p.death === '1' || p.death === 1 ||
-        p.deathHospital === true || p.deathHospital === 1 || p.death_hospital === 'Yes' || p.death_hospital === '1' ||
-        p.death_any === 'Yes' || p.death_any === '1' || p.isDeath === true || p.isDeath === 1
-      );
-      subtitleDesc = 'Key clinical risk factors, hemodynamic markers, and comorbidities from Heart Failure records.';
-      footerDesc = 'Key clinical risk factors, hemodynamic markers, and comorbidities listed in the HF form';
-      defs = [
-        { name: 'HFrEF (LVEF < 40%)', check: p => Number(p.efPercent || p.ef_percent || 50) < 40 },
-        { name: 'Hypertension', check: p => Boolean(p.hypertension === true || p.hypertension === 'Yes' || p.hasHtn || p.has_htn || (p.comorbidities && p.comorbidities.some(c => c.toLowerCase().includes('hypertension')))) },
-        { name: 'Diabetes', check: p => Boolean(p.diabetes === true || p.diabetes === 'Yes' || p.hasDm || p.has_dm || (p.comorbidities && p.comorbidities.some(c => c.toLowerCase().includes('diabetes')))) },
-        { name: 'Renal dysfunction / CKD', check: p => Boolean(p.ckd || p.hasCkd || p.has_ckd || p.renal_failure || p.renalFailure || (p.comorbidities && p.comorbidities.some(c => c.toLowerCase().includes('renal'))) || (p.creatinine && Number(p.creatinine) > 2.0)) },
-        { name: 'Prior CAD / MI', check: p => Boolean(p.cad || p.hasCad || p.has_cad || p.priorCad || p.priorMi || p.prior_acs || (p.comorbidities && p.comorbidities.some(c => c.toLowerCase().includes('cad') || c.toLowerCase().includes('coronary')))) },
-        { name: 'NYHA Class III / IV', check: p => ['III', 'IV', 'Class III', 'Class IV', 'NYHA III', 'NYHA IV', '3', '4'].includes(String(p.nyha_class || p.nyhaClass || p.functionalStatus || '').trim()) },
-        { name: 'Age 65 or older', check: p => Number(p.age || 0) >= 65 },
-        { name: 'Anemia / Low Hb', check: p => Boolean(p.anemia || (p.hemoglobin && Number(p.hemoglobin) < 11)) },
-        { name: 'Atrial Fibrillation (AF)', check: p => Boolean(p.af || p.atrialFibrillation || p.afib) },
-        { name: 'Heart rate > 90 / min', check: p => Number(p.heartRate || p.pulse_rate || p.pulseRate || 0) > 90 },
-        { name: 'Systolic BP below 100', check: p => Number(p.systolicBp || p.sbp || (p.bloodPressureSitting ? p.bloodPressureSitting.split('/')[0] : 120)) < 100 },
-        { name: 'Elevated BNP / NT-proBNP', check: p => Boolean(p.bnp || p.ntProBnp || (p.bnpValue && Number(p.bnpValue) > 400)) },
-        { name: 'Moderate to severe MR', check: p => Boolean(p.mr || p.mitralRegurgitation) },
-        { name: 'Hyponatremia (Na < 135)', check: p => Boolean(p.hyponatremia || (p.sodium && Number(p.sodium) < 135)) }
-      ];
-    }
-
-    const aliveCohort = cohort.filter(p => !isDeceased(p));
-    const deceasedCohort = cohort.filter(p => isDeceased(p));
-
-    const items = defs.map(d => {
-      const aliveN = aliveCohort.filter(d.check).length;
-      const deadN = deceasedCohort.filter(d.check).length;
-      const alivePct = aliveCohort.length > 0 ? Math.round((aliveN / aliveCohort.length) * 1000) / 10 : 0;
-      const deadPct = deceasedCohort.length > 0 ? Math.round((deadN / deceasedCohort.length) * 1000) / 10 : 0;
-      return {
-        name: d.name,
-        aliveN,
-        alivePct,
-        deadN,
-        deadPct
-      };
-    }).sort((a, b) => b.alivePct - a.alivePct);
-
-    return {
-      registry: riskRegistry,
-      aliveCount: aliveCohort.length,
-      deceasedCount: deceasedCohort.length,
-      subtitleDesc,
-      footerDesc,
-      items
-    };
+    const cohort = riskRegistry === 'STEMI'
+      ? filteredStemiCohort
+      : (riskRegistry === 'NSTEMI' ? filteredNstemiCohort : filteredHfCohort);
+    return buildRiskFactorDistribution(riskRegistry, cohort);
   }, [riskRegistry, filteredHfCohort, filteredStemiCohort, filteredNstemiCohort, isFilterActive, backendMetrics]);
 
   // Real Age Distribution Across Registries (Dynamic from filtered cohorts)
@@ -1238,25 +1036,6 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
     ];
   }, [filteredHfCohort, filteredStemiCohort, filteredNstemiCohort]);
 
-  // Helper to get billed cost from any ACS record
-  const getAcsBilledCost = (p) => {
-    const direct = p.totalCost ?? p.total_cost ?? p.totalHospitalCost ?? p.cost;
-    if (direct !== null && direct !== undefined && !isNaN(Number(direct)) && Number(direct) > 0) {
-      return Number(direct);
-    }
-    const comp = (
-      Number(p.bed_charges || 0) +
-      Number(p.drugs_disposables_cost || 0) +
-      Number(p.package_cost || 0) +
-      Number(p.laboratory_cost || 0) +
-      Number(p.non_invasive_lab_cost || 0) +
-      Number(p.consultation_cost || 0) +
-      Number(p.radiology_cost || 0) +
-      Number(p.miscellaneous_cost || 0)
-    );
-    return comp > 0 ? comp : 0;
-  };
-
   // New Financial Graph 1: Visual Cost Component Composition (Cath Lab vs Drugs vs Beds vs Labs)
   const costComponentComposition = useMemo(() => {
     const allAcs = [...filteredStemiCohort, ...filteredNstemiCohort].filter(p => getAcsBilledCost(p) > 0);
@@ -1448,47 +1227,11 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
       return parsed.getMonth();
     };
 
-    const isRecordDead = (r, type) => {
-      if (type === 'HF') {
-        return Boolean(
-          r.death === true || r.is_death === 1 || r.is_death === '1' || r.is_death === true ||
-          r.death === 1 || r.death === '1' || r.death === 'Yes' || r.death === 'yes' ||
-          r.deathHospital === true || r.death_hospital === 1 || r.death_hospital === 'yes' || r.death_hospital === '1' ||
-          r.deathLocation === 'Hospital' || r.deathLocation === 'Home' ||
-          r.in_hospital_death === 1 || r.in_hospital_death === '1'
-        );
-      }
-      return Boolean(r.death === 'Yes' || r.death === 'yes' || r.death === '1' || r.death === 1 || r.death === true);
-    };
-
-    const isRecordInHospDead = (r, type) => {
-      if (type === 'HF') {
-        return Boolean(
-          r.deathHospital === true || r.death_hospital === true || r.death_hospital === 1 || r.death_hospital === '1' ||
-          String(r.death_hospital).toLowerCase() === 'yes' || r.deathLocation === 'Hospital' ||
-          r.in_hospital_death === 1 || r.in_hospital_death === '1'
-        );
-      }
-      // STEMI & NSTEMI deaths recorded in index registry are in-hospital
-      return Boolean(r.death === 'Yes' || r.death === 'yes' || r.death === '1' || r.death === 1 || r.death === true);
-    };
-
+    const isRecordDead = (r, type) => isRegistryDeceased(r, type);
+    const isRecordInHospDead = (r, type) => isRegistryInHospitalDeceased(r, type);
     const getRecordCost = (p) => {
-      const direct = p.totalCost ?? p.total_cost ?? p.totalHospitalCost ?? p.cost;
-      if (direct !== null && direct !== undefined && !isNaN(Number(direct)) && Number(direct) > 0) {
-        return Number(direct);
-      }
-      const comp = (
-        Number(p.bed_charges || 0) +
-        Number(p.drugs_disposables_cost || 0) +
-        Number(p.package_cost || 0) +
-        Number(p.laboratory_cost || 0) +
-        Number(p.non_invasive_lab_cost || 0) +
-        Number(p.consultation_cost || 0) +
-        Number(p.radiology_cost || 0) +
-        Number(p.miscellaneous_cost || 0)
-      );
-      return comp > 0 ? comp : null;
+      const c = getAcsBilledCost(p);
+      return c > 0 ? c : null;
     };
 
     // HF cohort
@@ -1677,7 +1420,22 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
     totalStayDays: backendMetrics.kpis.combinedStayAvg
   } : detailedStayStats;
 
-  // Multi-Sheet Excel Export Handler (4 Tabs)
+  // All-3-registry Risk Factor tables (used for live filtered Excel export)
+  const riskFactorsByRegistry = useMemo(() => {
+    const getRegData = (reg, cohort) => {
+      if (!isFilterActive && backendMetrics?.riskStratification?.riskFactors?.[reg]) {
+        return backendMetrics.riskStratification.riskFactors[reg];
+      }
+      return buildRiskFactorDistribution(reg, cohort);
+    };
+    return {
+      HF: getRegData('HF', filteredHfCohort),
+      STEMI: getRegData('STEMI', filteredStemiCohort),
+      NSTEMI: getRegData('NSTEMI', filteredNstemiCohort)
+    };
+  }, [filteredHfCohort, filteredStemiCohort, filteredNstemiCohort, isFilterActive, backendMetrics]);
+
+  // Multi-Sheet Excel Export Handler (5 Tabs aligned with active Executive Overview & Financial filters)
   const handleExportXlsx = async () => {
     if (isExporting) return;
     setIsExporting(true);
@@ -1688,6 +1446,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
         nstemiCohort: filteredNstemiCohort,
         backendMetrics,
         filters,
+        activeTab: activeExecTab,
         metrics: {
           displayTotalRecords,
           displayHfRecords,
@@ -1715,17 +1474,31 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
           displayStemiReadmCount,
           displayNstemiReadmissionRate,
           displayNstemiReadmCount,
-          overallTimelinessRate,
-          d2bMetRate,
+          overallTimelinessRate: displayTimelinessRate,
+          d2bMetRate: displayD2bStemiRate,
           meanD2B,
-          cathNstemiRate,
+          cathNstemiRate: displayCathNstemiRate,
           meanCath,
           d2nMetRate,
           meanD2N,
           hfGdmtAdherence,
           hfZeroDrugsPercent,
-          costStats,
-          stayStats,
+          costStats: {
+            ...costStats,
+            combinedDisplay: displayCombinedCost,
+            stemiDisplay: displayStemiCost,
+            nstemiDisplay: displayNstemiCost,
+            combinedRaw: displayTotalCumulativeCost,
+            stemiAvgCost: displayStemiAvgCost,
+            nstemiAvgCost: displayNstemiAvgCost,
+            billedAcsCount: activeBilledAcsCount
+          },
+          stayStats: {
+            ...stayStats,
+            combinedAvg: displayCombinedStay,
+            stemiAvg: displayStemiStay,
+            nstemiAvg: displayNstemiStay
+          },
           detailedStayStats: activeDetailedStayStats,
           stemiPami,
           stemiLysis,
@@ -1774,7 +1547,8 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
           costByCulpritVessel: activeCostByCulpritVessel,
           costByTimiTier: activeCostByTimiTier,
           costAndRevenueByPayer: activeCostAndRevenueByPayer,
-          riskFactorsChartData
+          riskFactorsChartData,
+          riskFactorsByRegistry
         }
       });
     } catch (err) {
@@ -1806,8 +1580,8 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
           <button
             onClick={() => setActiveExecTab('overview')}
             className={`px-4 py-2 rounded-lg text-xs font-bold transition flex items-center gap-2 cursor-pointer ${activeExecTab === 'overview'
-                ? 'bg-slate-900 text-white shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
+              ? 'bg-slate-900 text-white shadow-xs'
+              : 'text-slate-600 hover:text-slate-900'
               }`}
           >
             <Activity className="w-3.5 h-3.5" />
@@ -1817,8 +1591,8 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
           <button
             onClick={() => setActiveExecTab('financial')}
             className={`px-4 py-2 rounded-lg text-xs font-bold transition flex items-center gap-2 cursor-pointer ${activeExecTab === 'financial'
-                ? 'bg-blue-700 text-white shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
+              ? 'bg-blue-700 text-white shadow-xs'
+              : 'text-slate-600 hover:text-slate-900'
               }`}
           >
             <DollarSign className="w-3.5 h-3.5" />
@@ -1826,13 +1600,25 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
           </button>
         </div>
 
-        <div className="text-[11px] text-slate-500 font-medium flex items-center gap-2">
+        <div className="text-[11px] text-slate-500 font-medium flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-teal-50 border border-teal-200 text-teal-800 font-bold text-[10px]">
+            <span className="w-2.5 h-2.5 rounded-xs bg-teal-400 border border-teal-500"></span>
+            <span>HF</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 font-bold text-[10px]">
+            <span className="w-2.5 h-2.5 rounded-xs bg-amber-400 border border-amber-500"></span>
+            <span>ACS (STEMI / NSTEMI)</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 font-bold text-[10px]">
+            <span className="w-2.5 h-2.5 rounded-xs bg-slate-200 border border-slate-300"></span>
+            <span>All Registries</span>
+          </span>
           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200">
             <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
             <span>
               {activeExecTab === 'overview'
-                ? 'Clinical Quality, Epidemiology & Cross-Registry Risk Profile'
-                : `Financial Stewardship & Cost Analytics · ${activeBilledAcsCount} Billed ACS Admissions`}
+                ? 'Clinical Quality & Risk Profile'
+                : `${activeBilledAcsCount} Billed ACS Admissions`}
             </span>
           </span>
         </div>
@@ -2232,12 +2018,12 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
               onClick={handleExportXlsx}
               disabled={isExporting}
               className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-2xs hover:shadow-xs cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
-              title="Download 4-Sheet Consolidated Executive & Clinical Audit (.xlsx)"
+              title="Download 5-Sheet Filtered Executive, Financial & Clinical Audit (.xlsx)"
             >
               {isExporting ? (
                 <>
                   <Loader2 className="w-3.5 h-3.5 text-white animate-spin" />
-                  <span>Generating 4 Tabs...</span>
+                  <span>Generating 5 Tabs...</span>
                 </>
               ) : (
                 <>
@@ -2377,75 +2163,75 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
               </div>
 
               {/* Card 5: Reperfusion Timeliness Met (Combined STEMI + NSTEMI) */}
-              <div className="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-2xs flex flex-col justify-between min-h-[155px]">
+              <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-3.5 shadow-2xs flex flex-col justify-between min-h-[155px]">
                 <div>
                   <div className="flex items-center justify-between gap-1">
-                    <span className="text-[10px] font-bold tracking-tight text-slate-400 uppercase" title="Door-to-Balloon Met">DOOR-TO-BALLOON MET</span>
+                    <span className="text-[10px] font-bold tracking-tight text-amber-800 uppercase" title="Door-to-Balloon Met">DOOR-TO-BALLOON MET</span>
                     <BasisBadge type="H" compact />
                   </div>
                   <div className="text-2xl xl:text-3xl font-extrabold text-slate-900 mt-1">{displayTimelinessRate}%</div>
                 </div>
-                <div className="text-[11px] text-slate-600 font-medium mt-2 pt-2 border-t border-slate-100 space-y-1 leading-snug">
-                  <div className="flex justify-between items-center text-slate-400">
+                <div className="text-[11px] text-slate-600 font-medium mt-2 pt-2 border-t border-amber-200/70 space-y-1 leading-snug">
+                  <div className="flex justify-between items-center text-slate-500">
                     <span className="font-normal">HF</span>
                     <span className="text-[10px] font-normal italic">Medical GDMT</span>
                   </div>
                   <div className="flex justify-between items-center">
-                    <span className="text-slate-400 font-normal">STEMI <span className="text-[9.5px] text-slate-400">(≤90m)</span></span>
+                    <span className="text-slate-600 font-normal">STEMI <span className="text-[9.5px] text-slate-500">(≤90m)</span></span>
                     <span className="font-bold text-slate-800">{displayD2bStemiRate}%</span>
                   </div>
                   <div className="flex justify-between items-center">
-                    <span className="text-slate-400 font-normal">NSTEMI <span className="text-[9.5px] text-slate-400">(&lt;24h)</span></span>
+                    <span className="text-slate-600 font-normal">NSTEMI <span className="text-[9.5px] text-slate-500">(&lt;24h)</span></span>
                     <span className="font-bold text-slate-800">{displayCathNstemiRate}%</span>
                   </div>
                 </div>
               </div>
 
               {/* Card 6: HF GDMT Adherence */}
-              <div className="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-2xs flex flex-col justify-between min-h-[155px]">
+              <div className="bg-teal-50/70 border border-teal-200 rounded-2xl p-3.5 shadow-2xs flex flex-col justify-between min-h-[155px]">
                 <div>
                   <div className="flex items-center justify-between gap-1">
-                    <span className="text-[10px] font-bold tracking-tight text-slate-400 uppercase" title="HF GDMT Adherence">HF GDMT ADHERENCE</span>
+                    <span className="text-[10px] font-bold tracking-tight text-teal-800 uppercase" title="HF GDMT Adherence">HF GDMT ADHERENCE</span>
                     <BasisBadge type="C" compact />
                   </div>
                   <div className="text-2xl xl:text-3xl font-extrabold text-slate-900 mt-1">{hfGdmtAdherence}%</div>
                 </div>
-                <div className="text-[11px] text-slate-600 font-medium mt-2 pt-2 border-t border-slate-100 space-y-1 leading-snug">
+                <div className="text-[11px] text-slate-600 font-medium mt-2 pt-2 border-t border-teal-200/70 space-y-1 leading-snug">
                   <div className="flex justify-between items-center">
-                    <span className="text-slate-400 font-normal">HF Cohort</span>
+                    <span className="text-slate-600 font-normal">HF Cohort</span>
                     <span className="font-bold text-slate-800">{displayHfRecords}</span>
                   </div>
                   <div className="flex justify-between items-center">
-                    <span className="text-slate-400 font-normal">0 Drugs</span>
+                    <span className="text-slate-600 font-normal">0 Drugs</span>
                     <span className="font-bold text-rose-600">{hfZeroDrugsPercent}%</span>
                   </div>
-                  <div className="flex justify-between items-center text-slate-400">
+                  <div className="flex justify-between items-center text-slate-500">
                     <span className="font-normal">Target</span>
-                    <span className="text-[10px] font-semibold text-emerald-600">4 Pillars</span>
+                    <span className="text-[10px] font-semibold text-emerald-700">4 Pillars</span>
                   </div>
                 </div>
               </div>
 
               {/* Card 7: Average Length of Stay (Combined STEMI + NSTEMI) */}
-              <div className="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-2xs flex flex-col justify-between min-h-[155px]">
+              <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-3.5 shadow-2xs flex flex-col justify-between min-h-[155px]">
                 <div>
                   <div className="flex items-center justify-between gap-1">
-                    <span className="text-[10px] font-bold tracking-tight text-slate-400 uppercase" title="Average Length of Stay">AVG LENGTH OF STAY</span>
+                    <span className="text-[10px] font-bold tracking-tight text-amber-800 uppercase" title="Average Length of Stay">AVG LENGTH OF STAY</span>
                     <BasisBadge type="H" compact />
                   </div>
                   <div className="text-2xl xl:text-3xl font-extrabold text-slate-900 mt-1">{displayCombinedStay}</div>
                 </div>
-                <div className="text-[11px] text-slate-600 font-medium mt-2 pt-2 border-t border-slate-100 space-y-1 leading-snug">
-                  <div className="flex justify-between items-center text-slate-400">
+                <div className="text-[11px] text-slate-600 font-medium mt-2 pt-2 border-t border-amber-200/70 space-y-1 leading-snug">
+                  <div className="flex justify-between items-center text-slate-500">
                     <span className="font-normal">HF</span>
                     <span className="text-[10px] font-normal italic">Medical GDMT</span>
                   </div>
                   <div className="flex justify-between items-center">
-                    <span className="text-slate-400 font-normal">STEMI</span>
+                    <span className="text-slate-600 font-normal">STEMI</span>
                     <span className="font-bold text-slate-800">{displayStemiStay}</span>
                   </div>
                   <div className="flex justify-between items-center">
-                    <span className="text-slate-400 font-normal">NSTEMI</span>
+                    <span className="text-slate-600 font-normal">NSTEMI</span>
                     <span className="font-bold text-slate-800">{displayNstemiStay}</span>
                   </div>
                 </div>
@@ -2467,7 +2253,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                     <div className="flex items-center gap-1.5">
                       <BasisBadge type="C" />
                       <span className="text-[10px] font-bold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-md">
-                        HF: {hfUniqueCount} · STEMI: {stemiUniqueCount} · NSTEMI: {nstemiUniqueCount} Pts
+                        HF: {hfUniqueCount} · STEMI: {stemiUniqueCount} · NSTEMI: {nstemiUniqueCount} Patients
                       </span>
                     </div>
                   </div>
@@ -2489,7 +2275,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                             const isNstemi = regStr.includes('nstemi');
                             const denom = item?.payload?.totalPatients || (isHf ? hfUniqueCount : (isNstemi ? nstemiUniqueCount : stemiUniqueCount));
                             return count !== undefined && denom
-                              ? [`${val}% (${count} of ${denom} pts)`, `${name} Patients`]
+                              ? [`${val}% (${count} of ${denom} patients)`, `${name} Patients`]
                               : [`${val}%`, `${name} Patients`];
                           }}
                         />
@@ -2585,7 +2371,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                             position="top"
                             fontSize={11}
                             fontWeight={700}
-                            formatter={(v) => `${v} pts`}
+                            formatter={(v) => `${v} Patients`}
                           />
                           {crossRegistryOverlapData.map((entry, index) => (
                             <Cell key={`overlap-cell-${index}`} fill={entry.fill} />
@@ -2602,13 +2388,13 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
               </div>
 
               {/* Card 4: ACS Presentation Profile (STEMI vs NSTEMI) */}
-              <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
+              <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-1">
-                    <span className="text-[11px] font-bold text-slate-700 uppercase">ACS PRESENTATION PROFILE</span>
+                    <span className="text-[11px] font-bold text-amber-900 uppercase">ACS PRESENTATION PROFILE</span>
                     <div className="flex items-center gap-1.5">
                       <BasisBadge type="H" />
-                      <span className="text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md">
+                      <span className="text-[10px] font-bold text-amber-800 bg-white/80 border border-amber-200 px-2 py-0.5 rounded-md">
                         Total: {displayStemiRecords + displayNstemiRecords} ACS Admissions ({acsUniqueCount} Pts)
                       </span>
                     </div>
@@ -2652,17 +2438,17 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
             </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-stretch">
               {/* Card 1: Heart Failure */}
-              <div className="bg-white border-t-4 border-t-blue-600 border border-slate-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
+              <div className="bg-teal-50/60 border-t-4 border-t-teal-600 border border-teal-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
                 <div className="space-y-3.5 flex-1 flex flex-col">
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="font-extrabold text-base text-slate-900">Heart Failure</h3>
-                    <span className="text-[10.5px] font-bold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-md">
-                      {displayHfRecords} recs · {hfUniqueCount} pts
+                    <span className="text-[10.5px] font-bold text-teal-800 bg-white/85 border border-teal-200 px-2 py-0.5 rounded-md">
+                      {displayHfRecords} records · {hfUniqueCount} patients
                     </span>
                   </div>
 
                   {/* Container 1: CURRENT */}
-                  <div className="bg-sky-50/50 border border-sky-200/70 rounded-xl p-3.5 space-y-1.5 text-xs flex-1">
+                  <div className="bg-white/85 border border-teal-200/80 rounded-xl p-3.5 space-y-1.5 text-xs flex-1">
                     <div className="flex items-center justify-between pb-1.5 mb-1 border-b border-sky-200/60">
                       <span className="text-[10px] font-extrabold tracking-wider uppercase text-sky-800">Unique Patients</span>
                       <BasisBadge type="C" />
@@ -2698,8 +2484,8 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                   </div>
 
                   {/* Container 2: HISTORY ALSO */}
-                  <div className="bg-amber-50/40 border border-amber-200/70 rounded-xl p-3.5 space-y-1.5 text-xs">
-                    <div className="flex items-center justify-between pb-1.5 mb-1 border-b border-amber-200/60">
+                  <div className="bg-white/85 border border-teal-200/80 rounded-xl p-3.5 space-y-1.5 text-xs">
+                    <div className="flex items-center justify-between pb-1.5 mb-1 border-b border-teal-200/60">
                       <span className="text-[10px] font-extrabold tracking-wider uppercase text-amber-800">All Encounters</span>
                       <BasisBadge type="H" />
                     </div>
@@ -2716,7 +2502,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
 
                 <button
                   onClick={() => onSwitchTab('hf')}
-                  className="mt-4 pt-3 border-t border-slate-100 text-xs font-bold text-blue-600 hover:text-blue-800 flex items-center justify-between group cursor-pointer"
+                  className="mt-4 pt-3 border-t border-teal-200/70 text-xs font-bold text-teal-700 hover:text-teal-900 flex items-center justify-between group cursor-pointer"
                 >
                   <span>View HF analytics</span>
                   <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition" />
@@ -2724,17 +2510,17 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
               </div>
 
               {/* Card 2: STEMI */}
-              <div className="bg-white border-t-4 border-t-amber-600 border border-slate-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
+              <div className="bg-amber-50/60 border-t-4 border-t-amber-600 border border-amber-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
                 <div className="space-y-3.5 flex-1 flex flex-col">
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="font-extrabold text-base text-slate-900">STEMI</h3>
-                    <span className="text-[10.5px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md">
-                      {displayStemiRecords} recs · {stemiUniqueCount} pts
+                    <span className="text-[10.5px] font-bold text-amber-800 bg-white/85 border border-amber-200 px-2 py-0.5 rounded-md">
+                      {displayStemiRecords} records · {stemiUniqueCount} patients
                     </span>
                   </div>
 
                   {/* Container 1: CURRENT */}
-                  <div className="bg-sky-50/50 border border-sky-200/70 rounded-xl p-3.5 space-y-1.5 text-xs">
+                  <div className="bg-white/85 border border-amber-200/80 rounded-xl p-3.5 space-y-1.5 text-xs">
                     <div className="flex items-center justify-between pb-1.5 mb-1 border-b border-sky-200/60">
                       <span className="text-[10px] font-extrabold tracking-wider uppercase text-sky-800">Unique Patients</span>
                       <BasisBadge type="C" />
@@ -2750,7 +2536,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                   </div>
 
                   {/* Container 2: HISTORY ALSO */}
-                  <div className="bg-amber-50/40 border border-amber-200/70 rounded-xl p-3.5 space-y-1.5 text-xs flex-1">
+                  <div className="bg-white/85 border border-amber-200/80 rounded-xl p-3.5 space-y-1.5 text-xs flex-1">
                     <div className="flex items-center justify-between pb-1.5 mb-1 border-b border-amber-200/60">
                       <span className="text-[10px] font-extrabold tracking-wider uppercase text-amber-800">All Encounters</span>
                       <BasisBadge type="H" />
@@ -2784,7 +2570,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
 
                 <button
                   onClick={() => onSwitchTab('stemi')}
-                  className="mt-4 pt-3 border-t border-slate-100 text-xs font-bold text-amber-600 hover:text-amber-800 flex items-center justify-between group cursor-pointer"
+                  className="mt-4 pt-3 border-t border-amber-200/70 text-xs font-bold text-amber-700 hover:text-amber-900 flex items-center justify-between group cursor-pointer"
                 >
                   <span>View STEMI analytics</span>
                   <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition" />
@@ -2792,17 +2578,17 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
               </div>
 
               {/* Card 3: NSTEMI */}
-              <div className="bg-white border-t-4 border-t-purple-600 border border-slate-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
+              <div className="bg-amber-50/60 border-t-4 border-t-purple-600 border border-amber-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
                 <div className="space-y-3.5 flex-1 flex flex-col">
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="font-extrabold text-base text-slate-900">NSTEMI</h3>
-                    <span className="text-[10.5px] font-bold text-purple-700 bg-purple-50 border border-purple-200 px-2 py-0.5 rounded-md">
-                      {displayNstemiRecords} recs · {nstemiUniqueCount} pts
+                    <span className="text-[10.5px] font-bold text-amber-800 bg-white/85 border border-amber-200 px-2 py-0.5 rounded-md">
+                      {displayNstemiRecords} records · {nstemiUniqueCount} patients
                     </span>
                   </div>
 
                   {/* Container 1: CURRENT */}
-                  <div className="bg-sky-50/50 border border-sky-200/70 rounded-xl p-3.5 space-y-1.5 text-xs">
+                  <div className="bg-white/85 border border-amber-200/80 rounded-xl p-3.5 space-y-1.5 text-xs">
                     <div className="flex items-center justify-between pb-1.5 mb-1 border-b border-sky-200/60">
                       <span className="text-[10px] font-extrabold tracking-wider uppercase text-sky-800">Unique Patients</span>
                       <BasisBadge type="C" />
@@ -2818,7 +2604,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                   </div>
 
                   {/* Container 2: HISTORY ALSO */}
-                  <div className="bg-amber-50/40 border border-amber-200/70 rounded-xl p-3.5 space-y-1.5 text-xs flex-1">
+                  <div className="bg-white/85 border border-amber-200/80 rounded-xl p-3.5 space-y-1.5 text-xs flex-1">
                     <div className="flex items-center justify-between pb-1.5 mb-1 border-b border-amber-200/60">
                       <span className="text-[10px] font-extrabold tracking-wider uppercase text-amber-800">All Encounters</span>
                       <BasisBadge type="H" />
@@ -2852,7 +2638,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
 
                 <button
                   onClick={() => onSwitchTab('nstemi')}
-                  className="mt-4 pt-3 border-t border-slate-100 text-xs font-bold text-purple-600 hover:text-purple-800 flex items-center justify-between group cursor-pointer"
+                  className="mt-4 pt-3 border-t border-amber-200/70 text-xs font-bold text-purple-700 hover:text-purple-900 flex items-center justify-between group cursor-pointer"
                 >
                   <span>View NSTEMI analytics</span>
                   <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition" />
@@ -2868,10 +2654,10 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
             <h2 className="text-sm font-bold text-slate-900 mb-3 tracking-tight">4. Quality vs target, outcomes and comorbidity</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
               {/* Panel 1: Quality vs Target (Redundant D2B removed, kept benchmarks) */}
-              <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs space-y-4 flex flex-col justify-between">
+              <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-5 shadow-2xs space-y-4 flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-bold tracking-wider text-slate-400 uppercase">QUALITY VS TARGET</span>
+                    <span className="text-[11px] font-bold tracking-wider text-amber-900 uppercase">QUALITY VS TARGET</span>
                     <BasisBadge type="H" />
                   </div>
 
@@ -2914,10 +2700,10 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
 
 
               {/* Panel 3: Outcomes and Safety */}
-              <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
+              <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-bold tracking-wider text-slate-400 uppercase">OUTCOMES AND SAFETY</span>
+                    <span className="text-[11px] font-bold tracking-wider text-amber-900 uppercase">OUTCOMES AND SAFETY</span>
                     <BasisBadge type="H" />
                   </div>
 
@@ -3014,21 +2800,21 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
          ========================================================================= */}
           <div>
             <h2 className="text-sm font-bold text-slate-900 mb-3 tracking-tight">5. Standardized Risk Score Stratification (TIMI)</h2>
-            <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs">
+            <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-5 shadow-2xs">
               <div className="flex items-center justify-between gap-2 mb-1">
-                <span className="text-[11px] font-bold tracking-wider text-slate-700 uppercase">RISK SCORE DISTRIBUTION (TIMI)</span>
+                <span className="text-[11px] font-bold tracking-wider text-amber-900 uppercase">RISK SCORE DISTRIBUTION (TIMI)</span>
                 <div className="flex items-center gap-1.5">
                   <BasisBadge type="H" />
-                  <span className="text-[10px] font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md">
+                  <span className="text-[10px] font-bold text-amber-800 bg-white/85 border border-amber-200 px-2 py-0.5 rounded-md">
                     STEMI (Scale 0–16) · NSTEMI (Scale 0–21)
                   </span>
                 </div>
               </div>
-              <p className="text-[10px] text-slate-400 mb-4">Standardized risk tier stratification with score ranges (Low, Medium, High)</p>
+              <p className="text-[10px] text-slate-500 mb-4">Standardized risk tier stratification with score ranges (Low, Medium, High)</p>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 {/* NSTEMI TIMI Breakdown (Scale 0-21) */}
-                <div className="text-xs bg-slate-50/50 p-4 rounded-xl border border-slate-100 flex flex-col justify-between">
+                <div className="text-xs bg-white/85 p-4 rounded-xl border border-amber-200/80 flex flex-col justify-between">
                   <div>
                     <div className="flex justify-between text-slate-700 font-medium mb-2">
                       <span className="font-semibold text-slate-800 text-sm">NSTEMI, n = {timiRiskDistribution.nstemi.total}</span>
@@ -3059,7 +2845,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                 </div>
 
                 {/* STEMI TIMI Breakdown (Scale 0-16) */}
-                <div className="text-xs bg-slate-50/50 p-4 rounded-xl border border-slate-100 flex flex-col justify-between">
+                <div className="text-xs bg-white/85 p-4 rounded-xl border border-amber-200/80 flex flex-col justify-between">
                   <div>
                     <div className="flex justify-between text-slate-700 font-medium mb-2">
                       <span className="font-semibold text-slate-800 text-sm">STEMI, n = {timiRiskDistribution.stemi.total}</span>
@@ -3194,7 +2980,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
             {(isClinicalAuditOpen || executiveViewMode === 'audit') && (
               <div className="p-5 bg-slate-50/60 space-y-5 text-slate-900 border-t border-slate-200">
                 {/* Part A: Risk Factors: Alive vs Deceased (Vertical Bar Chart with Registry Switcher) */}
-                <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs w-full">
+                <div className={`border rounded-2xl p-5 shadow-2xs w-full transition-colors ${riskRegistry === 'HF' ? 'bg-teal-50/70 border-teal-200' : 'bg-amber-50/70 border-amber-200'}`}>
                   <div className="flex flex-wrap items-start justify-between gap-3 mb-2">
                     <div>
                       <div className="flex items-center gap-2 flex-wrap">
@@ -3317,13 +3103,13 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                 {/* Part B: Granular Medication Regimens & Procedural TIMI Flow */}
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-stretch">
                   {/* Card 1: HF: GDMT Drug Use (%) */}
-                  <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
+                  <div className="bg-teal-50/70 border border-teal-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
                     <div>
                       <div className="flex items-center justify-between gap-2 mb-1">
-                        <span className="text-[11px] font-bold tracking-wider text-slate-500 uppercase">HF: GDMT DRUG USE (%)</span>
+                        <span className="text-[11px] font-bold tracking-wider text-teal-900 uppercase">HF: GDMT DRUG USE (%)</span>
                         <BasisBadge type="C" />
                       </div>
-                      <p className="text-[10px] text-slate-400 mb-3">Active HF therapy ({hfUniqueCount} pts · {displayHfRecords} records)</p>
+                      <p className="text-[10px] text-slate-500 mb-3">Active HF therapy ({hfUniqueCount} pts · {displayHfRecords} records)</p>
                       <div className="space-y-2.5 text-xs">
                         {[
                           { label: 'Beta blocker', pct: hfBetaBlockerPct },
@@ -3355,13 +3141,13 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                   </div>
 
                   {/* Card 2: NSTEMI Discharge Medicines */}
-                  <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
+                  <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
                     <div>
                       <div className="flex items-center justify-between gap-2 mb-1">
-                        <span className="text-[11px] font-bold tracking-wider text-slate-500 uppercase">NSTEMI DISCHARGE MEDICINES (%)</span>
+                        <span className="text-[11px] font-bold tracking-wider text-amber-900 uppercase">NSTEMI DISCHARGE MEDICINES (%)</span>
                         <BasisBadge type="H" />
                       </div>
-                      <p className="text-[10px] text-slate-400 mb-3">Discharge Rx across {displayNstemiRecords} NSTEMI stays ({nstemiUniqueCount} pts)</p>
+                      <p className="text-[10px] text-slate-500 mb-3">Discharge Rx across {displayNstemiRecords} NSTEMI stays ({nstemiUniqueCount} pts)</p>
                       <div className="space-y-2.5 text-xs">
                         <div>
                           <div className="flex justify-between text-slate-700 font-medium mb-1">
@@ -3405,13 +3191,13 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                   </div>
 
                   {/* Card 3: Post-Procedure TIMI Flow */}
-                  <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
+                  <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
                     <div>
                       <div className="flex items-center justify-between gap-2 mb-1">
-                        <span className="text-[11px] font-bold tracking-wider text-slate-500 uppercase">POST-PROCEDURE TIMI FLOW</span>
+                        <span className="text-[11px] font-bold tracking-wider text-amber-900 uppercase">POST-PROCEDURE TIMI FLOW</span>
                         <BasisBadge type="H" />
                       </div>
-                      <p className="text-[10px] text-slate-400 mb-2">Angiographic flow across {displayStemiRecords + displayNstemiRecords} ACS procedures</p>
+                      <p className="text-[10px] text-slate-500 mb-2">Angiographic flow across {displayStemiRecords + displayNstemiRecords} ACS procedures</p>
 
                       {/* TIMI Flow Color Legend */}
                       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[10px] font-semibold text-slate-600 mb-3 pb-2 border-b border-slate-100">
@@ -3553,12 +3339,12 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
               </div>
 
               {/* Door-to-Balloon & Door-to-Needle Trend */}
-              <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs">
+              <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-5 shadow-2xs">
                 <div className="flex items-center justify-between gap-2 mb-0.5">
-                  <span className="text-[11px] font-bold tracking-wider text-slate-400 uppercase">REPERFUSION TIME TREND (D2B & D2N)</span>
+                  <span className="text-[11px] font-bold tracking-wider text-amber-900 uppercase">REPERFUSION TIME TREND (D2B & D2N)</span>
                   <BasisBadge type="H" />
                 </div>
-                <p className="text-[10px] text-slate-400 mb-2">Monthly mean Door-to-Balloon (≤90m) &amp; Door-to-Needle (≤30m)</p>
+                <p className="text-[10px] text-slate-500 mb-2">Monthly mean Door-to-Balloon (≤90m) &amp; Door-to-Needle (≤30m)</p>
                 <div className="h-44 w-full">
                   <ResponsiveContainer width="100%" height="100%">
                     <LineChart data={monthlyTrends}>
@@ -3590,92 +3376,92 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
               {/* Card 1: Total Revenue / Realized Spend */}
-              <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs flex flex-col justify-between">
+              <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 shadow-2xs flex flex-col justify-between">
                 <div>
-                  <span className="text-[10px] font-bold tracking-tight text-slate-400 uppercase block">TOTAL REVENUE / COST (ACS)</span>
+                  <span className="text-[10px] font-bold tracking-tight text-amber-900 uppercase block">TOTAL REVENUE / COST (ACS)</span>
                   <div className="text-2xl xl:text-3xl font-extrabold text-slate-900 mt-1">{displayCombinedCost}</div>
                 </div>
-                <div className="text-[11px] text-slate-600 font-medium mt-3 pt-2 border-t border-slate-100 space-y-1">
+                <div className="text-[11px] text-slate-600 font-medium mt-3 pt-2 border-t border-amber-200/70 space-y-1">
                   <div className="flex justify-between">
-                    <span className="text-slate-400 font-normal">STEMI</span>
-                    <span className="font-bold text-amber-700">{displayStemiCost}</span>
+                    <span className="text-slate-600 font-normal">STEMI</span>
+                    <span className="font-bold text-amber-800">{displayStemiCost}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-400 font-normal">NSTEMI</span>
+                    <span className="text-slate-600 font-normal">NSTEMI</span>
                     <span className="font-bold text-purple-700">{displayNstemiCost}</span>
                   </div>
                 </div>
               </div>
 
               {/* Card 2: Average Cost per Admission */}
-              <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs flex flex-col justify-between">
+              <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 shadow-2xs flex flex-col justify-between">
                 <div>
-                  <span className="text-[10px] font-bold tracking-tight text-slate-400 uppercase block">AVG COST / ADMISSION</span>
+                  <span className="text-[10px] font-bold tracking-tight text-amber-900 uppercase block">AVG COST / ADMISSION</span>
                   <div className="text-2xl xl:text-3xl font-extrabold text-blue-700 mt-1">{formatINR(activeTotalCostPerAdmission)}</div>
                 </div>
-                <div className="text-[11px] text-slate-600 font-medium mt-3 pt-2 border-t border-slate-100 space-y-1">
+                <div className="text-[11px] text-slate-600 font-medium mt-3 pt-2 border-t border-amber-200/70 space-y-1">
                   <div className="flex justify-between">
-                    <span className="text-slate-400 font-normal">STEMI Avg</span>
+                    <span className="text-slate-600 font-normal">STEMI Avg</span>
                     <span className="font-bold text-slate-800">{formatINR(displayStemiAvgCost)}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-400 font-normal">NSTEMI Avg</span>
+                    <span className="text-slate-600 font-normal">NSTEMI Avg</span>
                     <span className="font-bold text-slate-800">{formatINR(displayNstemiAvgCost)}</span>
                   </div>
                 </div>
               </div>
 
               {/* Card 3: Cath Lab / Package Share */}
-              <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs flex flex-col justify-between">
+              <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 shadow-2xs flex flex-col justify-between">
                 <div>
-                  <span className="text-[10px] font-bold tracking-tight text-slate-400 uppercase block">CATH LAB &amp; STENT SHARE</span>
+                  <span className="text-[10px] font-bold tracking-tight text-amber-900 uppercase block">CATH LAB &amp; STENT SHARE</span>
                   <div className="text-2xl xl:text-3xl font-extrabold text-slate-900 mt-1">
                     {activeCostComponentComposition[0]?.percent ?? 0}%
                   </div>
                 </div>
-                <div className="text-[11px] text-slate-600 font-medium mt-3 pt-2 border-t border-slate-100 space-y-1">
+                <div className="text-[11px] text-slate-600 font-medium mt-3 pt-2 border-t border-amber-200/70 space-y-1">
                   <div className="flex justify-between">
-                    <span className="text-slate-400 font-normal">Total Packages</span>
+                    <span className="text-slate-600 font-normal">Total Packages</span>
                     <span className="font-bold text-blue-700">{formatLakhOrCr(activeCostComponentComposition[0]?.amount || 0)}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-400 font-normal">Avg / Billed Case</span>
+                    <span className="text-slate-600 font-normal">Avg / Billed Case</span>
                     <span className="font-bold text-slate-800">{formatINR(activeCostComponentComposition[0]?.avgAmount || 0)}</span>
                   </div>
                 </div>
               </div>
 
               {/* Card 4: Avg Length of Stay */}
-              <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs flex flex-col justify-between">
+              <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 shadow-2xs flex flex-col justify-between">
                 <div>
-                  <span className="text-[10px] font-bold tracking-tight text-slate-400 uppercase block">AVG LENGTH OF STAY</span>
+                  <span className="text-[10px] font-bold tracking-tight text-amber-900 uppercase block">AVG LENGTH OF STAY</span>
                   <div className="text-2xl xl:text-3xl font-extrabold text-slate-900 mt-1">{displayCombinedStay}</div>
                 </div>
-                <div className="text-[11px] text-slate-600 font-medium mt-3 pt-2 border-t border-slate-100 space-y-1">
+                <div className="text-[11px] text-slate-600 font-medium mt-3 pt-2 border-t border-amber-200/70 space-y-1">
                   <div className="flex justify-between">
-                    <span className="text-slate-400 font-normal">STEMI ALOS</span>
+                    <span className="text-slate-600 font-normal">STEMI ALOS</span>
                     <span className="font-bold text-slate-800">{displayStemiStay}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-400 font-normal">NSTEMI ALOS</span>
+                    <span className="text-slate-600 font-normal">NSTEMI ALOS</span>
                     <span className="font-bold text-slate-800">{displayNstemiStay}</span>
                   </div>
                 </div>
               </div>
 
               {/* Card 5: Billed ACS Admissions */}
-              <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs flex flex-col justify-between">
+              <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 shadow-2xs flex flex-col justify-between">
                 <div>
-                  <span className="text-[10px] font-bold tracking-tight text-slate-400 uppercase block">BILLED ACS ADMISSIONS</span>
+                  <span className="text-[10px] font-bold tracking-tight text-amber-900 uppercase block">BILLED ACS ADMISSIONS</span>
                   <div className="text-2xl xl:text-3xl font-extrabold text-emerald-700 mt-1">{activeBilledAcsCount}</div>
                 </div>
-                <div className="text-[11px] text-slate-600 font-medium mt-3 pt-2 border-t border-slate-100 space-y-1">
+                <div className="text-[11px] text-slate-600 font-medium mt-3 pt-2 border-t border-amber-200/70 space-y-1">
                   <div className="flex justify-between">
-                    <span className="text-slate-400 font-normal">Total ACS Cohort</span>
+                    <span className="text-slate-600 font-normal">Total ACS Cohort</span>
                     <span className="font-bold text-slate-800">{displayStemiRecords + displayNstemiRecords}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-400 font-normal">Cumulative Spend</span>
+                    <span className="text-slate-600 font-normal">Cumulative Spend</span>
                     <span className="font-bold text-slate-800">{formatLakhOrCr(displayTotalCumulativeCost)}</span>
                   </div>
                 </div>
@@ -3693,22 +3479,22 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
             </div>
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
               {/* NEW GRAPH 1: Visual Cost Component Donut / Composition Bar (Cath Lab vs Drugs vs Beds vs Labs) */}
-              <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
+              <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <span className="text-[11px] font-bold tracking-wider text-slate-700 uppercase">
+                    <span className="text-[11px] font-bold tracking-wider text-amber-900 uppercase">
                       COST COMPONENT COMPOSITION (CATH LAB VS DRUGS VS BEDS VS LABS)
                     </span>
-                    <span className="text-[10px] font-bold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-md">
-                      Total {formatLakhOrCr(displayTotalCumulativeCost)}
+                    <span className="text-[10px] font-bold text-blue-700 bg-white/85 border border-amber-200 px-2 py-0.5 rounded-md">
+                      Total {formatLakhOrCr(activeCostComponentComposition.reduce((s, c) => s + (c.amount || 0), 0))}
                     </span>
                   </div>
-                  <p className="text-[10px] text-slate-400 mb-3">
+                  <p className="text-[10px] text-slate-500 mb-3">
                     Hospitalization billing breakdown across {activeBilledAcsCount} billed ACS admissions
                   </p>
 
                   {/* Composition Stacked Bar */}
-                  <div className="w-full h-4 rounded-full overflow-hidden flex shadow-inner bg-slate-100 mb-4">
+                  <div className="w-full h-4 rounded-full overflow-hidden flex shadow-inner bg-white/80 mb-4">
                     {activeCostComponentComposition.map((comp, idx) => (
                       <div
                         key={idx}
@@ -3720,7 +3506,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                   </div>
 
                   {/* Donut + Breakdown List */}
-                  <div className="flex flex-col sm:flex-row items-center gap-4">
+                  <div className="flex flex-col sm:flex-row items-center gap-4 bg-white/85 rounded-xl p-3 border border-amber-200/70">
                     <div className="h-48 w-48 shrink-0">
                       <ResponsiveContainer width="100%" height="100%">
                         <PieChart>
@@ -3763,21 +3549,21 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
               </div>
 
               {/* NEW GRAPH 2: Cost by Culprit Vessel & Procedural Acuity (LAD vs RCA vs LCx vs Multivessel) */}
-              <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
+              <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <span className="text-[11px] font-bold tracking-wider text-slate-700 uppercase">
+                    <span className="text-[11px] font-bold tracking-wider text-amber-900 uppercase">
                       COST BY CULPRIT VESSEL &amp; PROCEDURAL ACUITY
                     </span>
-                    <span className="text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md">
+                    <span className="text-[10px] font-bold text-amber-800 bg-white/85 border border-amber-200 px-2 py-0.5 rounded-md">
                       LAD · RCA · LCx · Multivessel
                     </span>
                   </div>
-                  <p className="text-[10px] text-slate-400 mb-3">
+                  <p className="text-[10px] text-slate-500 mb-3">
                     Average billed cost per case stratified by culprit coronary anatomy and PAMI vs Non-PAMI acuity
                   </p>
 
-                  <div className="h-52 w-full">
+                  <div className="h-52 w-full bg-white/85 rounded-xl p-2 border border-amber-200/70">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={activeCostByCulpritVessel} margin={{ top: 18, right: 15, left: 0, bottom: 5 }}>
                         <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
@@ -3802,9 +3588,9 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                   </div>
 
                   {/* Case Count & PAMI Acuity Pills */}
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3 pt-2 border-t border-slate-100">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3 pt-2 border-t border-amber-200/70">
                     {activeCostByCulpritVessel.slice(0, 4).map((v, idx) => (
-                      <div key={idx} className="bg-slate-50 rounded-xl p-2 border border-slate-100 text-[10.5px]">
+                      <div key={idx} className="bg-white/85 rounded-xl p-2 border border-amber-200/70 text-[10.5px]">
                         <div className="font-bold text-slate-800">{v.vessel}</div>
                         <div className="text-slate-500 mt-0.5">{v.count} pts · {v.pamiPct}% PAMI</div>
                       </div>
@@ -3817,21 +3603,21 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
               </div>
 
               {/* NEW GRAPH 3: Risk-Adjusted Cost by TIMI Risk Tier (Low vs Medium vs High Risk) */}
-              <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
+              <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <span className="text-[11px] font-bold tracking-wider text-slate-700 uppercase">
+                    <span className="text-[11px] font-bold tracking-wider text-amber-900 uppercase">
                       RISK-ADJUSTED COST BY TIMI RISK TIER
                     </span>
-                    <span className="text-[10px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-md">
+                    <span className="text-[10px] font-bold text-rose-700 bg-white/85 border border-amber-200 px-2 py-0.5 rounded-md">
                       Low · Medium · High Risk
                     </span>
                   </div>
-                  <p className="text-[10px] text-slate-400 mb-3">
+                  <p className="text-[10px] text-slate-500 mb-3">
                     Average hospitalization cost across Low, Medium, and High TIMI clinical risk tiers (STEMI &amp; NSTEMI)
                   </p>
 
-                  <div className="h-52 w-full">
+                  <div className="h-52 w-full bg-white/85 rounded-xl p-2 border border-amber-200/70">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={activeCostByTimiTier} margin={{ top: 18, right: 15, left: 0, bottom: 5 }}>
                         <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
@@ -3856,9 +3642,9 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                   </div>
 
                   {/* Tier Summary Badges */}
-                  <div className="grid grid-cols-3 gap-2 mt-3 pt-2 border-t border-slate-100">
+                  <div className="grid grid-cols-3 gap-2 mt-3 pt-2 border-t border-amber-200/70">
                     {activeCostByTimiTier.map((t, idx) => (
-                      <div key={idx} className="bg-slate-50 rounded-xl p-2 border border-slate-100 text-[10.5px]">
+                      <div key={idx} className="bg-white/85 rounded-xl p-2 border border-amber-200/70 text-[10.5px]">
                         <div className="font-bold text-slate-800">{t.tier}</div>
                         <div className="text-slate-500 mt-0.5">{t.count} pts · {formatLakhOrCr(t.totalCost)}</div>
                       </div>
@@ -3871,21 +3657,21 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
               </div>
 
               {/* NEW GRAPH 4: Average Cost & Revenue Realization by Payer Scheme (Insurance vs Arogyasree vs Govt vs Cash) */}
-              <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
+              <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <span className="text-[11px] font-bold tracking-wider text-slate-700 uppercase">
+                    <span className="text-[11px] font-bold tracking-wider text-amber-900 uppercase">
                       AVG COST &amp; REVENUE REALIZATION BY PAYER SCHEME
                     </span>
-                    <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
+                    <span className="text-[10px] font-bold text-emerald-700 bg-white/85 border border-amber-200 px-2 py-0.5 rounded-md">
                       Insurance · Arogyasree · Govt · Cash
                     </span>
                   </div>
-                  <p className="text-[10px] text-slate-400 mb-3">
+                  <p className="text-[10px] text-slate-500 mb-3">
                     Average cost per admission (bars) vs cumulative revenue realized (line) across payer schemes
                   </p>
 
-                  <div className="h-52 w-full">
+                  <div className="h-52 w-full bg-white/85 rounded-xl p-2 border border-amber-200/70">
                     <ResponsiveContainer width="100%" height="100%">
                       <ComposedChart data={activeCostAndRevenueByPayer} margin={{ top: 18, right: 15, left: 0, bottom: 5 }}>
                         <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
@@ -3910,9 +3696,9 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                   </div>
 
                   {/* Payer Summary Strip */}
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3 pt-2 border-t border-slate-100">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3 pt-2 border-t border-amber-200/70">
                     {activeCostAndRevenueByPayer.map((p, idx) => (
-                      <div key={idx} className="bg-slate-50 rounded-xl p-2 border border-slate-100 text-[10.5px]">
+                      <div key={idx} className="bg-white/85 rounded-xl p-2 border border-amber-200/70 text-[10.5px]">
                         <div className="font-bold text-slate-800 flex items-center gap-1.5">
                           <span className="w-2 h-2 rounded-full" style={{ backgroundColor: p.color }}></span>
                           <span>{p.scheme}</span>
@@ -3939,11 +3725,11 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
             </div>
 
             {/* Cost per admission trend bar (COMPLETE WORKING LINE CHART) */}
-            <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs mb-5">
-              <span className="text-[11px] font-bold tracking-wider text-slate-400 uppercase">COST PER ADMISSION TREND (MONTHLY STEMI VS NSTEMI)</span>
-              <p className="text-xs text-slate-500 mt-0.5 mb-2">Average billed cost per admission across months</p>
+            <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-5 shadow-2xs mb-5">
+              <span className="text-[11px] font-bold tracking-wider text-amber-900 uppercase">COST PER ADMISSION TREND (MONTHLY STEMI VS NSTEMI)</span>
+              <p className="text-xs text-slate-600 mt-0.5 mb-2">Average billed cost per admission across months</p>
 
-              <div className="h-48 w-full">
+              <div className="h-48 w-full bg-white/85 rounded-xl p-2 border border-amber-200/70">
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={monthlyTrends}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
@@ -3960,16 +3746,16 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
               {/* Panel 1: Cost of Care Breakdown (ACS) */}
-              <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs">
+              <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-5 shadow-2xs">
                 <div className="flex justify-between items-center mb-1">
-                  <span className="text-[11px] font-bold tracking-wider text-slate-400 uppercase">COST OF CARE BREAKDOWN (ACS)</span>
-                  <span className="text-[10px] font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-md">
+                  <span className="text-[11px] font-bold tracking-wider text-amber-900 uppercase">COST OF CARE BREAKDOWN (ACS)</span>
+                  <span className="text-[10px] font-bold text-blue-700 bg-white/85 border border-amber-200 px-2 py-0.5 rounded-md">
                     Cumulative {displayCombinedCost}
                   </span>
                 </div>
-                <p className="text-[10px] text-slate-400 mb-3">Reconciliation across {filteredStemiCohort.length + filteredNstemiCohort.length} ACS admissions with hospital billing</p>
+                <p className="text-[10px] text-slate-500 mb-3">Reconciliation across {activeBilledAcsCount} billed ACS admissions (of {filteredStemiCohort.length + filteredNstemiCohort.length} total ACS)</p>
 
-                <div className="overflow-x-auto">
+                <div className="overflow-x-auto bg-white/85 rounded-xl p-2.5 border border-amber-200/70">
                   <table className="w-full text-xs">
                     <thead>
                       <tr className="border-b border-slate-100 text-slate-400 text-[10px] uppercase font-bold text-left">
@@ -4006,14 +3792,14 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                 </div>
               </div>
 
-              {/* Panel 2: Average Cost per Admission & Payer (REAL RECHARTS GRAPHS) */}
-              <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
+              {/* Panel 2: Average Cost per Admission (ACS) & Payer (HF) */}
+              <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between gap-4">
                 <div>
-                  <span className="text-[11px] font-bold tracking-wider text-slate-400 uppercase">AVERAGE COST PER ADMISSION</span>
-                  <p className="text-[10px] text-slate-400 mb-2">STEMI vs NSTEMI by reperfusion strategy (STEMI {displayStemiCost} · NSTEMI {displayNstemiCost})</p>
+                  <span className="text-[11px] font-bold tracking-wider text-amber-900 uppercase">AVERAGE COST PER ADMISSION (ACS)</span>
+                  <p className="text-[10px] text-slate-500 mb-2">STEMI vs NSTEMI by reperfusion strategy (STEMI {displayStemiCost} · NSTEMI {displayNstemiCost})</p>
 
                   {/* Actual Recharts Bar Chart */}
-                  <div className="h-44 w-full">
+                  <div className="h-44 w-full bg-white/85 rounded-xl p-2 border border-amber-200/70">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={activeAverageCostData} margin={{ top: 12, right: 15, left: -5, bottom: 20 }}>
                         <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
@@ -4029,11 +3815,14 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                   </div>
                 </div>
 
-                <div className="mt-4 pt-3 border-t border-slate-100">
-                  <span className="text-[11px] font-bold tracking-wider text-slate-400 uppercase">COST BY PAYER</span>
-                  <p className="text-[10px] text-slate-400 mb-2">Insurance, Arogyasri, Government, Self-Pay distribution</p>
+                <div className="bg-teal-50/90 border border-teal-200 rounded-xl p-3.5">
+                  <div className="flex items-center justify-between gap-2 mb-0.5">
+                    <span className="text-[11px] font-bold tracking-wider text-teal-900 uppercase">PAYER MIX DISTRIBUTION (HF)</span>
+                    <span className="text-[9.5px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-white/85 text-teal-800 border border-teal-200">HF Cohort</span>
+                  </div>
+                  <p className="text-[10px] text-slate-500 mb-2">Insurance, Arogyasri, Government, Self-Pay distribution (HF administrative records)</p>
 
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-3 bg-white/85 rounded-lg p-2 border border-teal-200/60">
                     <div className="h-28 w-28 shrink-0">
                       <ResponsiveContainer width="100%" height="100%">
                         <PieChart>
@@ -4069,39 +3858,38 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                 </div>
               </div>
 
-              {/* Panel 3: Length of Stay & Follow-up Completion (REAL METRICS & BARS) */}
-              <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
+              {/* Panel 3: Length of Stay & Readmission Summary */}
+              <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
                 <div>
-                  <span className="text-[11px] font-bold tracking-wider text-slate-400 uppercase">LENGTH OF STAY</span>
-                  <div className="space-y-2 text-xs mt-3 text-slate-700 font-medium">
-                    <div className="flex justify-between py-1 border-b border-slate-50">
+                  <span className="text-[11px] font-bold tracking-wider text-amber-900 uppercase">LENGTH OF STAY (ACS)</span>
+                  <div className="space-y-2 text-xs mt-3 text-slate-700 font-medium bg-white/85 rounded-xl p-3 border border-amber-200/70">
+                    <div className="flex justify-between py-1 border-b border-slate-100">
                       <span className="text-slate-500">ICCU stay</span>
                       <span className="font-bold text-slate-800">{activeDetailedStayStats.iccuHours}</span>
                     </div>
-                    <div className="flex justify-between py-1 border-b border-slate-50">
+                    <div className="flex justify-between py-1 border-b border-slate-100">
                       <span className="text-slate-500">Step-down ICU</span>
                       <span className="font-bold text-slate-800">{activeDetailedStayStats.stepdownHours}</span>
                     </div>
-                    <div className="flex justify-between py-1 border-b border-slate-50">
+                    <div className="flex justify-between py-1 border-b border-slate-100">
                       <span className="text-slate-500">Floor / General Ward</span>
                       <span className="font-bold text-slate-800">{activeDetailedStayStats.floorDays}</span>
                     </div>
-                    <div className="flex justify-between py-1 border-b border-slate-50">
+                    <div className="flex justify-between py-1 border-b border-slate-100">
                       <span className="text-slate-500">Total Length of Stay</span>
                       <span className="font-bold text-blue-700">{activeDetailedStayStats.totalStayDays}</span>
-                    </div>
-                    <div className="flex justify-between pt-1">
-                      <span className="text-slate-500">HF 30-day readmission rate</span>
-                      <span className="font-bold text-rose-600">{displayHfReadmissionRate}%</span>
                     </div>
                     <div className="flex justify-between pt-1">
                       <span className="text-slate-500">Overall 30-day readmissions</span>
                       <span className="font-bold text-slate-800">{displayTotalReadmissions} ({displayOverallReadmissionRate}%)</span>
                     </div>
                   </div>
+
+                  <div className="mt-3 bg-teal-50/90 border border-teal-200 rounded-xl p-3 text-xs flex items-center justify-between">
+                    <span className="text-teal-900 font-semibold">HF 30-day readmission rate</span>
+                    <span className="font-bold text-rose-600">{displayHfReadmissionRate}%</span>
+                  </div>
                 </div>
-
-
               </div>
             </div>
           </div>

@@ -1371,7 +1371,7 @@ const STEMIForm = forwardRef(function STEMIForm(
       }
       return true;
     }
-  }));  const renderRadio = (field, label, options = ['Yes', 'No', 'Unknown']) => (
+  })); const renderRadio = (field, label, options = ['Yes', 'No', 'Unknown']) => (
     <div className="flex items-center justify-between p-2 bg-white border border-slate-200 rounded-lg">
       <span className="text-[14px] font-normal text-slate-700">{label}</span>
       <div className="flex gap-2.5">
@@ -1393,7 +1393,7 @@ const STEMIForm = forwardRef(function STEMIForm(
                 name={`${field}-${label}`}
                 checked={isSelected}
                 readOnly
-                className="text-red-600 focus:ring-red-500 accent-red-600"
+                className="text-red-600 focus:ring-red-500 accent-red-600 pointer-events-none"
               />
               <span className="text-[14px] font-normal text-slate-800">{opt}</span>
             </label>
@@ -1481,7 +1481,7 @@ const STEMIForm = forwardRef(function STEMIForm(
                     name={`${field}-${label}`}
                     checked={isSelected}
                     readOnly
-                    className="text-red-600 focus:ring-0 focus:outline-none cursor-pointer flex-shrink-0 accent-red-600"
+                    className="text-red-600 focus:ring-0 focus:outline-none cursor-pointer flex-shrink-0 accent-red-600 pointer-events-none"
                   />
                   <span className={`font-semibold ${opt === 'Appropriate' ? 'text-emerald-700' : 'text-slate-600'}`}>{opt}</span>
                 </label>
@@ -1509,7 +1509,7 @@ const STEMIForm = forwardRef(function STEMIForm(
 
   return (
     <div className="space-y-4 text-slate-800 theme-stemi" data-registry="stemi" id="stemiFormBlock">
-      
+
 
       {/* Patient Profile & Administrative Details */}
       <div id="section-1">
@@ -1560,11 +1560,10 @@ const STEMIForm = forwardRef(function STEMIForm(
               <div className="flex justify-between items-center mb-1">
                 <label className={LABEL_STYLES}>IP No:</label>
                 {!readOnly && (
-                  <span className={`text-[10px] select-none ${
-                    Math.max(0, 10 - (formData.ip_no || '').length) <= 3
+                  <span className={`text-[10px] select-none ${Math.max(0, 10 - (formData.ip_no || '').length) <= 3
                       ? 'text-rose-500 font-bold animate-pulse'
                       : 'text-slate-400 font-medium'
-                  }`}>
+                    }`}>
                     {Math.max(0, 10 - (formData.ip_no || '').length)} left
                   </span>
                 )}
@@ -1594,11 +1593,10 @@ const STEMIForm = forwardRef(function STEMIForm(
                     }
                   }}
                   placeholder="E.g. 1"
-                  className={`w-full p-2 border rounded-md font-medium text-slate-900 font-mono pr-8 ${
-                    uniqueErrors.ip_no
+                  className={`w-full p-2 border rounded-md font-medium text-slate-900 font-mono pr-8 ${uniqueErrors.ip_no
                       ? 'border-red-500 bg-red-50/50 focus:border-red-600 focus:ring-red-600 focus:outline-none'
                       : 'border-slate-300 focus:border-red-600 focus:ring-red-600 focus:outline-none'
-                  }`}
+                    }`}
                 />
                 {uniqueLoading.ip_no && (
                   <Loader2 className="w-4 h-4 text-red-500 animate-spin absolute right-2.5 top-2.5" />
@@ -1615,11 +1613,10 @@ const STEMIForm = forwardRef(function STEMIForm(
               <div className="flex justify-between items-center mb-1">
                 <label className={LABEL_STYLES}>ACS No / Registry No:</label>
                 {!readOnly && (
-                  <span className={`text-[10px] select-none ${
-                    Math.max(0, 8 - (formData.acs_no || '').length) <= 2
+                  <span className={`text-[10px] select-none ${Math.max(0, 8 - (formData.acs_no || '').length) <= 2
                       ? 'text-rose-500 font-bold animate-pulse'
                       : 'text-slate-400 font-medium'
-                  }`}>
+                    }`}>
                     {Math.max(0, 8 - (formData.acs_no || '').length)} left
                   </span>
                 )}
@@ -1652,11 +1649,10 @@ const STEMIForm = forwardRef(function STEMIForm(
                     }
                   }}
                   placeholder="ACS.0001"
-                  className={`w-full p-2 border rounded-md font-medium text-slate-900 font-mono pr-8 ${
-                    uniqueErrors.acs_no
+                  className={`w-full p-2 border rounded-md font-medium text-slate-900 font-mono pr-8 ${uniqueErrors.acs_no
                       ? 'border-red-500 bg-red-50/50 focus:border-red-600 focus:ring-red-600 focus:outline-none'
                       : 'border-slate-300 focus:border-red-600 focus:ring-red-600 focus:outline-none'
-                  }`}
+                    }`}
                 />
                 {uniqueLoading.acs_no && (
                   <Loader2 className="w-4 h-4 text-red-500 animate-spin absolute right-2.5 top-2.5" />
@@ -1676,9 +1672,8 @@ const STEMIForm = forwardRef(function STEMIForm(
                 disabled={readOnly}
                 value={formData.admission_date}
                 onChange={(e) => handleChange('admission_date', e.target.value)}
-                className={`w-full p-2 border rounded-md font-medium text-slate-900 ${
-                  formErrors.admission_date ? 'border-red-500 bg-red-50/50 text-red-900 font-semibold' : 'border-slate-300'
-                }`}
+                className={`w-full p-2 border rounded-md font-medium text-slate-900 ${formErrors.admission_date ? 'border-red-500 bg-red-50/50 text-red-900 font-semibold' : 'border-slate-300'
+                  }`}
               />
               {renderFieldError('admission_date')}
             </div>
@@ -1690,9 +1685,8 @@ const STEMIForm = forwardRef(function STEMIForm(
                 value={formData.discharge_date}
                 min={formData.admission_date || undefined}
                 onChange={(e) => handleChange('discharge_date', e.target.value)}
-                className={`w-full p-2 border rounded-md font-medium text-slate-900 ${
-                  formErrors.discharge_date ? 'border-red-500 bg-red-50/50 text-red-900 font-semibold' : 'border-slate-300'
-                }`}
+                className={`w-full p-2 border rounded-md font-medium text-slate-900 ${formErrors.discharge_date ? 'border-red-500 bg-red-50/50 text-red-900 font-semibold' : 'border-slate-300'
+                  }`}
               />
               {renderFieldError('discharge_date')}
             </div>
@@ -1729,7 +1723,7 @@ const STEMIForm = forwardRef(function STEMIForm(
                 className={INPUT_DISABLED_STYLES}
               />
             </div>
-          
+
             {/* Admission Type & Reason for Admission/Readmission */}
             <div className="col-span-full grid grid-cols-1 md:grid-cols-2 gap-4 pt-3 mt-1 border-t border-slate-100">
               <div>
@@ -1746,7 +1740,7 @@ const STEMIForm = forwardRef(function STEMIForm(
                       disabled={readOnly}
                       checked={formData.admission_type === 'Admission'}
                       onChange={() => handleAdmissionTypeChange('Admission')}
-                      className="w-4 h-4 text-red-600 border-slate-300 focus:ring-red-500 cursor-pointer"
+                      className="w-4 h-4 text-red-600 border-slate-300 focus:ring-red-500 cursor-pointer pointer-events-none"
                     />
                     <span className="text-xs md:text-sm font-medium text-slate-800">Admission</span>
                   </label>
@@ -1758,7 +1752,7 @@ const STEMIForm = forwardRef(function STEMIForm(
                       disabled={readOnly}
                       checked={formData.admission_type === 'Readmission'}
                       onChange={() => handleAdmissionTypeChange('Readmission')}
-                      className="w-4 h-4 text-red-600 border-slate-300 focus:ring-red-500 cursor-pointer"
+                      className="w-4 h-4 text-red-600 border-slate-300 focus:ring-red-500 cursor-pointer pointer-events-none"
                     />
                     <span className="text-xs md:text-sm font-medium text-slate-800">Readmission</span>
                   </label>
@@ -1779,13 +1773,12 @@ const STEMIForm = forwardRef(function STEMIForm(
                   disabled={readOnly || !formData.admission_type}
                   value={formData.admission_reason || ''}
                   onChange={(e) => handleChange('admission_reason', e.target.value)}
-                  className={`w-full p-2 border rounded-md text-xs md:text-sm font-medium transition-all mt-1 ${
-                    !formData.admission_type
+                  className={`w-full p-2 border rounded-md text-xs md:text-sm font-medium transition-all mt-1 ${!formData.admission_type
                       ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
                       : readOnly
                         ? 'bg-slate-50 border-slate-200 text-slate-900 cursor-default opacity-100'
                         : 'bg-white border-slate-300 text-slate-900 focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-red-500'
-                  }`}
+                    }`}
                 >
                   <option value="">{formData.admission_type ? '-- Select Reason --' : (readOnly ? '— None Selected —' : '-- Select Admission Type First --')}</option>
                   {formData.admission_reason && ![
@@ -1804,8 +1797,8 @@ const STEMIForm = forwardRef(function STEMIForm(
                     'Syncope / Bradyarrhythmia',
                     'Uncontrolled Hypertension'
                   ].includes(formData.admission_reason) && (
-                    <option value={formData.admission_reason}>{formData.admission_reason}</option>
-                  )}
+                      <option value={formData.admission_reason}>{formData.admission_reason}</option>
+                    )}
                   <option value="Heart Failure Exacerbation">Heart Failure Exacerbation / Volume Overload</option>
                   <option value="Recurrent Angina / Ischemia">Recurrent Angina / Ischemia</option>
                   <option value="Arrhythmia">Arrhythmia (VT/VF/AF)</option>
@@ -1851,11 +1844,10 @@ const STEMIForm = forwardRef(function STEMIForm(
                 <div className="flex justify-between items-center mb-1">
                   <label className="form-field-label">Any other</label>
                   {!readOnly && (
-                    <span className={`text-[10px] select-none ${
-                      Math.max(0, 255 - (formData.other_background || '').length) <= 5
+                    <span className={`text-[10px] select-none ${Math.max(0, 255 - (formData.other_background || '').length) <= 5
                         ? 'text-rose-500 font-bold animate-pulse'
                         : 'text-slate-400 font-medium'
-                    }`}>
+                      }`}>
                       {Math.max(0, 255 - (formData.other_background || '').length)} left
                     </span>
                   )}
@@ -1889,9 +1881,8 @@ const STEMIForm = forwardRef(function STEMIForm(
                     disabled={readOnly}
                     value={formData.pulse_rate}
                     onChange={(e) => handleChange('pulse_rate', e.target.value)}
-                    className={`w-full p-2 border rounded-md font-bold ${
-                      formErrors.pulse_rate ? 'border-red-500 bg-red-50/50 text-red-900' : 'border-slate-300'
-                    }`}
+                    className={`w-full p-2 border rounded-md font-bold ${formErrors.pulse_rate ? 'border-red-500 bg-red-50/50 text-red-900' : 'border-slate-300'
+                      }`}
                   />
                   {renderFieldError('pulse_rate')}
                   <ClinicalMetricBadge metricId="pulse_rate" value={formData.pulse_rate} />
@@ -1903,9 +1894,8 @@ const STEMIForm = forwardRef(function STEMIForm(
                     disabled={readOnly}
                     value={formData.systolic_bp}
                     onChange={(e) => handleChange('systolic_bp', e.target.value)}
-                    className={`w-full p-2 border rounded-md font-bold ${
-                      formErrors.systolic_bp ? 'border-red-500 bg-red-50/50 text-red-900' : 'border-slate-300'
-                    }`}
+                    className={`w-full p-2 border rounded-md font-bold ${formErrors.systolic_bp ? 'border-red-500 bg-red-50/50 text-red-900' : 'border-slate-300'
+                      }`}
                   />
                   {renderFieldError('systolic_bp')}
                   <ClinicalMetricBadge metricId="systolic_bp" value={formData.systolic_bp} />
@@ -1917,9 +1907,8 @@ const STEMIForm = forwardRef(function STEMIForm(
                     disabled={readOnly}
                     value={formData.diastolic_bp}
                     onChange={(e) => handleChange('diastolic_bp', e.target.value)}
-                    className={`w-full p-2 border rounded-md font-bold ${
-                      formErrors.diastolic_bp ? 'border-red-500 bg-red-50/50 text-red-900' : 'border-slate-300'
-                    }`}
+                    className={`w-full p-2 border rounded-md font-bold ${formErrors.diastolic_bp ? 'border-red-500 bg-red-50/50 text-red-900' : 'border-slate-300'
+                      }`}
                   />
                   {renderFieldError('diastolic_bp')}
                   <ClinicalMetricBadge metricId="diastolic_bp" value={formData.diastolic_bp} />
@@ -1996,7 +1985,7 @@ const STEMIForm = forwardRef(function STEMIForm(
                       name="treatment_strategy"
                       checked={isSelected}
                       readOnly
-                      className="text-red-600 focus:ring-red-500 accent-red-600"
+                      className="text-red-600 focus:ring-red-500 accent-red-600 pointer-events-none"
                     />
                     <span>{op.label}</span>
                   </label>
@@ -2023,11 +2012,10 @@ const STEMIForm = forwardRef(function STEMIForm(
                   <div className="flex justify-between items-center mb-1">
                     <label className="form-field-label">Segment:</label>
                     {!readOnly && (
-                      <span className={`text-[10px] select-none ${
-                        Math.max(0, 100 - (formData.vessel_segment || '').length) <= 5
+                      <span className={`text-[10px] select-none ${Math.max(0, 100 - (formData.vessel_segment || '').length) <= 5
                           ? 'text-rose-500 font-bold animate-pulse'
                           : 'text-slate-400 font-medium'
-                      }`}>
+                        }`}>
                         {Math.max(0, 100 - (formData.vessel_segment || '').length)} left
                       </span>
                     )}
@@ -2063,7 +2051,7 @@ const STEMIForm = forwardRef(function STEMIForm(
                             name="thrombosuction_done"
                             checked={isSelected}
                             readOnly
-                            className="text-red-600 focus:ring-red-500 accent-red-600"
+                            className="text-red-600 focus:ring-red-500 accent-red-600 pointer-events-none"
                           />
                           <span>{opt}</span>
                         </label>
@@ -2122,7 +2110,7 @@ const STEMIForm = forwardRef(function STEMIForm(
                             name="stent_type"
                             checked={isSelected}
                             readOnly
-                            className="text-red-600 focus:ring-red-500 accent-red-600"
+                            className="text-red-600 focus:ring-red-500 accent-red-600 pointer-events-none"
                           />
                           <span>{opt}</span>
                         </label>
@@ -2183,7 +2171,7 @@ const STEMIForm = forwardRef(function STEMIForm(
                               name="timi_flow"
                               checked={isSelected}
                               readOnly
-                              className="text-red-600 focus:ring-red-500 accent-red-600"
+                              className="text-red-600 focus:ring-red-500 accent-red-600 pointer-events-none"
                             />
                             <span>{grade}</span>
                           </label>
@@ -2263,11 +2251,10 @@ const STEMIForm = forwardRef(function STEMIForm(
                   <div className="flex justify-between items-center mb-1">
                     <label className="form-field-label">Dose:</label>
                     {!readOnly && (
-                      <span className={`text-[10px] select-none ${
-                        Math.max(0, 100 - (formData.thrombolysis_dose || '').length) <= 5
+                      <span className={`text-[10px] select-none ${Math.max(0, 100 - (formData.thrombolysis_dose || '').length) <= 5
                           ? 'text-rose-500 font-bold animate-pulse'
                           : 'text-slate-400 font-medium'
-                      }`}>
+                        }`}>
                         {Math.max(0, 100 - (formData.thrombolysis_dose || '').length)} left
                       </span>
                     )}
@@ -2313,7 +2300,7 @@ const STEMIForm = forwardRef(function STEMIForm(
                           name="heparin_strategy"
                           checked={isSelected}
                           readOnly
-                          className="text-red-600 focus:ring-red-500 accent-red-600"
+                          className="text-red-600 focus:ring-red-500 accent-red-600 pointer-events-none"
                         />
                         <span>{op}</span>
                       </label>
@@ -2345,7 +2332,7 @@ const STEMIForm = forwardRef(function STEMIForm(
                             name="statin_dose"
                             checked={isSelected}
                             readOnly
-                            className="text-red-600 focus:ring-red-500 accent-red-600"
+                            className="text-red-600 focus:ring-red-500 accent-red-600 pointer-events-none"
                           />
                           <span>{dose}</span>
                         </label>
@@ -2358,11 +2345,10 @@ const STEMIForm = forwardRef(function STEMIForm(
                 <div className="flex justify-between items-center mb-1">
                   <label className="form-field-label">Any Other</label>
                   {!readOnly && (
-                    <span className={`text-[10px] select-none ${
-                      Math.max(0, 255 - (formData.other_drugs || '').length) <= 5
+                    <span className={`text-[10px] select-none ${Math.max(0, 255 - (formData.other_drugs || '').length) <= 5
                         ? 'text-rose-500 font-bold animate-pulse'
                         : 'text-slate-400 font-medium'
-                    }`}>
+                      }`}>
                       {Math.max(0, 255 - (formData.other_drugs || '').length)} left
                     </span>
                   )}
@@ -2404,11 +2390,10 @@ const STEMIForm = forwardRef(function STEMIForm(
               <div className="flex justify-between items-center mb-1">
                 <label className="form-field-label">Others</label>
                 {!readOnly && (
-                  <span className={`text-[10px] select-none ${
-                    Math.max(0, 255 - (formData.diagnostic_other || '').length) <= 5
+                  <span className={`text-[10px] select-none ${Math.max(0, 255 - (formData.diagnostic_other || '').length) <= 5
                       ? 'text-rose-500 font-bold animate-pulse'
                       : 'text-slate-400 font-medium'
-                  }`}>
+                    }`}>
                     {Math.max(0, 255 - (formData.diagnostic_other || '').length)} left
                   </span>
                 )}
@@ -2425,291 +2410,290 @@ const STEMIForm = forwardRef(function STEMIForm(
 
             <div id="section-10" className="space-y-4 pt-2">
               <div className="font-bold text-slate-800 border-t border-slate-200 pt-3 text-sm">REPORTS              {/* ECG */}
-              <div className="p-3.5 bg-white border border-slate-200 rounded-xl space-y-3">
-                <span className="font-bold text-slate-800 text-xs block border-b pb-1">ECG:</span>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="p-3.5 bg-white border border-slate-200 rounded-xl space-y-3">
+                  <span className="font-bold text-slate-800 text-xs block border-b pb-1">ECG:</span>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="form-field-label">HR (bpm):</label>
+                      <input
+                        type="number"
+                        disabled={readOnly}
+                        value={formData.ecg_heart_rate}
+                        onChange={(e) => handleChange('ecg_heart_rate', e.target.value)}
+                        className="w-full p-2 border border-slate-300 rounded-md focus:border-red-600 focus:ring-red-600 focus:outline-none font-bold"
+                      />
+                      <ClinicalMetricBadge metricId="ecg_heart_rate" value={formData.ecg_heart_rate} />
+                    </div>
+                    <div>
+                      <label className="form-field-label">AV Block:</label>
+                      <div className="flex flex-wrap gap-2.5 mt-1.5">
+                        {['None', '1-degree', '2-degree', 'CHB'].map(opt => {
+                          const isSelected = formData.av_block === opt;
+                          return (
+                            <label
+                              key={opt}
+                              onClick={(e) => {
+                                if (readOnly) return;
+                                e.preventDefault();
+                                handleToggleRadio('av_block', opt);
+                              }}
+                              className="flex items-center gap-1.5 cursor-pointer select-none"
+                            >
+                              <input
+                                type="radio"
+                                disabled={readOnly}
+                                name="av_block"
+                                checked={isSelected}
+                                readOnly
+                                className="text-red-600 focus:ring-red-500 accent-red-600 pointer-events-none"
+                              />
+                              <span>{opt}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                    <div>
+                      <label className="form-field-label">BBB:</label>
+                      <div className="flex flex-wrap gap-2.5 mt-1.5">
+                        {['RBBB', 'LBBB', 'Indeterminate', 'None'].map(opt => {
+                          const isSelected = formData.bbb === opt;
+                          return (
+                            <label
+                              key={opt}
+                              onClick={(e) => {
+                                if (readOnly) return;
+                                e.preventDefault();
+                                handleToggleRadio('bbb', opt);
+                              }}
+                              className="flex items-center gap-1.5 cursor-pointer select-none"
+                            >
+                              <input
+                                type="radio"
+                                disabled={readOnly}
+                                name="bbb"
+                                checked={isSelected}
+                                readOnly
+                                className="text-red-600 focus:ring-red-500 accent-red-600 pointer-events-none"
+                              />
+                              <span>{opt}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                    <div>
+                      <label className="form-field-label">Q waves:</label>
+                      <div className="grid grid-cols-2 gap-1.5 mt-1">
+                        {['None', 'Inferior', 'Antero-septal', 'Anterior', 'Anterolateral', 'Lateral'].map(loc => {
+                          const key = `qwaves_${loc.toLowerCase().replace('-', '')}`;
+                          return (
+                            <label key={loc} className="flex items-center gap-1 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                disabled={readOnly}
+                                checked={formData[key] || false}
+                                onChange={(e) => handleChange(key, e.target.checked)}
+                                className="rounded text-red-600 focus:ring-red-500 accent-red-600"
+                              />
+                              <span className="text-[10px] font-medium">{loc}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                    <div>
+                      <label className="form-field-label">ST depression:</label>
+                      <div className="grid grid-cols-2 gap-1.5 mt-1">
+                        {['None', 'Inferior', 'Antero-septal', 'Anterior', 'Anterolateral', 'Lateral'].map(loc => {
+                          const key = `st_depression_${loc.toLowerCase().replace('-', '')}`;
+                          return (
+                            <label key={loc} className="flex items-center gap-1 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                disabled={readOnly}
+                                checked={formData[key] || false}
+                                onChange={(e) => handleChange(key, e.target.checked)}
+                                className="rounded text-red-600 focus:ring-red-500 accent-red-600"
+                              />
+                              <span className="text-[10px] font-medium">{loc}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                    <div>
+                      <label className="form-field-label">T inversion:</label>
+                      <div className="grid grid-cols-2 gap-1.5 mt-1">
+                        {['None', 'Inferior', 'Antero-septal', 'Anterior', 'Anterolateral', 'Lateral'].map(loc => {
+                          const key = `t_inversion_${loc.toLowerCase().replace('-', '')}`;
+                          return (
+                            <label key={loc} className="flex items-center gap-1 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                disabled={readOnly}
+                                checked={formData[key] || false}
+                                onChange={(e) => handleChange(key, e.target.checked)}
+                                className="rounded text-red-600 focus:ring-red-500 accent-red-600"
+                              />
+                              <span className="text-[10px] font-medium">{loc}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                    <div>
+                      <label className="form-field-label">Rhythm:</label>
+                      <div className="flex flex-wrap gap-2 mt-1">
+                        {['NSR', 'AF', 'SVT', 'VT', 'VF'].map(r => {
+                          const isSelected = formData.rhythm === r;
+                          return (
+                            <label
+                              key={r}
+                              onClick={(e) => {
+                                if (readOnly) return;
+                                e.preventDefault();
+                                handleToggleRadio('rhythm', r);
+                              }}
+                              className="flex items-center gap-1 cursor-pointer select-none"
+                            >
+                              <input
+                                type="radio"
+                                disabled={readOnly}
+                                name="rhythm"
+                                checked={isSelected}
+                                readOnly
+                                className="text-red-600 focus:ring-red-500 accent-red-600 pointer-events-none"
+                              />
+                              <span>{r}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+
                   <div>
-                    <label className="form-field-label">HR (bpm):</label>
+                    <div className="flex justify-between items-center mb-1">
+                      <label className="form-field-label">Others (ECG):</label>
+                      {!readOnly && (
+                        <span className={`text-[10px] select-none ${Math.max(0, 255 - (formData.ecg_other || '').length) <= 5
+                            ? 'text-rose-500 font-bold animate-pulse'
+                            : 'text-slate-400 font-medium'
+                          }`}>
+                          {Math.max(0, 255 - (formData.ecg_other || '').length)} left
+                        </span>
+                      )}
+                    </div>
                     <input
-                      type="number"
+                      type="text"
                       disabled={readOnly}
-                      value={formData.ecg_heart_rate}
-                      onChange={(e) => handleChange('ecg_heart_rate', e.target.value)}
-                      className="w-full p-2 border border-slate-300 rounded-md focus:border-red-600 focus:ring-red-600 focus:outline-none font-bold"
+                      value={formData.ecg_other || ''}
+                      maxLength={255}
+                      onChange={(e) => handleChange('ecg_other', e.target.value.slice(0, 255))}
+                      placeholder="Specify other ECG findings..."
+                      className="w-full p-2 border border-slate-300 rounded-md focus:border-red-600 focus:ring-red-600 focus:outline-none"
                     />
-                    <ClinicalMetricBadge metricId="ecg_heart_rate" value={formData.ecg_heart_rate} />
-                  </div>
-                  <div>
-                    <label className="form-field-label">AV Block:</label>
-                    <div className="flex flex-wrap gap-2.5 mt-1.5">
-                      {['None', '1-degree', '2-degree', 'CHB'].map(opt => {
-                        const isSelected = formData.av_block === opt;
-                        return (
-                          <label
-                            key={opt}
-                            onClick={(e) => {
-                              if (readOnly) return;
-                              e.preventDefault();
-                              handleToggleRadio('av_block', opt);
-                            }}
-                            className="flex items-center gap-1.5 cursor-pointer select-none"
-                          >
-                            <input
-                              type="radio"
-                              disabled={readOnly}
-                              name="av_block"
-                              checked={isSelected}
-                              readOnly
-                              className="text-red-600 focus:ring-red-500 accent-red-600"
-                            />
-                            <span>{opt}</span>
-                          </label>
-                        );
-                      })}
-                    </div>
-                  </div>
-                  <div>
-                    <label className="form-field-label">BBB:</label>
-                    <div className="flex flex-wrap gap-2.5 mt-1.5">
-                      {['RBBB', 'LBBB', 'Indeterminate', 'None'].map(opt => {
-                        const isSelected = formData.bbb === opt;
-                        return (
-                          <label
-                            key={opt}
-                            onClick={(e) => {
-                              if (readOnly) return;
-                              e.preventDefault();
-                              handleToggleRadio('bbb', opt);
-                            }}
-                            className="flex items-center gap-1.5 cursor-pointer select-none"
-                          >
-                            <input
-                              type="radio"
-                              disabled={readOnly}
-                              name="bbb"
-                              checked={isSelected}
-                              readOnly
-                              className="text-red-600 focus:ring-red-500 accent-red-600"
-                            />
-                            <span>{opt}</span>
-                          </label>
-                        );
-                      })}
-                    </div>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-                  <div>
-                    <label className="form-field-label">Q waves:</label>
-                    <div className="grid grid-cols-2 gap-1.5 mt-1">
-                      {['None', 'Inferior', 'Antero-septal', 'Anterior', 'Anterolateral', 'Lateral'].map(loc => {
-                        const key = `qwaves_${loc.toLowerCase().replace('-', '')}`;
-                        return (
-                          <label key={loc} className="flex items-center gap-1 cursor-pointer">
-                            <input
-                              type="checkbox"
-                              disabled={readOnly}
-                              checked={formData[key] || false}
-                              onChange={(e) => handleChange(key, e.target.checked)}
-                              className="rounded text-red-600 focus:ring-red-500 accent-red-600"
-                            />
-                            <span className="text-[10px] font-medium">{loc}</span>
-                          </label>
-                        );
-                      })}
+                {/* Echo */}
+                <div className="p-3.5 bg-white border border-slate-200 rounded-xl space-y-3">
+                  <span className="font-bold text-slate-800 text-xs block border-b pb-1">Echo:</span>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+                    <div>
+                      <label className="form-field-label">EF (%):</label>
+                      <input
+                        type="number"
+                        disabled={readOnly}
+                        value={formData.echo_ef}
+                        onChange={(e) => handleChange('echo_ef', e.target.value)}
+                        className="w-full p-2 border border-slate-300 rounded-md focus:border-red-600 focus:ring-red-600 focus:outline-none font-bold text-slate-900"
+                      />
+                      <ClinicalMetricBadge metricId="echo_ef" value={formData.echo_ef} />
                     </div>
-                  </div>
-                  <div>
-                    <label className="form-field-label">ST depression:</label>
-                    <div className="grid grid-cols-2 gap-1.5 mt-1">
-                      {['None', 'Inferior', 'Antero-septal', 'Anterior', 'Anterolateral', 'Lateral'].map(loc => {
-                        const key = `st_depression_${loc.toLowerCase().replace('-', '')}`;
-                        return (
-                          <label key={loc} className="flex items-center gap-1 cursor-pointer">
-                            <input
-                              type="checkbox"
-                              disabled={readOnly}
-                              checked={formData[key] || false}
-                              onChange={(e) => handleChange(key, e.target.checked)}
-                              className="rounded text-red-600 focus:ring-red-500 accent-red-600"
-                            />
-                            <span className="text-[10px] font-medium">{loc}</span>
-                          </label>
-                        );
-                      })}
+                    <div>
+                      <label className="form-field-label">LV Function:</label>
+                      <div className="flex flex-wrap gap-2.5 mt-1.5">
+                        {['Normal', 'Mild LVD', 'Moderate LVD', 'Severe LVD'].map(opt => {
+                          const isSelected = formData.lv_function === opt;
+                          return (
+                            <label
+                              key={opt}
+                              onClick={(e) => {
+                                if (readOnly) return;
+                                e.preventDefault();
+                                handleToggleRadio('lv_function', opt);
+                              }}
+                              className="flex items-center gap-1 cursor-pointer select-none"
+                            >
+                              <input
+                                type="radio"
+                                disabled={readOnly}
+                                name="lv_function"
+                                checked={isSelected}
+                                readOnly
+                                className="text-red-600 focus:ring-red-500 accent-red-600 pointer-events-none"
+                              />
+                              <span>{opt}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
                     </div>
-                  </div>
-                  <div>
-                    <label className="form-field-label">T inversion:</label>
-                    <div className="grid grid-cols-2 gap-1.5 mt-1">
-                      {['None', 'Inferior', 'Antero-septal', 'Anterior', 'Anterolateral', 'Lateral'].map(loc => {
-                        const key = `t_inversion_${loc.toLowerCase().replace('-', '')}`;
-                        return (
-                          <label key={loc} className="flex items-center gap-1 cursor-pointer">
-                            <input
-                              type="checkbox"
-                              disabled={readOnly}
-                              checked={formData[key] || false}
-                              onChange={(e) => handleChange(key, e.target.checked)}
-                              className="rounded text-red-600 focus:ring-red-500 accent-red-600"
-                            />
-                            <span className="text-[10px] font-medium">{loc}</span>
-                          </label>
-                        );
-                      })}
+                    <div>
+                      <label className="form-field-label">RWMA:</label>
+                      <div className="flex flex-wrap gap-2.5 mt-1.5">
+                        {['LAD', 'RCA', 'LCX'].map(opt => {
+                          const key = `rwma_${opt.toLowerCase()}`;
+                          return (
+                            <label key={opt} className="flex items-center gap-1 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                disabled={readOnly}
+                                checked={formData[key] || false}
+                                onChange={(e) => handleChange(key, e.target.checked)}
+                                className="rounded text-red-600 focus:ring-red-500 accent-red-600"
+                              />
+                              <span>{opt} territory</span>
+                            </label>
+                          );
+                        })}
+                      </div>
                     </div>
-                  </div>
-                  <div>
-                    <label className="form-field-label">Rhythm:</label>
-                    <div className="flex flex-wrap gap-2 mt-1">
-                      {['NSR', 'AF', 'SVT', 'VT', 'VF'].map(r => {
-                        const isSelected = formData.rhythm === r;
-                        return (
-                          <label
-                            key={r}
-                            onClick={(e) => {
-                              if (readOnly) return;
-                              e.preventDefault();
-                              handleToggleRadio('rhythm', r);
-                            }}
-                            className="flex items-center gap-1 cursor-pointer select-none"
-                          >
-                            <input
-                              type="radio"
-                              disabled={readOnly}
-                              name="rhythm"
-                              checked={isSelected}
-                              readOnly
-                              className="text-red-600 focus:ring-red-500 accent-red-600"
-                            />
-                            <span>{r}</span>
-                          </label>
-                        );
-                      })}
+                    <div>
+                      <label className="form-field-label">MR:</label>
+                      <div className="flex flex-wrap gap-2.5 mt-1.5">
+                        {['None', 'Mild', 'Moderate', 'Severe'].map(opt => {
+                          const isSelected = formData.mr_grade === opt;
+                          return (
+                            <label
+                              key={opt}
+                              onClick={(e) => {
+                                if (readOnly) return;
+                                e.preventDefault();
+                                handleToggleRadio('mr_grade', opt);
+                              }}
+                              className="flex items-center gap-1 cursor-pointer select-none"
+                            >
+                              <input
+                                type="radio"
+                                disabled={readOnly}
+                                name="mr_grade"
+                                checked={isSelected}
+                                readOnly
+                                className="text-red-600 focus:ring-red-500 accent-red-600 pointer-events-none"
+                              />
+                              <span>{opt}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
                     </div>
-                  </div>
-                </div>
-
-                <div>
-                  <div className="flex justify-between items-center mb-1">
-                    <label className="form-field-label">Others (ECG):</label>
-                    {!readOnly && (
-                      <span className={`text-[10px] select-none ${
-                        Math.max(0, 255 - (formData.ecg_other || '').length) <= 5
-                          ? 'text-rose-500 font-bold animate-pulse'
-                          : 'text-slate-400 font-medium'
-                      }`}>
-                        {Math.max(0, 255 - (formData.ecg_other || '').length)} left
-                      </span>
-                    )}
-                  </div>
-                  <input
-                    type="text"
-                    disabled={readOnly}
-                    value={formData.ecg_other || ''}
-                    maxLength={255}
-                    onChange={(e) => handleChange('ecg_other', e.target.value.slice(0, 255))}
-                    placeholder="Specify other ECG findings..."
-                    className="w-full p-2 border border-slate-300 rounded-md focus:border-red-600 focus:ring-red-600 focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              {/* Echo */}
-              <div className="p-3.5 bg-white border border-slate-200 rounded-xl space-y-3">
-                <span className="font-bold text-slate-800 text-xs block border-b pb-1">Echo:</span>
-                <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-                  <div>
-                    <label className="form-field-label">EF (%):</label>
-                    <input
-                      type="number"
-                      disabled={readOnly}
-                      value={formData.echo_ef}
-                      onChange={(e) => handleChange('echo_ef', e.target.value)}
-                      className="w-full p-2 border border-slate-300 rounded-md focus:border-red-600 focus:ring-red-600 focus:outline-none font-bold text-slate-900"
-                    />
-                    <ClinicalMetricBadge metricId="echo_ef" value={formData.echo_ef} />
-                  </div>
-                  <div>
-                    <label className="form-field-label">LV Function:</label>
-                    <div className="flex flex-wrap gap-2.5 mt-1.5">
-                      {['Normal', 'Mild LVD', 'Moderate LVD', 'Severe LVD'].map(opt => {
-                        const isSelected = formData.lv_function === opt;
-                        return (
-                          <label
-                            key={opt}
-                            onClick={(e) => {
-                              if (readOnly) return;
-                              e.preventDefault();
-                              handleToggleRadio('lv_function', opt);
-                            }}
-                            className="flex items-center gap-1 cursor-pointer select-none"
-                          >
-                            <input
-                              type="radio"
-                              disabled={readOnly}
-                              name="lv_function"
-                              checked={isSelected}
-                              readOnly
-                              className="text-red-600 focus:ring-red-500 accent-red-600"
-                            />
-                            <span>{opt}</span>
-                          </label>
-                        );
-                      })}
-                    </div>
-                  </div>
-                  <div>
-                    <label className="form-field-label">RWMA:</label>
-                    <div className="flex flex-wrap gap-2.5 mt-1.5">
-                      {['LAD', 'RCA', 'LCX'].map(opt => {
-                        const key = `rwma_${opt.toLowerCase()}`;
-                        return (
-                          <label key={opt} className="flex items-center gap-1 cursor-pointer">
-                            <input
-                              type="checkbox"
-                              disabled={readOnly}
-                              checked={formData[key] || false}
-                              onChange={(e) => handleChange(key, e.target.checked)}
-                              className="rounded text-red-600 focus:ring-red-500 accent-red-600"
-                            />
-                            <span>{opt} territory</span>
-                          </label>
-                        );
-                      })}
-                    </div>
-                  </div>
-                  <div>
-                    <label className="form-field-label">MR:</label>
-                    <div className="flex flex-wrap gap-2.5 mt-1.5">
-                      {['None', 'Mild', 'Moderate', 'Severe'].map(opt => {
-                        const isSelected = formData.mr_grade === opt;
-                        return (
-                          <label
-                            key={opt}
-                            onClick={(e) => {
-                              if (readOnly) return;
-                              e.preventDefault();
-                              handleToggleRadio('mr_grade', opt);
-                            }}
-                            className="flex items-center gap-1 cursor-pointer select-none"
-                          >
-                            <input
-                              type="radio"
-                              disabled={readOnly}
-                              name="mr_grade"
-                              checked={isSelected}
-                              readOnly
-                              className="text-red-600 focus:ring-red-500 accent-red-600"
-                            />
-                            <span>{opt}</span>
-                          </label>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </div>          </div>
+                  </div>          </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                   <div>
@@ -2777,11 +2761,10 @@ const STEMIForm = forwardRef(function STEMIForm(
                   <div className="flex justify-between items-center mb-1">
                     <label className="form-field-label">Others (Echo):</label>
                     {!readOnly && (
-                      <span className={`text-[10px] select-none ${
-                        Math.max(0, 255 - (formData.echo_other || '').length) <= 5
+                      <span className={`text-[10px] select-none ${Math.max(0, 255 - (formData.echo_other || '').length) <= 5
                           ? 'text-rose-500 font-bold animate-pulse'
                           : 'text-slate-400 font-medium'
-                      }`}>
+                        }`}>
                         {Math.max(0, 255 - (formData.echo_other || '').length)} left
                       </span>
                     )}
@@ -2830,11 +2813,10 @@ const STEMIForm = forwardRef(function STEMIForm(
                     <div className="flex justify-between items-center mb-1">
                       <label className="form-field-label">Trop-I (ng/ml):</label>
                       {!readOnly && (
-                        <span className={`text-[10px] select-none ${
-                          Math.max(0, 50 - (formData.troponin_i || '').length) <= 5
+                        <span className={`text-[10px] select-none ${Math.max(0, 50 - (formData.troponin_i || '').length) <= 5
                             ? 'text-rose-500 font-bold animate-pulse'
                             : 'text-slate-400 font-medium'
-                        }`}>
+                          }`}>
                           {Math.max(0, 50 - (formData.troponin_i || '').length)} left
                         </span>
                       )}
@@ -2853,11 +2835,10 @@ const STEMIForm = forwardRef(function STEMIForm(
                     <div className="flex justify-between items-center mb-1">
                       <label className="form-field-label">CPK (U/L):</label>
                       {!readOnly && (
-                        <span className={`text-[10px] select-none ${
-                          Math.max(0, 50 - (formData.cpk || '').length) <= 5
+                        <span className={`text-[10px] select-none ${Math.max(0, 50 - (formData.cpk || '').length) <= 5
                             ? 'text-rose-500 font-bold animate-pulse'
                             : 'text-slate-400 font-medium'
-                        }`}>
+                          }`}>
                           {Math.max(0, 50 - (formData.cpk || '').length)} left
                         </span>
                       )}
@@ -2876,11 +2857,10 @@ const STEMIForm = forwardRef(function STEMIForm(
                     <div className="flex justify-between items-center mb-1">
                       <label className="form-field-label">CK-MB (U/L):</label>
                       {!readOnly && (
-                        <span className={`text-[10px] select-none ${
-                          Math.max(0, 50 - (formData.ck_mb || '').length) <= 5
+                        <span className={`text-[10px] select-none ${Math.max(0, 50 - (formData.ck_mb || '').length) <= 5
                             ? 'text-rose-500 font-bold animate-pulse'
                             : 'text-slate-400 font-medium'
-                        }`}>
+                          }`}>
                           {Math.max(0, 50 - (formData.ck_mb || '').length)} left
                         </span>
                       )}
@@ -2949,9 +2929,8 @@ const STEMIForm = forwardRef(function STEMIForm(
                             e.preventDefault();
                             handleToggleRadio('angiogram_done', optVal);
                           }}
-                          className={`flex items-center gap-1.5 px-2.5 py-1 rounded cursor-pointer transition-colors ${
-                            isChecked ? 'bg-red-50 text-red-700 font-semibold border border-red-200' : 'hover:bg-slate-50'
-                          } ${readOnly ? 'cursor-not-allowed opacity-75' : ''}`}
+                          className={`flex items-center gap-1.5 px-2.5 py-1 rounded cursor-pointer transition-colors ${isChecked ? 'bg-red-50 text-red-700 font-semibold border border-red-200' : 'hover:bg-slate-50'
+                            } ${readOnly ? 'cursor-not-allowed opacity-75' : ''}`}
                         >
                           <input
                             type="radio"
@@ -2980,9 +2959,8 @@ const STEMIForm = forwardRef(function STEMIForm(
                               e.preventDefault();
                               handleToggleRadio('angiogram_finding', opt);
                             }}
-                            className={`flex items-center gap-1.5 px-2.5 py-1 bg-white border rounded-lg cursor-pointer transition-colors ${
-                              isChecked ? 'bg-red-50 border-red-300 text-red-700 font-semibold' : 'border-slate-200 hover:bg-slate-50'
-                            } ${readOnly ? 'cursor-not-allowed opacity-75' : ''}`}
+                            className={`flex items-center gap-1.5 px-2.5 py-1 bg-white border rounded-lg cursor-pointer transition-colors ${isChecked ? 'bg-red-50 border-red-300 text-red-700 font-semibold' : 'border-slate-200 hover:bg-slate-50'
+                              } ${readOnly ? 'cursor-not-allowed opacity-75' : ''}`}
                           >
                             <input
                               type="radio"
@@ -3014,11 +2992,10 @@ const STEMIForm = forwardRef(function STEMIForm(
               <div className="flex justify-between items-center mb-1">
                 <label className="form-field-label">Other</label>
                 {!readOnly && (
-                  <span className={`text-[10px] select-none ${
-                    Math.max(0, 255 - (formData.other_procedure || '').length) <= 5
+                  <span className={`text-[10px] select-none ${Math.max(0, 255 - (formData.other_procedure || '').length) <= 5
                       ? 'text-rose-500 font-bold animate-pulse'
                       : 'text-slate-400 font-medium'
-                  }`}>
+                    }`}>
                     {Math.max(0, 255 - (formData.other_procedure || '').length)} left
                   </span>
                 )}
@@ -3055,11 +3032,10 @@ const STEMIForm = forwardRef(function STEMIForm(
               <div className="flex justify-between items-center mb-1">
                 <label className="form-field-label">Any other</label>
                 {!readOnly && (
-                  <span className={`text-[10px] select-none ${
-                    Math.max(0, 255 - (formData.outcome_other || '').length) <= 5
+                  <span className={`text-[10px] select-none ${Math.max(0, 255 - (formData.outcome_other || '').length) <= 5
                       ? 'text-rose-500 font-bold animate-pulse'
                       : 'text-slate-400 font-medium'
-                  }`}>
+                    }`}>
                     {Math.max(0, 255 - (formData.outcome_other || '').length)} left
                   </span>
                 )}
@@ -3106,9 +3082,8 @@ const STEMIForm = forwardRef(function STEMIForm(
                             e.preventDefault();
                             handleToggleRadio('discharge_statin_dose', dose);
                           }}
-                          className={`flex items-center gap-1 px-2 py-1 rounded border text-xs cursor-pointer transition-colors ${
-                            isChecked ? 'bg-red-50 border-red-300 text-red-700 font-semibold' : 'border-slate-200 hover:bg-slate-50'
-                          } ${readOnly ? 'cursor-not-allowed opacity-75' : ''}`}
+                          className={`flex items-center gap-1 px-2 py-1 rounded border text-xs cursor-pointer transition-colors ${isChecked ? 'bg-red-50 border-red-300 text-red-700 font-semibold' : 'border-slate-200 hover:bg-slate-50'
+                            } ${readOnly ? 'cursor-not-allowed opacity-75' : ''}`}
                         >
                           <input
                             type="radio"
@@ -3129,11 +3104,10 @@ const STEMIForm = forwardRef(function STEMIForm(
                 <div className="flex justify-between items-center mb-1">
                   <label className="form-field-label">Any Other</label>
                   {!readOnly && (
-                    <span className={`text-[10px] select-none ${
-                      Math.max(0, 255 - (formData.discharge_other_medication || '').length) <= 5
+                    <span className={`text-[10px] select-none ${Math.max(0, 255 - (formData.discharge_other_medication || '').length) <= 5
                         ? 'text-rose-500 font-bold animate-pulse'
                         : 'text-slate-400 font-medium'
-                    }`}>
+                      }`}>
                       {Math.max(0, 255 - (formData.discharge_other_medication || '').length)} left
                     </span>
                   )}
@@ -3315,8 +3289,8 @@ const STEMIForm = forwardRef(function STEMIForm(
                       : costSum;
 
                     const roundedVal = Math.round(valToUse * 100) / 100;
-                    return roundedVal > 0 
-                      ? roundedVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) 
+                    return roundedVal > 0
+                      ? roundedVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
                       : '0.00';
                   })()}
                 </span>
@@ -3349,9 +3323,8 @@ const STEMIForm = forwardRef(function STEMIForm(
                       return (
                         <th
                           key={key}
-                          className={`p-2.5 border border-slate-200 text-center transition-all ${
-                            isEnabled ? 'bg-red-50/60 border-red-200' : 'bg-slate-100/70 text-slate-400'
-                          }`}
+                          className={`p-2.5 border border-slate-200 text-center transition-all ${isEnabled ? 'bg-red-50/60 border-red-200' : 'bg-slate-100/70 text-slate-400'
+                            }`}
                         >
                           <div className="flex flex-col items-center gap-1.5">
                             <label className="flex items-center gap-1.5 cursor-pointer select-none">
@@ -3414,9 +3387,8 @@ const STEMIForm = forwardRef(function STEMIForm(
                     {['1m', '3m', '6m', '12m'].map(t => (
                       <td
                         key={t}
-                        className={`p-2 border border-slate-200 text-center transition-opacity ${
-                          !formData[`enabled_${t}`] ? 'bg-slate-50/70 opacity-30 pointer-events-none' : 'bg-white'
-                        }`}
+                        className={`p-2 border border-slate-200 text-center transition-opacity ${!formData[`enabled_${t}`] ? 'bg-slate-50/70 opacity-30 pointer-events-none' : 'bg-white'
+                          }`}
                       >
                         <select
                           disabled={readOnly || !formData[`enabled_${t}`]}
@@ -3437,9 +3409,8 @@ const STEMIForm = forwardRef(function STEMIForm(
                     {['1m', '3m', '6m', '12m'].map(t => (
                       <td
                         key={t}
-                        className={`p-2 border border-slate-200 text-center transition-opacity ${
-                          !formData[`enabled_${t}`] ? 'bg-slate-50/70 opacity-30 pointer-events-none' : 'bg-white'
-                        }`}
+                        className={`p-2 border border-slate-200 text-center transition-opacity ${!formData[`enabled_${t}`] ? 'bg-slate-50/70 opacity-30 pointer-events-none' : 'bg-white'
+                          }`}
                       >
                         <select
                           disabled={readOnly || !formData[`enabled_${t}`]}
@@ -3463,9 +3434,8 @@ const STEMIForm = forwardRef(function STEMIForm(
                     {['1m', '3m', '6m', '12m'].map(t => (
                       <td
                         key={t}
-                        className={`p-2 border border-slate-200 text-center transition-opacity ${
-                          !formData[`enabled_${t}`] ? 'bg-slate-50/70 opacity-30 pointer-events-none' : 'bg-white'
-                        }`}
+                        className={`p-2 border border-slate-200 text-center transition-opacity ${!formData[`enabled_${t}`] ? 'bg-slate-50/70 opacity-30 pointer-events-none' : 'bg-white'
+                          }`}
                       >
                         <input
                           type="number"
@@ -3485,9 +3455,8 @@ const STEMIForm = forwardRef(function STEMIForm(
                     {['1m', '3m', '6m', '12m'].map(t => (
                       <td
                         key={t}
-                        className={`p-2 border border-slate-200 text-center transition-opacity ${
-                          !formData[`enabled_${t}`] ? 'bg-slate-50/70 opacity-30 pointer-events-none' : 'bg-white'
-                        }`}
+                        className={`p-2 border border-slate-200 text-center transition-opacity ${!formData[`enabled_${t}`] ? 'bg-slate-50/70 opacity-30 pointer-events-none' : 'bg-white'
+                          }`}
                       >
                         <select
                           disabled={readOnly || !formData[`enabled_${t}`]}
@@ -3508,9 +3477,8 @@ const STEMIForm = forwardRef(function STEMIForm(
                     {['1m', '3m', '6m', '12m'].map(t => (
                       <td
                         key={t}
-                        className={`p-2 border border-slate-200 text-center transition-opacity ${
-                          !formData[`enabled_${t}`] ? 'bg-slate-50/70 opacity-30 pointer-events-none' : 'bg-white'
-                        }`}
+                        className={`p-2 border border-slate-200 text-center transition-opacity ${!formData[`enabled_${t}`] ? 'bg-slate-50/70 opacity-30 pointer-events-none' : 'bg-white'
+                          }`}
                       >
                         <select
                           disabled={readOnly || !formData[`enabled_${t}`]}
@@ -3540,9 +3508,8 @@ const STEMIForm = forwardRef(function STEMIForm(
                       {['1m', '3m', '6m', '12m'].map(t => (
                         <td
                           key={t}
-                          className={`p-2 border border-slate-200 text-center transition-opacity ${
-                            !formData[`enabled_${t}`] ? 'bg-slate-50/70 opacity-30 pointer-events-none' : 'bg-white'
-                          }`}
+                          className={`p-2 border border-slate-200 text-center transition-opacity ${!formData[`enabled_${t}`] ? 'bg-slate-50/70 opacity-30 pointer-events-none' : 'bg-white'
+                            }`}
                         >
                           <select
                             disabled={readOnly || !formData[`enabled_${t}`]}
@@ -3564,9 +3531,8 @@ const STEMIForm = forwardRef(function STEMIForm(
                     {['1m', '3m', '6m', '12m'].map(t => (
                       <td
                         key={t}
-                        className={`p-2 border border-slate-200 text-center transition-opacity ${
-                          !formData[`enabled_${t}`] ? 'bg-slate-50/70 opacity-30 pointer-events-none' : 'bg-white'
-                        }`}
+                        className={`p-2 border border-slate-200 text-center transition-opacity ${!formData[`enabled_${t}`] ? 'bg-slate-50/70 opacity-30 pointer-events-none' : 'bg-white'
+                          }`}
                       >
                         <input
                           type="text"
@@ -3604,11 +3570,10 @@ const STEMIForm = forwardRef(function STEMIForm(
                         e.preventDefault();
                         handleToggleRadio('visit_mode', mode);
                       }}
-                      className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-xs font-medium cursor-pointer transition-all ${
-                        formData.visit_mode === mode
+                      className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-xs font-medium cursor-pointer transition-all ${formData.visit_mode === mode
                           ? 'bg-red-50 border-red-500 text-red-950 font-semibold shadow-xs'
                           : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
-                      } ${readOnly ? 'cursor-not-allowed opacity-75' : ''}`}
+                        } ${readOnly ? 'cursor-not-allowed opacity-75' : ''}`}
                     >
                       <input
                         type="radio"

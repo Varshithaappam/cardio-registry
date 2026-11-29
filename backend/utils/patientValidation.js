@@ -164,6 +164,14 @@ function normalizePatientInput(body = {}) {
         : null;
     const merged_into_patient_id = body.merged_into_patient_id ? parseInt(body.merged_into_patient_id, 10) : null;
 
+    if (patient_status === "DECEASED" && date_of_death) {
+        const dodStr = String(date_of_death).split('T')[0];
+        const todayStr = new Date().toISOString().split('T')[0];
+        if (dodStr > todayStr) {
+            throw new Error("Date of death cannot be in the future.");
+        }
+    }
+
     if (!patient_name) {
         throw new Error("Patient name is required.");
     }

@@ -1,7 +1,7 @@
 /**
  * Validation Utility for CARE Registry Form fields & MS SQL Database Alignment
  */
-import { formatDateForDatabase } from './dateUtils';
+import { formatDateForDatabase, getLocalDateString } from './dateUtils';
 
 /**
  * Clinical Range Thresholds for Vitals Metrics
@@ -152,6 +152,26 @@ export const validateField = (fieldName, value) => {
     return { isValid: true, error: null, warning: null, status: 'Normal', color: 'text-green-600 font-bold' };
   }
 
+  if (normField === 'pastmiyearsago' || normField === 'pastmiyears') {
+    const num = Number(strVal);
+    if (isNaN(num) || num >= 125 || num < 0) {
+      return { isValid: false, error: 'Must be less than 125 years.', warning: null, status: 'Invalid', color: 'text-red-500 font-bold' };
+    }
+    return { isValid: true, error: null, warning: null, status: 'Normal', color: 'text-green-600 font-bold' };
+  }
+
+  if (['dateofdeath', 'macedeathdate', 'deathdate'].includes(normField)) {
+    let dateStr = strVal;
+    if (/^\d{2}[-/]\d{2}[-/]\d{4}$/.test(strVal)) {
+      dateStr = formatDateForDatabase(strVal);
+    }
+    const todayStr = getLocalDateString();
+    if (dateStr && dateStr > todayStr) {
+      return { isValid: false, error: 'Date of death cannot be in the future.', warning: null, status: 'Invalid', color: 'text-red-500 font-bold' };
+    }
+    return { isValid: true, error: null, warning: null, status: 'Normal', color: 'text-green-600 font-bold' };
+  }
+
   if ((normField.includes('relationship') || normField === 'caregiverrel') && strVal.length > 30) {
     return { isValid: false, error: 'Max 30 characters allowed.', warning: null, status: 'Invalid', color: 'text-red-500 font-bold' };
   }
@@ -218,6 +238,28 @@ export const validateHFForm = (formData = {}, isDraft = false) => {
 
   if (formData.vUnableToWeigh !== 'Yes' && (!formData.vWeight || String(formData.vWeight).trim() === '')) {
     errors.vWeight = 'Weight is required unless unable to weigh is selected.';
+  }
+
+  if (isYes(formData.history_past_mi) && formData.past_mi_years_ago !== undefined && formData.past_mi_years_ago !== null && String(formData.past_mi_years_ago).trim() !== '') {
+    const years = Number(formData.past_mi_years_ago);
+    if (isNaN(years) || years >= 125 || years < 0) {
+      errors.pastMiYearsAgo = 'Must be less than 125 years.';
+    }
+  }
+
+  const maceDeath = formData.maceDeath || formData.mace_death || formData.finalAssessment?.maceDeath;
+  const maceDeathDate = formData.maceDeathDate || formData.death_date || formData.finalAssessment?.maceDeathDate;
+  if (isYes(maceDeath) && maceDeathDate) {
+    const todayStr = getLocalDateString();
+    let dateStr = String(maceDeathDate).trim();
+    if (/^\d{2}[-/]\d{2}[-/]\d{4}$/.test(dateStr)) {
+      dateStr = formatDateForDatabase(dateStr);
+    } else if (dateStr.includes('T')) {
+      dateStr = dateStr.split('T')[0];
+    }
+    if (dateStr > todayStr) {
+      errors.maceDeathDate = 'Date of death cannot be in the future.';
+    }
   }
 
   const isValid = Object.keys(errors).length === 0;

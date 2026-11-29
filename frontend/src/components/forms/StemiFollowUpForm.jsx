@@ -243,6 +243,14 @@ export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onS
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (formData.is_deceased === 'Yes' && formData.date_of_death) {
+      const todayStr = getLocalDateString();
+      const parsedDeathDate = String(formData.date_of_death).split('T')[0];
+      if (parsedDeathDate > todayStr) {
+        alert('Date of death cannot be in the future.');
+        return;
+      }
+    }
     setSubmitting(true);
     try {
       if (onSave) {
@@ -842,6 +850,8 @@ export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onS
                   <label className="form-field-label">Date of Death</label>
                   <input
                     type="date"
+                    disabled={readOnly}
+                    max={getLocalDateString()}
                     value={formData.date_of_death}
                     onChange={(e) => setFormData({ ...formData, date_of_death: e.target.value })}
                     className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg"

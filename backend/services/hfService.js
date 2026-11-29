@@ -240,6 +240,12 @@ async function saveHfAssessment(data, userId = 1) {
         await hfModel.insertHfAdministrative(conn, withHfId(adminData));
 
         // 3. Insert hf_initial_assessment
+        if (data.past_mi_years_ago !== undefined && data.past_mi_years_ago !== null && String(data.past_mi_years_ago).trim() !== '') {
+            const parsedYears = Number(data.past_mi_years_ago);
+            if (!isNaN(parsedYears) && (parsedYears >= 125 || parsedYears < 0)) {
+                throw new Error("Years since past MI must be less than 125 years.");
+            }
+        }
         const initialData = {
             assessed_by: assessed_by,
             assessment_date: toSqlDate(data.assessmentDate),
@@ -307,6 +313,15 @@ async function saveHfAssessment(data, userId = 1) {
         await hfModel.insertHfInitialAssessment(conn, withHfId(initialData));
 
         // 4. Insert hf_final_clinical_assessment
+        // Validate Date of Death cannot be in the future
+        if (data.finalAssessment?.maceDeath === 'Yes' && data.finalAssessment?.maceDeathDate) {
+            const deathStr = String(data.finalAssessment.maceDeathDate).split('T')[0];
+            const todayStr = new Date().toISOString().split('T')[0];
+            if (deathStr > todayStr) {
+                throw new Error("Date of death cannot be in the future.");
+            }
+        }
+
         const finalData = {
             hfref: (data.typeOfHF && (data.typeOfHF === 'HFrEF (HF with reduced EF)' || data.typeOfHF.includes('reduced'))) || (data.finalAssessment?.finalTypeOfHF && (data.finalAssessment.finalTypeOfHF === 'HFrEF (HF with reduced EF)' || data.finalAssessment.finalTypeOfHF.includes('reduced'))) ? 'Yes' : 'No',
             hfpef: (data.typeOfHF && (data.typeOfHF === 'HFpEF (HF with preserved EF)' || data.typeOfHF.includes('preserved'))) || (data.finalAssessment?.finalTypeOfHF && (data.finalAssessment.finalTypeOfHF === 'HFpEF (HF with preserved EF)' || data.finalAssessment.finalTypeOfHF.includes('preserved'))) ? 'Yes' : 'No',

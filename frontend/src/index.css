@@ -195,6 +195,7 @@ input[type="radio"] {
   outline: none !important;
   box-shadow: none !important;
   transition: border-color 0.15s ease-in-out;
+  pointer-events: none; /* Passes click through to parent label so clicking circle activates selection */
 }
 
 input[type="radio"]::before {

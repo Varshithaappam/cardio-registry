@@ -85,7 +85,7 @@ export default function RadioGroup({
                 value={optionValue}
                 checked={isChecked}
                 readOnly
-                className={`${checkRadioStyle} rounded-full shrink-0`}
+                className={`${checkRadioStyle} rounded-full shrink-0 pointer-events-none`}
                 disabled={readOnly}
               />
               <span className="truncate">{optionLabel}</span>

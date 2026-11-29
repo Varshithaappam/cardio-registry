@@ -794,6 +794,14 @@ const saveDetailedAcsRecord = async (transaction, reqBody, type, pid, finalTaskI
   let ipNo = parseSqlString(reqBody.ip_no, 50, null);
   let acsNo = parseSqlString(reqBody.acs_no, 50, null);
 
+  const dateOfDeathVal = parseSqlDate(reqBody.date_of_death);
+  if (dateOfDeathVal) {
+    const today = new Date().toISOString().split('T')[0];
+    if (dateOfDeathVal > today) {
+      throw new Error("Date of death cannot be in the future.");
+    }
+  }
+
   if ((!admDate || !disDate || !ipNo || !acsNo) && resolvedId) {
     const adminDatesRes = await transaction.request()
       .input('recId', db.sql.Int, resolvedId)
@@ -1349,6 +1357,14 @@ const postLog = async (req, res) => {
       // Step 3: Record into hf_followup_records if table exists in database
       if (isDetailedHf) {
         try {
+          const hfDateOfDeathVal = parseSqlDate(req.body.date_of_death);
+          if (hfDateOfDeathVal) {
+            const today = new Date().toISOString().split('T')[0];
+            if (hfDateOfDeathVal > today) {
+              throw new Error("Date of death cannot be in the future.");
+            }
+          }
+
           // Resolve admission and discharge dates if missing in payload
           let admDate = parseSqlDate(req.body.date_of_admission);
           let disDate = parseSqlDate(req.body.date_of_discharge);
