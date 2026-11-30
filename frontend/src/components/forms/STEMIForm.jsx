@@ -371,6 +371,7 @@ const STEMIForm = forwardRef(function STEMIForm(
 
     // Section 12: Outcomes
     death: editingRecord?.death || null,
+    death_date: (editingRecord?.death_date || editingRecord?.outcomes?.death_date) ? String(editingRecord?.death_date || editingRecord?.outcomes?.death_date).split('T')[0] : '',
     stemi_for_nonstemi: editingRecord?.stemi_for_nonstemi || null,
     remi_for_stemi: editingRecord?.remi_for_stemi || null,
     revascularization_recurrent_ischemia: editingRecord?.revascularization_recurrent_ischemia || null,
@@ -662,6 +663,7 @@ const STEMIForm = forwardRef(function STEMIForm(
       other_procedure: 'Thrombosuction & Primary PCI to LAD',
 
       death: 'No',
+      death_date: '',
       stemi_for_nonstemi: 'No',
       remi_for_stemi: 'No',
       revascularization_recurrent_ischemia: 'No',
@@ -822,6 +824,26 @@ const STEMIForm = forwardRef(function STEMIForm(
         updated.none = value ? (value === 'None' ? 'Yes' : 'No') : null;
       }
 
+      if (field === 'death') {
+        if (sanitizedVal === 'Yes') {
+          if (!updated.death_date) {
+            const todayStr = new Date().toISOString().split('T')[0];
+            const defaultDate = updated.discharge_date || todayStr;
+            updated.death_date = defaultDate > todayStr ? todayStr : defaultDate;
+          }
+        } else {
+          updated.death_date = '';
+        }
+      }
+
+      if (field === 'death_date') {
+        const todayStr = new Date().toISOString().split('T')[0];
+        if (sanitizedVal && sanitizedVal > todayStr) {
+          alert('Date of death cannot be in the future.');
+          updated.death_date = todayStr;
+        }
+      }
+
       if (field === 'admission_date' || field === 'discharge_date') {
         const base = updated.discharge_date || updated.admission_date;
         if (base) {
@@ -861,13 +883,32 @@ const STEMIForm = forwardRef(function STEMIForm(
       setFormData((prev) => {
         const nextType = editingRecord?.admission_type ?? editingRecord?.admissionType ?? prev.admission_type ?? '';
         const nextReason = editingRecord?.admission_reason ?? editingRecord?.admissionReason ?? prev.admission_reason ?? '';
-        if (prev.admission_type === nextType && prev.admission_reason === nextReason) {
+
+        const recDeath = editingRecord?.death ?? editingRecord?.outcomes?.death;
+        const nextDeath = (recDeath === 'Yes' || recDeath === '1' || recDeath === 1 || recDeath === true)
+          ? 'Yes'
+          : (recDeath === 'No' || recDeath === '0' || recDeath === 0 || recDeath === false)
+            ? 'No'
+            : (recDeath ?? prev.death ?? null);
+
+        const rawDeathDate = editingRecord?.death_date || editingRecord?.outcomes?.death_date || editingRecord?.date_of_death || editingRecord?.dateOfDeath;
+        const nextDeathDate = rawDeathDate ? String(rawDeathDate).split('T')[0] : (prev.death_date || '');
+
+        if (
+          prev.admission_type === nextType &&
+          prev.admission_reason === nextReason &&
+          prev.death === nextDeath &&
+          prev.death_date === nextDeathDate
+        ) {
           return prev;
         }
+
         return {
           ...prev,
           admission_type: nextType,
-          admission_reason: nextReason
+          admission_reason: nextReason,
+          death: nextDeath,
+          death_date: nextDeathDate
         };
       });
     }
@@ -1201,6 +1242,7 @@ const STEMIForm = forwardRef(function STEMIForm(
       other_procedure: formData.other_procedure || null,
 
       death: formData.death,
+      death_date: formData.death === 'Yes' ? (formData.death_date || null) : null,
       stemi_for_nonstemi: formData.stemi_for_nonstemi,
       remi_for_stemi: formData.remi_for_stemi,
       revascularization_recurrent_ischemia: formData.revascularization_recurrent_ischemia,
@@ -1361,6 +1403,18 @@ const STEMIForm = forwardRef(function STEMIForm(
             discharge_date: 'Discharge date must be greater than admission date'
           }));
           alert('Form submission blocked: Date of Discharge must be greater than Date of Admission.');
+          return false;
+        }
+      }
+      if (formData.death === 'Yes' && formData.death_date) {
+        const todayStr = new Date().toISOString().split('T')[0];
+        const parsedDeathDate = String(formData.death_date).split('T')[0];
+        if (parsedDeathDate > todayStr) {
+          setFormErrors(prev => ({
+            ...prev,
+            death_date: 'Date of death cannot be in the future.'
+          }));
+          alert('Form submission blocked: Date of death cannot be in the future.');
           return false;
         }
       }
@@ -3018,8 +3072,31 @@ const STEMIForm = forwardRef(function STEMIForm(
         <SectionCard title="Out-comes">
           <div className="space-y-4 text-xs">
             <div className="font-bold text-slate-800 text-sm">Clinical:</div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 border p-3 rounded-xl bg-white shadow-sm">
-              {renderRadio('death', 'Death', ['Yes', 'No'])}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 items-start border p-3 rounded-xl bg-white shadow-sm">
+              <div className="flex flex-col gap-2">
+                {renderRadio('death', 'Death', ['Yes', 'No'])}
+                {(formData.death === 'Yes' || formData.death === '1' || formData.death === 1 || formData.death === true) && (
+                  <div className="flex items-center justify-between p-2 bg-rose-50/80 border border-rose-200 rounded-lg animate-fadeIn">
+                    <label className="text-[13px] font-medium text-rose-800 whitespace-nowrap mr-2">Date of Death:</label>
+                    {readOnly ? (
+                      <span className="font-semibold text-rose-900 text-xs px-2 py-1 bg-white border border-rose-200 rounded">
+                        {formData.death_date ? String(formData.death_date).split('T')[0] : 'Recorded (Date not specified)'}
+                      </span>
+                    ) : (
+                      <input
+                        type="date"
+                        disabled={readOnly}
+                        value={formData.death_date ? String(formData.death_date).split('T')[0] : ''}
+                        max={new Date().toISOString().split('T')[0]}
+                        onChange={(e) => handleChange('death_date', e.target.value)}
+                        className={`p-1 px-2 text-xs bg-white border rounded-md focus:outline-none w-full max-w-[150px] ${
+                          formErrors.death_date ? 'border-rose-500 ring-1 ring-rose-500' : 'border-slate-300 focus:border-red-600 focus:ring-1 focus:ring-red-600'
+                        }`}
+                      />
+                    )}
+                  </div>
+                )}
+              </div>
               {renderRadio('stemi_for_nonstemi', 'STEMI for NONSTEMI subjects', ['Yes', 'No'])}
               {renderRadio('remi_for_stemi', 'Re-MI for STEMI subjects', ['Yes', 'No'])}
               {renderRadio('revascularization_recurrent_ischemia', 'Revascularization for recurrent ischemia', ['Yes', 'No'])}

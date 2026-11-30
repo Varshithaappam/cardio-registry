@@ -41,16 +41,16 @@ async function registerPatient(req, res) {
         const user = getAuthenticatedUser(req);
         const userId = user.userId || user.id || 1;
         const userName = user.username || user.name || `User_${userId}`;
-        const confirmOverride = req.query.confirm_no_existing_match === 'true' || 
-                                req.body.confirm_no_existing_match === true ||
-                                req.body.force_create === true;
+        const confirmOverride = req.query.confirm_no_existing_match === 'true' ||
+            req.body.confirm_no_existing_match === true ||
+            req.body.force_create === true;
 
         // If clinical safety override is confirmed (Force Register as New Record)
         if (confirmOverride) {
             const stagingId = req.body.staging_id || await patientService.getOrCreatePatientStaging(req.body, userName);
             const newPatient = await patientService.registerPatient(req.body, userId);
             await patientService.updatePatientStaging(stagingId, 'RESOLVED', 'MANUAL_CREATED', newPatient.reg_patient_id);
-            
+
             // Determine existing matched patient ID if not passed in payload
             let existingMatchedId = req.body.matched_patient_id || req.body.candidate_patient_id || req.body.target_patient_id || null;
             if (!existingMatchedId) {
@@ -150,7 +150,7 @@ async function verifyPatient(req, res) {
     try {
         const user = getAuthenticatedUser(req);
         const stagingId = req.body.staging_id || null;
-        
+
         // Perform fuzzy identity resolution
         const result = await patientService.verifyPatientIdentity(req.body, user, stagingId);
 
@@ -446,6 +446,49 @@ async function getLongitudinalDossier(req, res) {
     }
 }
 
+/**
+ * Get Patient Vital Status (Alive vs Deceased Context)
+ */
+async function getPatientVitalStatus(req, res) {
+    try {
+        const id = Number(req.params.id);
+        const vitalStatus = await patientService.getPatientVitalStatus(id);
+        return res.status(200).json({
+            success: true,
+            data: vitalStatus
+        });
+    } catch (error) {
+        return handlePatientError(res, error, "Get Patient Vital Status");
+    }
+}
+
+/**
+ * Rectify / Revert an erroneous death marking to ACTIVE with justification audit
+ */
+async function rectifyDeathStatus(req, res) {
+    try {
+        const id = Number(req.params.id);
+        const user = getAuthenticatedUser(req);
+        const userId = user.userId || user.id || 1;
+        const userName = user.username || user.name || 'User';
+        const reason = req.body?.reason || req.body?.justification;
+
+        const result = await patientService.rectifyPatientDeathStatus(id, {
+            reason,
+            userId,
+            username: userName
+        });
+
+        return res.status(200).json({
+            success: true,
+            message: result.message,
+            data: result
+        });
+    } catch (error) {
+        return handlePatientError(res, error, "Rectify Patient Death Status");
+    }
+}
+
 module.exports = {
     registerPatient,
     resolveStaging,
@@ -463,6 +506,8 @@ module.exports = {
     getHfSheet1Export,
     getStemiCohort,
     getNstemiCohort,
-    getLongitudinalDossier
+    getLongitudinalDossier,
+    getPatientVitalStatus,
+    rectifyDeathStatus
 };
 

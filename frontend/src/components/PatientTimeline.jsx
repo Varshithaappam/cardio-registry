@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  ArrowLeft, Plus, Activity, Heart, Stethoscope, Scissors, FileText, 
-  Clock, ShieldAlert, CheckCircle, ChevronRight, RefreshCw, Calendar, 
-  MapPin, AlertCircle, Edit, Trash2, Eye, User, Briefcase, GraduationCap, Shield
+import {
+  ArrowLeft, Plus, Activity, Heart, Stethoscope, Scissors, FileText,
+  Clock, ShieldAlert, CheckCircle, ChevronRight, RefreshCw, Calendar,
+  MapPin, AlertCircle, Edit, Trash2, Eye, User, Briefcase, GraduationCap, Shield,
+  RotateCcw
 } from 'lucide-react';
 import { calculateDataQualityScore } from '../data/mockPatients';
 import HFHistoryList from './HFHistoryList';
@@ -12,6 +13,7 @@ import RegisterNewPatient from './RegisterNewPatient';
 import LongitudinalCaseSummary from './LongitudinalCaseSummary';
 import AuditLogViewer from './hf/AuditLogViewer';
 import AuditTimeline from './AuditTimeline';
+import DeceasedPatientNoticeModal from './modals/DeceasedPatientNoticeModal';
 import api from '../../api/axios';
 import { formatDateForDisplay, formatDateTimeForDisplay } from '../utils/dateUtils';
 
@@ -49,6 +51,7 @@ export default function PatientTimeline({ record, onBack, onAddEventClick, onEdi
   const [isEditingPatient, setIsEditingPatient] = useState(false);
   const [isAuditViewerExpanded, setIsAuditViewerExpanded] = useState(false);
   const [counts, setCounts] = useState({ hfCount: 0, stemiCount: 0, nstemiCount: 0 });
+  const [isDeceasedNoticeModalOpen, setIsDeceasedNoticeModalOpen] = useState(false);
 
   useEffect(() => {
     if (record?.patient?.id) {
@@ -100,13 +103,41 @@ export default function PatientTimeline({ record, onBack, onAddEventClick, onEdi
     }
   }, [activeTab, targetPatientId, record, isAuthorizedForAudit]);
 
-  const targetHfId = record?.hf_id || 
-                     record?.patient?.hf_id || 
-                     (record?.hfAssessments && record.hfAssessments.length > 0 ? (record.hfAssessments[0].hf_id || record.hfAssessments[0].id) : null) || 
-                     record?.patient?.id;
+  const targetHfId = record?.hf_id ||
+    record?.patient?.hf_id ||
+    (record?.hfAssessments && record.hfAssessments.length > 0 ? (record.hfAssessments[0].hf_id || record.hfAssessments[0].id) : null) ||
+    record?.patient?.id;
 
-  const patientStatus = (record?.patient?.patient_status || record?.patient?.status || 'ACTIVE').toUpperCase();
-  const isInactiveOrDeceased = ['INACTIVE', 'DECEASED'].includes(patientStatus);
+  const [vitalStatusInfo, setVitalStatusInfo] = useState(null);
+
+  const fetchVitalStatus = () => {
+    if (!targetPatientId) return;
+    api.get(`/patients/${targetPatientId}/vital-status`)
+      .then(res => {
+        if (res.data && res.data.success) {
+          setVitalStatusInfo(res.data.data);
+        }
+      })
+      .catch(err => console.error("Error fetching patient vital status:", err));
+  };
+
+  useEffect(() => {
+    fetchVitalStatus();
+  }, [targetPatientId, record]);
+
+  const isDeceased = Boolean(
+    vitalStatusInfo?.isDeceased ||
+    record?.patient?.is_deceased ||
+    (record?.patient?.patient_status || '').toUpperCase() === 'DECEASED' ||
+    (record?.patient?.status || '').toUpperCase() === 'DECEASED'
+  );
+
+  const deceasedRegistry = vitalStatusInfo?.sourceRegistry || record?.patient?.deceased_registry || 'Heart Failure Registry';
+  const deceasedRecordId = vitalStatusInfo?.recordId || record?.patient?.deceased_record_id;
+  const deceasedDate = vitalStatusInfo?.dateOfDeath || record?.patient?.date_of_death || record?.patient?.dateOfDeath;
+
+  const patientStatus = isDeceased ? 'DECEASED' : (record?.patient?.patient_status || record?.patient?.status || 'ACTIVE').toUpperCase();
+  const isInactiveOrDeceased = ['INACTIVE', 'DECEASED'].includes(patientStatus) || isDeceased;
 
   if (!record || !record.patient) {
     return (
@@ -147,7 +178,7 @@ export default function PatientTimeline({ record, onBack, onAddEventClick, onEdi
     ...(record.acsEvents || []).map(e => {
       const type = e.type || 'STEMI';
       const baseAcs = e.acs_no ? String(e.acs_no).trim() : `ACS.${String(e.id).padStart(4, '0')}`;
-      const formattedRecordId = type === 'STEMI' 
+      const formattedRecordId = type === 'STEMI'
         ? (/^STEMI-/i.test(baseAcs) ? baseAcs : `STEMI-${baseAcs}`)
         : (/^NSTEMI-/i.test(baseAcs) ? baseAcs : `NSTEMI-${baseAcs}`);
       const admDate = e.admission_date || e.event_date || e.createdAt;
@@ -207,7 +238,7 @@ export default function PatientTimeline({ record, onBack, onAddEventClick, onEdi
 
   return (
     <div className="space-y-6">
-      
+
       {/* Top Header & Actions Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-4 rounded-xl shadow-sm border border-slate-200">
         <div className="flex items-center gap-3">
@@ -233,14 +264,14 @@ export default function PatientTimeline({ record, onBack, onAddEventClick, onEdi
             <span>Edit Patient Info</span>
           </button>
           <button
-            disabled={isInactiveOrDeceased}
-            onClick={isInactiveOrDeceased ? undefined : onAddEventClick}
-            className={`px-4 py-2 rounded-lg text-xs font-bold transition-all shadow-sm flex items-center gap-2 ${
-              isInactiveOrDeceased
-                ? 'bg-slate-100 text-slate-400 border border-slate-300 cursor-not-allowed opacity-60 pointer-events-none'
-                : 'bg-blue-600 hover:bg-blue-700 text-white cursor-pointer'
-            }`}
-            title={isInactiveOrDeceased ? `Patient is ${patientStatus}. Adding new forms is disabled.` : 'Add Clinical Event'}
+            onClick={isInactiveOrDeceased ? (patientStatus === 'DECEASED' ? () => setIsDeceasedNoticeModalOpen(true) : undefined) : onAddEventClick}
+            className={`px-4 py-2 rounded-lg text-xs font-bold transition-all shadow-sm flex items-center gap-2 cursor-pointer ${isInactiveOrDeceased
+                ? (patientStatus === 'DECEASED'
+                  ? 'bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-300'
+                  : 'bg-slate-100 text-slate-400 border border-slate-300 cursor-not-allowed opacity-60 pointer-events-none')
+                : 'bg-blue-600 hover:bg-blue-700 text-white'
+              }`}
+            title={isInactiveOrDeceased ? `Patient is ${patientStatus}. Click to view notice & rectify.` : 'Add Clinical Event'}
           >
             <Plus className="w-4 h-4" />
             <span>ADD CLINICAL EVENT</span>
@@ -265,7 +296,7 @@ export default function PatientTimeline({ record, onBack, onAddEventClick, onEdi
       {/* Patient Master Demographics Card */}
       <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 space-y-6 relative overflow-hidden">
         <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-blue-500 via-teal-500 to-purple-500"></div>
-        
+
         {/* Core Title Details */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
@@ -276,16 +307,15 @@ export default function PatientTimeline({ record, onBack, onAddEventClick, onEdi
               <span className="text-[10px] font-bold text-blue-600 uppercase tracking-wider block">Longitudinal Clinical Portfolio</span>
               <div className="flex items-center gap-2 mt-0.5 flex-wrap">
                 <h2 className="text-xl font-bold text-slate-800">{record.patient.name}</h2>
-                <span className={`px-2 py-0.5 text-[10px] font-extrabold rounded-md uppercase tracking-wider ${
-                  patientStatus === 'ACTIVE' ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' :
-                  patientStatus === 'DECEASED' ? 'bg-rose-100 text-rose-800 border border-rose-300' :
-                  'bg-slate-100 text-slate-700 border border-slate-300'
-                }`}>
+                <span className={`px-2 py-0.5 text-[10px] font-extrabold rounded-md uppercase tracking-wider ${patientStatus === 'ACTIVE' ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' :
+                    patientStatus === 'DECEASED' ? 'bg-rose-100 text-rose-800 border border-rose-300' :
+                      'bg-slate-100 text-slate-700 border border-slate-300'
+                  }`}>
                   {patientStatus}
                 </span>
-                {patientStatus === 'DECEASED' && (record.patient.date_of_death || record.patient.dateOfDeath) && (
+                {patientStatus === 'DECEASED' && (deceasedDate) && (
                   <span className="px-2 py-0.5 text-[10px] font-bold rounded-md bg-rose-50 text-rose-700 border border-rose-200">
-                    Date of Death: {formatDateForDisplay(record.patient.date_of_death || record.patient.dateOfDeath)}
+                    Date of Death: {formatDateForDisplay(deceasedDate)}
                   </span>
                 )}
               </div>
@@ -392,74 +422,100 @@ export default function PatientTimeline({ record, onBack, onAddEventClick, onEdi
             </div>
           </div>
         </div>
+      </div>
 
-        {/* Inactive / Deceased Notice Banner */}
-        {isInactiveOrDeceased && (
-          <div className={`p-3.5 rounded-xl border flex items-center justify-between gap-3 text-xs shadow-2xs ${
-            patientStatus === 'DECEASED' ? 'bg-rose-50 border-rose-200 text-rose-800' : 'bg-slate-100 border-slate-300 text-slate-700'
-          }`}>
-            <div className="flex items-center gap-2.5">
-              <ShieldAlert className={`w-5 h-5 shrink-0 ${patientStatus === 'DECEASED' ? 'text-rose-600' : 'text-slate-600'}`} />
-              <div>
-                <span className="font-bold block">
-                  Patient Record is {patientStatus} (Read-Only)
-                  {patientStatus === 'DECEASED' && (record.patient.date_of_death || record.patient.dateOfDeath) && (
-                    <span className="ml-2 font-normal text-rose-900 bg-rose-100/80 px-2 py-0.5 rounded border border-rose-200">
-                      Date of Death: {formatDateForDisplay(record.patient.date_of_death || record.patient.dateOfDeath)} (DD-MM-YYYY)
-                    </span>
-                  )}
+      {/* Notice Banner directly above Longitudinal Case Summary tab options */}
+      {isDeceased && (
+        <div className="mb-4 p-4 rounded-2xl border-2 border-rose-300 bg-rose-50/95 text-rose-950 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-xs animate-fadeIn">
+          <div className="flex items-start gap-3.5">
+            <div className="p-2.5 bg-rose-600 text-white rounded-xl shadow-xs shrink-0 mt-0.5">
+              <ShieldAlert className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="font-black text-xs text-rose-900 tracking-wide uppercase bg-rose-200/80 px-2 py-0.5 rounded-md border border-rose-300">
+                  Notice: Patient Marked as Deceased
                 </span>
-                <span className="text-[11px] opacity-90">
-                  Adding new clinical forms (HF, STEMI, NSTEMI, CABG) and modifying historical assessments are disabled.
+                <span className="font-bold text-xs text-rose-900">
+                  Recorded in {deceasedRegistry}
+                  {deceasedRecordId ? ` (Record #${deceasedRecordId})` : ''}
                 </span>
+                {deceasedDate && (
+                  <span className="text-[11px] font-semibold text-rose-700 bg-white/80 px-2 py-0.5 rounded border border-rose-200">
+                    Date of Death: {formatDateForDisplay(deceasedDate)}
+                  </span>
+                )}
               </div>
+              <p className="text-xs text-rose-800 mt-1.5 leading-relaxed">
+                Death is marked as <strong>"Yes"</strong> in <strong>{deceasedRegistry}</strong> {deceasedRecordId ? <span>(Record <strong>#{deceasedRecordId}</strong>)</span> : null}.
+                Creating further acute registry encounters (<strong>+ HF</strong>, <strong>+ STEMI</strong>, <strong>+ NSTEMI</strong>) is restricted and greyed out.
+              </p>
+              <p className="text-[11px] text-rose-600 mt-1 font-medium">
+                Was this marked deceased by mistake during record entry? You can change the record death field back to <strong>No</strong> and restore the patient to Active.
+              </p>
             </div>
           </div>
-        )}
-      </div>
+          <button
+            type="button"
+            onClick={() => setIsDeceasedNoticeModalOpen(true)}
+            className="px-4 py-2.5 bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white font-black rounded-xl text-xs flex items-center gap-2 shrink-0 shadow-sm transition-all cursor-pointer whitespace-nowrap"
+            title="Marked as deceased by mistake? Click to change record death field to No"
+          >
+            <RotateCcw className="w-4 h-4" />
+            <span>Marked Deceased by Mistake? Change to No</span>
+          </button>
+        </div>
+      )}
+
+      {/* Inactive Notice Banner (if inactive but NOT deceased) */}
+      {!isDeceased && isInactiveOrDeceased && (
+        <div className="mb-4 p-3.5 rounded-xl border border-slate-300 bg-slate-100 text-slate-700 flex items-center gap-3 text-xs shadow-2xs">
+          <ShieldAlert className="w-5 h-5 text-slate-600 shrink-0" />
+          <div>
+            <span className="font-bold block">Patient Record is {patientStatus} (Read-Only)</span>
+            <span className="text-[11px] opacity-90">Adding new clinical forms (HF, STEMI, NSTEMI, CABG) is disabled.</span>
+          </div>
+        </div>
+      )}
 
       {/* Navigation Tabs */}
       <div className="border-b border-slate-200 flex items-center gap-4 text-xs font-bold">
         <button
           onClick={() => setActiveTab('timeline')}
-          className={`py-3 px-1 border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer ${
-            activeTab === 'timeline'
+          className={`py-3 px-1 border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer ${activeTab === 'timeline'
               ? 'border-indigo-600 text-indigo-600'
               : 'border-transparent text-slate-500 hover:text-slate-700'
-          }`}
+            }`}
         >
           <FileText className="w-4 h-4" />
           <span>Longitudinal Case Summary ({totalEncounterCount})</span>
         </button>
         <button
           onClick={() => setActiveTab('hf')}
-          className={`py-3 px-1 border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer ${
-            activeTab === 'hf'
+          className={`py-3 px-1 border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer ${activeTab === 'hf'
               ? 'border-teal-600 text-teal-600'
               : 'border-transparent text-slate-500 hover:text-slate-700'
-          }`}
+            }`}
         >
           <Activity className="w-4 h-4" />
           <span>Heart Failure Registry ({counts.hfCount || record.hfAssessments?.length || 0})</span>
         </button>
         <button
           onClick={() => setActiveTab('stemi')}
-          className={`py-3 px-1 border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer ${
-            activeTab === 'stemi'
+          className={`py-3 px-1 border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer ${activeTab === 'stemi'
               ? 'border-red-600 text-red-600'
               : 'border-transparent text-slate-500 hover:text-slate-700'
-          }`}
+            }`}
         >
           <Heart className="w-4 h-4" />
           <span>STEMI Registry ({counts.stemiCount || 0})</span>
         </button>
         <button
           onClick={() => setActiveTab('nstemi')}
-          className={`py-3 px-1 border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer ${
-            activeTab === 'nstemi'
+          className={`py-3 px-1 border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer ${activeTab === 'nstemi'
               ? 'border-orange-600 text-orange-600'
               : 'border-transparent text-slate-500 hover:text-slate-700'
-          }`}
+            }`}
         >
           <Stethoscope className="w-4 h-4" />
           <span>NSTEMI Registry ({counts.nstemiCount || record.acsEvents?.length || 0})</span>
@@ -467,11 +523,10 @@ export default function PatientTimeline({ record, onBack, onAddEventClick, onEdi
         {isAuthorizedForAudit && (
           <button
             onClick={() => setActiveTab('audit')}
-            className={`py-3 px-1 border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer ${
-              activeTab === 'audit'
+            className={`py-3 px-1 border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer ${activeTab === 'audit'
                 ? 'border-purple-600 text-purple-600'
                 : 'border-transparent text-slate-500 hover:text-slate-700'
-            }`}
+              }`}
           >
             <Shield className="w-4 h-4" />
             <span>Audit & Verification Trail</span>
@@ -520,6 +575,34 @@ export default function PatientTimeline({ record, onBack, onAddEventClick, onEdi
           </div>
         )}
       </div>
+
+      {/* Deceased Patient Notice & Rectification Modal */}
+      <DeceasedPatientNoticeModal
+        isOpen={isDeceasedNoticeModalOpen}
+        onClose={() => setIsDeceasedNoticeModalOpen(false)}
+        patient={record?.patient || record}
+        deceasedContext={{
+          sourceRegistry: deceasedRegistry,
+          recordId: deceasedRecordId,
+          dateOfDeath: deceasedDate
+        }}
+        defaultShowRectify={true}
+        onRectified={() => {
+          setVitalStatusInfo({ isDeceased: false, patientStatus: 'ACTIVE' });
+          if (record?.patient) {
+            record.patient.patient_status = 'ACTIVE';
+            record.patient.status = 'ACTIVE';
+            record.patient.is_deceased = false;
+            record.patient.date_of_death = null;
+            record.patient.dateOfDeath = null;
+          }
+          if (onRefreshPatient) {
+            onRefreshPatient();
+          }
+          fetchVitalStatus();
+          setIsDeceasedNoticeModalOpen(false);
+        }}
+      />
     </div>
   );
 }

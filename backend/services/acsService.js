@@ -25,7 +25,7 @@ async function getStemiCohortFromDb(includeDeleted = false) {
       treat.drug_tenecteplase, treat.drug_stk, treat.drug_reteplase, treat.drug_uk,
       treat.vessel_lad, treat.vessel_rca, treat.vessel_lcx, treat.vessel_diagonal, treat.vessel_lmca, treat.vessel_om, treat.vessel_pda, treat.vessel_ramus,
       treat.procedural_success, treat.timi_flow,
-      outc.death, outc.remi_for_stemi, outc.cva_thrombotic, outc.cva_hemorrhagic, outc.major_bleeding, outc.outcome_none, outc.discharge_other_medication,
+      outc.death, outc.death_date, outc.remi_for_stemi, outc.cva_thrombotic, outc.cva_hemorrhagic, outc.major_bleeding, outc.outcome_none, outc.discharge_other_medication,
       outc.aspirin, outc.statin, outc.beta_blocker, outc.clopidogrel, outc.ticagrelor, outc.nitrate, outc.nicorandil, outc.calcium_channel_blocker, outc.prasugrel, outc.ranolazine, outc.trimetazidine, outc.ivabradine,
       hosp.total_cost, hosp.total_hospital_stay_days, hosp.iccu_hours, hosp.stepdown_icu_hours, hosp.floor_days,
       hosp.bed_charges, hosp.drugs_disposables_cost, hosp.package_cost, hosp.laboratory_cost, hosp.non_invasive_lab_cost, hosp.consultation_cost, hosp.radiology_cost, hosp.miscellaneous_cost
@@ -314,7 +314,7 @@ async function getNstemiCohortFromDb() {
       treat.drug_tenecteplase, treat.drug_stk, treat.drug_reteplase, treat.drug_uk,
       treat.vessel_lad, treat.vessel_rca, treat.vessel_lcx, treat.vessel_diagonal, treat.vessel_lmca, treat.vessel_om, treat.vessel_pda, treat.vessel_ramus,
       treat.procedural_success, treat.timi_flow,
-      outc.death, outc.stemi_for_nonstemi, outc.remi_for_nstemi, outc.revascularization_recurrent_ischemia, outc.cva_thrombotic, outc.cva_hemorrhagic, outc.major_bleeding, outc.outcome_none, outc.discharge_other_medication,
+      outc.death, outc.death_date, outc.stemi_for_nonstemi, outc.remi_for_nstemi, outc.revascularization_recurrent_ischemia, outc.cva_thrombotic, outc.cva_hemorrhagic, outc.major_bleeding, outc.outcome_none, outc.discharge_other_medication,
       outc.aspirin, outc.statin, outc.beta_blocker, outc.clopidogrel, outc.ticagrelor, outc.nitrate, outc.nicorandil, outc.calcium_channel_blocker, outc.prasugrel, outc.ranolazine, outc.trimetazidine, outc.ivabradine,
       hosp.total_cost, hosp.total_hospital_stay_days, hosp.iccu_hours, hosp.stepdown_icu_hours, hosp.floor_days,
       hosp.bed_charges, hosp.drugs_disposables_cost, hosp.package_cost, hosp.laboratory_cost, hosp.non_invasive_lab_cost, hosp.consultation_cost, hosp.radiology_cost, hosp.miscellaneous_cost

@@ -1,3 +1,3 @@
-import api from "../src/api/axiosInstance";
+import api from "./axiosInstance";
 
 export default api;

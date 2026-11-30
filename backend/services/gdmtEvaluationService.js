@@ -235,7 +235,7 @@ PillarEvaluated AS (
         CASE 
             WHEN (sbp IS NOT NULL AND sbp < 90)
                  OR (k_val IS NOT NULL AND k_val > 5.5) OR diag_text LIKE '%hyperkal%'
-                 OR (creat IS NOT NULL AND creat > 2.5)
+                 OR (creat IS NOT NULL AND creat > 2.5) OR diag_text LIKE '%renal%' OR diag_text LIKE '%ckd%' OR has_ckd = 1
             THEN 1 ELSE 0 
         END AS ci_ace,
 
@@ -243,7 +243,7 @@ PillarEvaluated AS (
         CASE 
             WHEN (sbp IS NOT NULL AND sbp < 90)
                  OR (k_val IS NOT NULL AND k_val > 5.5) OR diag_text LIKE '%hyperkal%'
-                 OR (creat IS NOT NULL AND creat > 2.5)
+                 OR (creat IS NOT NULL AND creat > 2.5) OR diag_text LIKE '%renal%' OR diag_text LIKE '%ckd%' OR has_ckd = 1
             THEN 1 ELSE 0 
         END AS ci_arb,
 
@@ -251,14 +251,14 @@ PillarEvaluated AS (
         CASE 
             WHEN (sbp IS NOT NULL AND sbp < 100)
                  OR (k_val IS NOT NULL AND k_val > 5.5) OR diag_text LIKE '%hyperkal%'
-                 OR (creat IS NOT NULL AND creat > 2.5)
+                 OR (creat IS NOT NULL AND creat > 2.5) OR diag_text LIKE '%renal%' OR diag_text LIKE '%ckd%' OR has_ckd = 1
             THEN 1 ELSE 0 
         END AS ci_arni,
 
         -- 5. MRA CI: Flag N || Flag O
         CASE 
             WHEN (k_val IS NOT NULL AND k_val > 5.0) OR diag_text LIKE '%hyperkal%'
-                 OR (creat IS NOT NULL AND creat > 2.5)
+                 OR (creat IS NOT NULL AND creat > 2.5) OR diag_text LIKE '%renal%' OR diag_text LIKE '%ckd%' OR has_ckd = 1
             THEN 1 ELSE 0 
         END AS ci_mra,
 
@@ -411,8 +411,28 @@ async function restoreHfGdmt(hfId, externalConn = null) {
     }
 }
 
+/**
+ * Materializes all active HF records into dbo.hf_gdmt_evaluation.
+ */
+async function materializeAllHfGdmt(externalConn = null) {
+    try {
+        const executor = externalConn || db;
+        const res = await executor.query(`SELECT hf_id FROM dbo.hf_registry WHERE is_deleted = 0 OR is_deleted IS NULL;`);
+        const rows = res.recordset || [];
+        for (const row of rows) {
+            await materializeSingleHfGdmt(row.hf_id, executor);
+        }
+        console.log(`✓ Rematerialized ${rows.length} HF records into dbo.hf_gdmt_evaluation`);
+        return rows.length;
+    } catch (err) {
+        console.error(`[GDMT Materialize] Failed to rematerialize all HF records:`, err.message);
+        throw err;
+    }
+}
+
 module.exports = {
     materializeSingleHfGdmt,
+    materializeAllHfGdmt,
     softDeleteHfGdmt,
     restoreHfGdmt
 };

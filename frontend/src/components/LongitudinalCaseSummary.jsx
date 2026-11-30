@@ -539,14 +539,7 @@ PRIMARY DIAGNOSIS: ${hfType}${nyhaClass ? ` (${nyhaClass})` : ''} s/p ${stemiCou
 
         {/* Action Buttons: Copy Note & Print */}
         <div className="flex items-center gap-2.5 shrink-0 print:hidden">
-          <button
-            onClick={handleCopyClinicalNote}
-            className="px-3.5 py-2 bg-teal-600 hover:bg-teal-500 text-white font-bold text-xs rounded-xl transition-all flex items-center gap-1.5 shadow-sm cursor-pointer"
-            title="Copy 1-minute synthesized clinical note to clipboard for EMR/SOAP charting"
-          >
-            {copiedNote ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-            <span>{copiedNote ? 'Note Copied!' : 'Copy 1-Min Note'}</span>
-          </button>
+
           <button
             onClick={() => window.print()}
             className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs rounded-xl transition-all border border-slate-700 flex items-center gap-1.5 cursor-pointer"
@@ -594,7 +587,6 @@ PRIMARY DIAGNOSIS: ${hfType}${nyhaClass ? ` (${nyhaClass})` : ''} s/p ${stemiCou
           </div>
           <div className="bg-orange-50/80 border border-orange-200/90 rounded-xl p-3 text-center transition hover:shadow-xs">
             <span className="text-[10px] font-bold text-orange-950 uppercase tracking-wider block">In-Hospital Death</span>
-            <span className="text-2xl font-black text-emerald-700 block mt-1">{inHospitalDeath}</span>
             <span className="text-[9px] font-bold text-emerald-700 block -mt-0.5">Discharged Alive</span>
           </div>
         </div>
@@ -1308,11 +1300,10 @@ PRIMARY DIAGNOSIS: ${hfType}${nyhaClass ? ` (${nyhaClass})` : ''} s/p ${stemiCou
             <button
               type="button"
               onClick={() => handleSelectAdmissionDate('ALL')}
-              className={`px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer border ${
-                selectedAdmissionDate === 'ALL'
-                  ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
-                  : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'
-              }`}
+              className={`px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer border ${selectedAdmissionDate === 'ALL'
+                ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
+                : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'
+                }`}
             >
               All Dates ({allAvailableEpisodes.length})
             </button>
@@ -1323,17 +1314,15 @@ PRIMARY DIAGNOSIS: ${hfType}${nyhaClass ? ` (${nyhaClass})` : ''} s/p ${stemiCou
                   key={d.displayDate}
                   type="button"
                   onClick={() => handleSelectAdmissionDate(d.displayDate)}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer border ${
-                    isSelected
-                      ? 'bg-blue-600 text-white border-blue-600 shadow-sm ring-2 ring-blue-300 ring-offset-1'
-                      : 'bg-white text-slate-700 border-slate-300 hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700'
-                  }`}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer border ${isSelected
+                    ? 'bg-blue-600 text-white border-blue-600 shadow-sm ring-2 ring-blue-300 ring-offset-1'
+                    : 'bg-white text-slate-700 border-slate-300 hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700'
+                    }`}
                 >
                   <span>{d.displayDate}</span>
                   <span
-                    className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${
-                      isSelected ? 'bg-blue-800 text-white' : 'bg-slate-100 text-slate-700'
-                    }`}
+                    className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${isSelected ? 'bg-blue-800 text-white' : 'bg-slate-100 text-slate-700'
+                      }`}
                   >
                     {d.totalCount} {d.totalCount === 1 ? 'rec' : 'recs'}
                   </span>

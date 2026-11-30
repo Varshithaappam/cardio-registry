@@ -283,7 +283,8 @@ export default function PatientList({ patients, onSelectPatient, onRegisterPatie
                 {filteredPatients.map((record) => {
                   const dq = calculateDataQualityScore(record);
                   const patientStatus = (record.patient?.patient_status || record.patient?.status || 'ACTIVE').toUpperCase();
-                  const isInactiveOrDeceased = ['INACTIVE', 'DECEASED'].includes(patientStatus);
+                  const isDeceased = Boolean(record.patient?.is_deceased || patientStatus === 'DECEASED');
+                  const isInactiveOrDeceased = ['INACTIVE', 'DECEASED'].includes(patientStatus) || isDeceased;
 
                   return (
                     <tr key={record.patient.id} className="hover:bg-slate-50/60 transition-colors group">
@@ -458,7 +459,8 @@ export default function PatientList({ patients, onSelectPatient, onRegisterPatie
             {filteredPatients.map((record) => {
               const dq = calculateDataQualityScore(record);
               const patientStatus = (record.patient?.patient_status || record.patient?.status || 'ACTIVE').toUpperCase();
-              const isInactiveOrDeceased = ['INACTIVE', 'DECEASED'].includes(patientStatus);
+              const isDeceased = Boolean(record.patient?.is_deceased || patientStatus === 'DECEASED');
+              const isInactiveOrDeceased = ['INACTIVE', 'DECEASED'].includes(patientStatus) || isDeceased;
 
               return (
                 <div
@@ -567,7 +569,7 @@ export default function PatientList({ patients, onSelectPatient, onRegisterPatie
                           }`}
                         title={isInactiveOrDeceased ? `Patient is ${patientStatus}. Adding forms is disabled.` : 'Add HF Assessment'}
                       >
-                        + HF Assess
+                        + HF
                       </button>
                       <button
                         id={`btn-add-stemi-${record.patient.id}`}

@@ -284,11 +284,11 @@ async function verifyPatientIdentity(patientData, user = 'System', stagingId = n
     if (stagingId) {
         if (evaluatedCandidates.length > 0) {
             for (const candidate of evaluatedCandidates) {
-                const candScore = typeof candidate.confidence === 'number' 
-                    ? candidate.confidence 
+                const candScore = typeof candidate.confidence === 'number'
+                    ? candidate.confidence
                     : (candidate.confidence_score ?? 0);
-                const candDecision = candScore >= 95.0 
-                    ? 'HIGH_CONFIDENCE_MATCH' 
+                const candDecision = candScore >= 95.0
+                    ? 'HIGH_CONFIDENCE_MATCH'
                     : 'REVIEW_REQUIRED';
 
                 try {
@@ -446,7 +446,7 @@ async function registerWithStagingIntercept(patientData, user = { id: 1, usernam
     if (confidence < 80.0) {
         const createdPatient = await registerPatient(patientData, userId);
         await updatePatientStaging(stagingId, 'RESOLVED', 'AUTO_CREATED', createdPatient.reg_patient_id);
-        
+
         return {
             status: 'AUTO_CREATED',
             statusCode: 201,
@@ -785,7 +785,7 @@ function extractAcsMedications(records = []) {
         if (r.discharge_ticagrelor === 'Yes' || r.ticagrelor === 'Yes' || r.discharge_ticagrelor === true) meds.add('Ticagrelor (90 mg BD)');
         else if (r.discharge_clopidogrel === 'Yes' || r.clopidogrel === 'Yes' || r.discharge_clopidogrel === true) meds.add('Clopidogrel (75 mg OD)');
         else if (r.discharge_prasugrel === 'Yes' || r.prasugrel === 'Yes' || r.discharge_prasugrel === true) meds.add('Prasugrel (10 mg OD)');
-        
+
         if (r.discharge_statin === 'Yes' || r.statin === 'Yes' || r.discharge_statin === true) meds.add('Atorvastatin (40-80 mg OD)');
         if (r.discharge_beta_blocker === 'Yes' || r.beta_blocker === 'Yes' || r.discharge_beta_blocker === true) meds.add('Beta-Blocker (Cardioselective)');
         if (r.discharge_nitrate === 'Yes' || r.nitrate === 'Yes') meds.add('Nitrate');
@@ -854,8 +854,8 @@ async function getLongitudinalDossier(regPatientId) {
     }
 
     const stemiTables = [
-        'stemi_registry', 'stemi_administrative', 'stemi_clinical_assessment', 
-        'stemi_diagnostics', 'stemi_treatment_strategy', 'stemi_hospitalization', 
+        'stemi_registry', 'stemi_administrative', 'stemi_clinical_assessment',
+        'stemi_diagnostics', 'stemi_treatment_strategy', 'stemi_hospitalization',
         'stemi_outcomes', 'stemi_appropriateness'
     ];
     const stemiRecords = [];
@@ -869,7 +869,7 @@ async function getLongitudinalDossier(regPatientId) {
                 if (res.recordset && res.recordset.length > 0) {
                     Object.assign(merged, res.recordset[0]);
                 }
-            } catch (err) {}
+            } catch (err) { }
         }
         stemiRecords.push(merged);
     }
@@ -891,8 +891,8 @@ async function getLongitudinalDossier(regPatientId) {
     }
 
     const nstemiTables = [
-        'nstemi_registry', 'nstemi_administrative', 'nstemi_clinical_assessment', 
-        'nstemi_diagnostics', 'nstemi_treatment_strategy', 'nstemi_hospitalization', 
+        'nstemi_registry', 'nstemi_administrative', 'nstemi_clinical_assessment',
+        'nstemi_diagnostics', 'nstemi_treatment_strategy', 'nstemi_hospitalization',
         'nstemi_outcomes', 'nstemi_appropriateness'
     ];
     const nstemiRecords = [];
@@ -906,7 +906,7 @@ async function getLongitudinalDossier(regPatientId) {
                 if (res.recordset && res.recordset.length > 0) {
                     Object.assign(merged, res.recordset[0]);
                 }
-            } catch (err) {}
+            } catch (err) { }
         }
         nstemiRecords.push(merged);
     }
@@ -916,19 +916,19 @@ async function getLongitudinalDossier(regPatientId) {
 
     // Map HF Assessments
     hfAssessments.forEach((hfa) => {
-        const encDate = hfa.assessmentDate || 
-                        hfa.date_of_visit_hospitalization || 
-                        hfa.date_of_admission || 
-                        hfa.inpatientDetails?.dateOfAdmission ||
-                        hfa.inpatientDetails?.assessmentDate || 
-                        hfa.assessment_date || 
-                        hfa.created_at ||
-                        hfa.inpatientDetails?.dischargeDate;
+        const encDate = hfa.assessmentDate ||
+            hfa.date_of_visit_hospitalization ||
+            hfa.date_of_admission ||
+            hfa.inpatientDetails?.dateOfAdmission ||
+            hfa.inpatientDetails?.assessmentDate ||
+            hfa.assessment_date ||
+            hfa.created_at ||
+            hfa.inpatientDetails?.dischargeDate;
 
         let stayDays = (hfa.inpatientDetails?.daysHospitalized != null && !isNaN(Number(hfa.inpatientDetails.daysHospitalized)))
             ? Number(hfa.inpatientDetails.daysHospitalized)
             : ((hfa.hospitalization_days != null && !isNaN(Number(hfa.hospitalization_days))) ? Number(hfa.hospitalization_days) : null);
-        
+
         const admDate = encDate;
         const dischDate = hfa.inpatientDetails?.dischargeDate || hfa.discharge_date;
         if ((stayDays == null || stayDays === 0) && admDate && dischDate) {
@@ -938,11 +938,11 @@ async function getLongitudinalDossier(regPatientId) {
                 stayDays = Math.max(1, Math.round((d2 - d1) / (1000 * 60 * 60 * 24)));
             }
         }
-        
+
         // Dynamic LVEF: validate physiological range (10% to 90%)
         const rawLvef = hfa.investigations?.echoEfPercent ?? hfa.cardiac?.echo_ef ?? hfa.echo_ef ?? hfa.investigations?.echo_ef ?? hfa.investigations?.mriLvef ?? null;
         const lvef = (rawLvef !== null && rawLvef !== '' && !isNaN(Number(rawLvef)) && Number(rawLvef) >= 10 && Number(rawLvef) <= 90) ? Number(rawLvef) : null;
-        
+
         // Vitals: validate physiological ranges
         const rawSbp = hfa.vitals?.systolicBp ?? hfa.vitals?.systolicBpSitting ?? hfa.systolic_bp_sitting ?? hfa.systolicBp ?? null;
         const sbp = (rawSbp !== null && rawSbp !== '' && !isNaN(Number(rawSbp)) && Number(rawSbp) >= 50 && Number(rawSbp) <= 260) ? Number(rawSbp) : null;
@@ -1072,8 +1072,8 @@ async function getLongitudinalDossier(regPatientId) {
         const rawDbp = st.diastolic_bp;
         const dbp = (rawDbp !== null && rawDbp !== '' && !isNaN(Number(rawDbp)) && Number(rawDbp) >= 30 && Number(rawDbp) <= 160) ? Number(rawDbp) : null;
 
-        const rawHr = (st.pulse_rate !== null && st.pulse_rate !== '' && !isNaN(Number(st.pulse_rate))) 
-            ? Number(st.pulse_rate) 
+        const rawHr = (st.pulse_rate !== null && st.pulse_rate !== '' && !isNaN(Number(st.pulse_rate)))
+            ? Number(st.pulse_rate)
             : ((st.ecg_heart_rate !== null && st.ecg_heart_rate !== '' && !isNaN(Number(st.ecg_heart_rate))) ? Number(st.ecg_heart_rate) : null);
         const hr = (rawHr !== null && !isNaN(Number(rawHr)) && Number(rawHr) >= 30 && Number(rawHr) <= 220) ? Number(rawHr) : null;
 
@@ -1132,7 +1132,7 @@ async function getLongitudinalDossier(regPatientId) {
         if (st.lv_function_mild_lvd === 'Yes') echoParts.push('Mild LVD');
         else if (st.lv_function_moderate_lvd === 'Yes') echoParts.push('Moderate LVD');
         else if (st.lv_function_severe_lvd === 'Yes') echoParts.push('Severe LVD');
-        
+
         const rwma = [
             st.rwma_lad === 'Yes' && 'LAD',
             st.rwma_rca === 'Yes' && 'RCA',
@@ -1250,8 +1250,8 @@ async function getLongitudinalDossier(regPatientId) {
         const rawDbp = ns.diastolic_bp;
         const dbp = (rawDbp !== null && rawDbp !== '' && !isNaN(Number(rawDbp)) && Number(rawDbp) >= 30 && Number(rawDbp) <= 160) ? Number(rawDbp) : null;
 
-        const rawHr = (ns.pulse_rate !== null && ns.pulse_rate !== '' && !isNaN(Number(ns.pulse_rate))) 
-            ? Number(ns.pulse_rate) 
+        const rawHr = (ns.pulse_rate !== null && ns.pulse_rate !== '' && !isNaN(Number(ns.pulse_rate)))
+            ? Number(ns.pulse_rate)
             : ((ns.ecg_heart_rate !== null && ns.ecg_heart_rate !== '' && !isNaN(Number(ns.ecg_heart_rate))) ? Number(ns.ecg_heart_rate) : null);
         const hr = (rawHr !== null && !isNaN(Number(rawHr)) && Number(rawHr) >= 30 && Number(rawHr) <= 220) ? Number(rawHr) : null;
 
@@ -1433,13 +1433,13 @@ async function getLongitudinalDossier(regPatientId) {
 
     // Calculate Totals Across All Registry Records
     const totalHospitalDays = allEncounters.reduce((sum, e) => sum + (e.stayDays || 0), 0);
-    const totalPcis = stemiRecords.filter(s => s.pami === 'Yes' || s.ptca === 'Yes').length + 
-                      nstemiRecords.filter(ns => ns.pci === 'Yes' || ns.ptca === 'Yes').length;
-    const totalStents = stemiRecords.filter(s => s.stent_des === 'Yes' || s.stent_bms === 'Yes').length + 
-                        nstemiRecords.filter(ns => ns.stent_des === 'Yes' || ns.stent_bms === 'Yes').length;
+    const totalPcis = stemiRecords.filter(s => s.pami === 'Yes' || s.ptca === 'Yes').length +
+        nstemiRecords.filter(ns => ns.pci === 'Yes' || ns.ptca === 'Yes').length;
+    const totalStents = stemiRecords.filter(s => s.stent_des === 'Yes' || s.stent_bms === 'Yes').length +
+        nstemiRecords.filter(ns => ns.stent_des === 'Yes' || ns.stent_bms === 'Yes').length;
     const totalThrombolysis = stemiRecords.filter(s => s.thrombolysis === 'Yes' || s.door_to_needle_time != null || s.thrombolytic_agent).length;
-    const inHospitalDeaths = stemiRecords.filter(s => s.in_hospital_death === 'Yes').length + 
-                            nstemiRecords.filter(ns => ns.in_hospital_death === 'Yes').length;
+    const inHospitalDeaths = stemiRecords.filter(s => s.in_hospital_death === 'Yes').length +
+        nstemiRecords.filter(ns => ns.in_hospital_death === 'Yes').length;
 
     // Latest Vitals derived from the most recent summary encounter
     const latestEncounter = summaryEncounters.length > 0 ? summaryEncounters[0] : (allEncounters[allEncounters.length - 1] || null);
@@ -1669,6 +1669,291 @@ async function getLongitudinalDossier(regPatientId) {
     };
 }
 
+/**
+ * Check if a patient is currently marked as Deceased across Master Demographics,
+ * acute registry outcomes (HF, STEMI, NSTEMI), and longitudinal follow-up records.
+ */
+async function getPatientVitalStatus(regPatientId) {
+    if (!regPatientId) return { isDeceased: false, patientStatus: 'ACTIVE' };
+    const id = Number(regPatientId);
+    if (isNaN(id) || id <= 0) return { isDeceased: false, patientStatus: 'ACTIVE' };
+
+    // 1. Check patient_demographics
+    const { recordset: demoRows } = await db.query(
+        'SELECT reg_patient_id, mr_no, patient_name, patient_status, date_of_death FROM [patient_demographics] WHERE [reg_patient_id] = @id;',
+        { id }
+    );
+    const demo = demoRows[0] || {};
+    const demoStatus = String(demo.patient_status || '').toUpperCase();
+    const demoDate = demo.date_of_death ? demo.date_of_death.toISOString().split('T')[0] : null;
+
+    if (demoStatus === 'DECEASED') {
+        return {
+            isDeceased: true,
+            patientStatus: 'DECEASED',
+            dateOfDeath: demoDate,
+            sourceRegistry: 'Master Patient Record',
+            recordId: id,
+            patientName: (demo.patient_name || '').trim(),
+            mrNo: demo.mr_no
+        };
+    }
+
+    // 2. Check latest HF outcome
+    try {
+        const { recordset: hfRows } = await db.query(`
+            SELECT TOP 1 h.hf_id, h.hf_registry_no, fa.death_hospital, fa.death_home, fa.mace_death, fa.death_date
+            FROM [hf_registry] h
+            JOIN [hf_final_clinical_assessment] fa ON fa.hf_id = h.hf_id
+            WHERE h.reg_patient_id = @id AND (h.is_deleted = 0 OR h.is_deleted IS NULL)
+              AND (fa.death_hospital IN ('Yes','1') OR fa.death_home IN ('Yes','1') OR fa.mace_death IN ('Yes','1') OR fa.death_date IS NOT NULL)
+            ORDER BY h.hf_id DESC;
+        `, { id });
+        if (hfRows.length > 0) {
+            const r = hfRows[0];
+            const dDate = r.death_date ? (r.death_date instanceof Date ? r.death_date.toISOString().split('T')[0] : String(r.death_date)) : demoDate;
+            return {
+                isDeceased: true,
+                patientStatus: 'DECEASED',
+                dateOfDeath: dDate,
+                sourceRegistry: 'Heart Failure Registry',
+                recordId: r.hf_registry_no || `HF-${r.hf_id}`,
+                patientName: (demo.patient_name || '').trim(),
+                mrNo: demo.mr_no
+            };
+        }
+    } catch (e) {
+        console.warn('Error querying HF vital status check:', e.message);
+    }
+
+    // 3. Check latest STEMI outcome
+    try {
+        const { recordset: stemiRows } = await db.query(`
+            SELECT TOP 1 s.stemi_id, s.acs_no, o.death, o.death_date, s.admission_date
+            FROM [stemi_registry] s
+            JOIN [stemi_outcomes] o ON o.stemi_id = s.stemi_id
+            WHERE s.reg_patient_id = @id AND (s.is_deleted = 0 OR s.is_deleted IS NULL)
+              AND o.death IN ('Yes','1')
+            ORDER BY s.stemi_id DESC;
+        `, { id });
+        if (stemiRows.length > 0) {
+            const r = stemiRows[0];
+            return {
+                isDeceased: true,
+                patientStatus: 'DECEASED',
+                dateOfDeath: r.death_date || demoDate,
+                sourceRegistry: 'STEMI Registry',
+                recordId: r.acs_no ? `STEMI-${r.acs_no}` : `STEMI-${r.stemi_id}`,
+                patientName: (demo.patient_name || '').trim(),
+                mrNo: demo.mr_no
+            };
+        }
+    } catch (e) {
+        console.warn('Error querying STEMI vital status check:', e.message);
+    }
+
+    // 4. Check latest NSTEMI outcome
+    try {
+        const { recordset: nstemiRows } = await db.query(`
+            SELECT TOP 1 n.nstemi_id, n.acs_no, o.death, o.death_date, n.admission_date
+            FROM [nstemi_registry] n
+            JOIN [nstemi_outcomes] o ON o.nstemi_id = n.nstemi_id
+            WHERE n.reg_patient_id = @id AND (n.is_deleted = 0 OR n.is_deleted IS NULL)
+              AND o.death IN ('Yes','1')
+            ORDER BY n.nstemi_id DESC;
+        `, { id });
+        if (nstemiRows.length > 0) {
+            const r = nstemiRows[0];
+            return {
+                isDeceased: true,
+                patientStatus: 'DECEASED',
+                dateOfDeath: r.death_date || demoDate,
+                sourceRegistry: 'NSTEMI Registry',
+                recordId: r.acs_no ? `NSTEMI-${r.acs_no}` : `NSTEMI-${r.nstemi_id}`,
+                patientName: (demo.patient_name || '').trim(),
+                mrNo: demo.mr_no
+            };
+        }
+    } catch (e) {
+        console.warn('Error querying NSTEMI vital status check:', e.message);
+    }
+
+    // 5. Check Follow-Up records
+    try {
+        const { recordset: fuRows } = await db.query(`
+            SELECT TOP 1 date_of_death, 'HF Follow-up' AS reg FROM [hf_followup_records]
+            WHERE hf_id IN (SELECT hf_id FROM [hf_registry] WHERE reg_patient_id = @id) AND (event_death IN ('Yes','1') OR LOWER(health_status) IN ('dead','deceased'))
+            UNION ALL
+            SELECT TOP 1 date_of_death, 'STEMI Follow-up' AS reg FROM [stemi_followup_records]
+            WHERE stemi_id IN (SELECT stemi_id FROM [stemi_registry] WHERE reg_patient_id = @id) AND LOWER(health_status) IN ('dead','deceased')
+            UNION ALL
+            SELECT TOP 1 date_of_death, 'NSTEMI Follow-up' AS reg FROM [nstemi_followup_records]
+            WHERE nstemi_id IN (SELECT nstemi_id FROM [nstemi_registry] WHERE reg_patient_id = @id) AND LOWER(health_status) IN ('dead','deceased');
+        `, { id });
+        if (fuRows.length > 0) {
+            const r = fuRows[0];
+            const fDate = r.date_of_death ? (r.date_of_death instanceof Date ? r.date_of_death.toISOString().split('T')[0] : String(r.date_of_death)) : demoDate;
+            return {
+                isDeceased: true,
+                patientStatus: 'DECEASED',
+                dateOfDeath: fDate,
+                sourceRegistry: r.reg,
+                recordId: id,
+                patientName: (demo.patient_name || '').trim(),
+                mrNo: demo.mr_no
+            };
+        }
+    } catch (e) {
+        console.warn('Error querying Followup vital status check:', e.message);
+    }
+
+    return {
+        isDeceased: false,
+        patientStatus: 'ACTIVE',
+        dateOfDeath: null,
+        sourceRegistry: null,
+        recordId: null,
+        patientName: (demo.patient_name || '').trim(),
+        mrNo: demo.mr_no
+    };
+}
+
+/**
+ * Rectifies / Clears an erroneous death designation back to ACTIVE.
+ * Resets the patient demographics vital status and clears the death flags
+ * on the corresponding clinical outcome and follow-up records atomically,
+ * logging the justification reason to system_audit_log.
+ */
+async function rectifyPatientDeathStatus(regPatientId, { reason, userId = 1, username = 'System' }) {
+    if (!regPatientId) {
+        const err = new Error('Patient ID is required.');
+        err.statusCode = 400;
+        throw err;
+    }
+    const id = Number(regPatientId);
+    if (!reason || String(reason).trim().length < 5) {
+        const err = new Error('A detailed clinical justification reason (minimum 5 characters) is required to rectify death status.');
+        err.statusCode = 400;
+        throw err;
+    }
+
+    const conn = await db.getConnection();
+    try {
+        await conn.begin();
+
+        // 1. Reset patient_demographics
+        await conn.query(`
+            UPDATE [patient_demographics]
+            SET [patient_status] = 'ACTIVE', [date_of_death] = NULL
+            WHERE [reg_patient_id] = @id;
+        `, { id });
+
+        // 2. Reset HF final clinical assessment
+        try {
+            await conn.query(`
+                UPDATE fa
+                SET fa.death_hospital = 'No',
+                    fa.death_home = 'No',
+                    fa.mace_death = 'No',
+                    fa.death_date = NULL,
+                    fa.death_reason = NULL,
+                    fa.death_note = NULL
+                FROM [hf_final_clinical_assessment] fa
+                JOIN [hf_registry] h ON h.hf_id = fa.hf_id
+                WHERE h.reg_patient_id = @id;
+            `, { id });
+        } catch (e) {
+            console.warn('Notice resetting HF assessment death:', e.message);
+        }
+
+        // 3. Reset STEMI outcomes
+        try {
+            await conn.query(`
+                UPDATE o
+                SET o.death = 'No', o.death_date = NULL
+                FROM [stemi_outcomes] o
+                JOIN [stemi_registry] s ON s.stemi_id = o.stemi_id
+                WHERE s.reg_patient_id = @id;
+            `, { id });
+        } catch (e) {
+            console.warn('Notice resetting STEMI outcomes death:', e.message);
+        }
+
+        // 4. Reset NSTEMI outcomes
+        try {
+            await conn.query(`
+                UPDATE o
+                SET o.death = 'No', o.death_date = NULL
+                FROM [nstemi_outcomes] o
+                JOIN [nstemi_registry] n ON n.nstemi_id = o.nstemi_id
+                WHERE n.reg_patient_id = @id;
+            `, { id });
+        } catch (e) {
+            console.warn('Notice resetting NSTEMI outcomes death:', e.message);
+        }
+
+        // 5. Reset Follow-Up Records
+        try {
+            await conn.query(`
+                UPDATE f
+                SET f.event_death = 'No', f.health_status = 'Alive', f.date_of_death = NULL, f.cause_of_death = NULL
+                FROM [hf_followup_records] f
+                JOIN [hf_registry] h ON h.hf_id = f.hf_id
+                WHERE h.reg_patient_id = @id;
+            `, { id });
+        } catch (e) { }
+
+        try {
+            await conn.query(`
+                UPDATE f
+                SET f.health_status = 'Alive', f.date_of_death = NULL, f.cause_of_death = NULL
+                FROM [stemi_followup_records] f
+                JOIN [stemi_registry] s ON s.stemi_id = f.stemi_id
+                WHERE s.reg_patient_id = @id;
+            `, { id });
+        } catch (e) { }
+
+        try {
+            await conn.query(`
+                UPDATE f
+                SET f.health_status = 'Alive', f.date_of_death = NULL, f.cause_of_death = NULL
+                FROM [nstemi_followup_records] f
+                JOIN [nstemi_registry] n ON n.nstemi_id = f.nstemi_id
+                WHERE n.reg_patient_id = @id;
+            `, { id });
+        } catch (e) { }
+
+        // 6. Log to system_audit_log
+        try {
+            await conn.query(`
+                INSERT INTO [system_audit_log] 
+                  ([registry_type], [record_identifier], [record_id], [patient_id], [user_id], [action_type], [changed_fields], [previous_values], [new_values], [timestamp])
+                VALUES 
+                  ('PATIENT', @recordIdent, @recordIdent, @id, @userStr, 'RECTIFY_DEATH_STATUS', @fields, 'DECEASED', 'ACTIVE', SYSDATETIME());
+            `, {
+                recordIdent: `PAT-${id}`,
+                id,
+                userStr: String(username || userId),
+                fields: JSON.stringify({ reason: String(reason).trim(), previousStatus: 'DECEASED', newStatus: 'ACTIVE', rectifiedAt: new Date().toISOString() })
+            });
+        } catch (auditErr) {
+            console.warn('[rectifyPatientDeathStatus] Could not write system_audit_log entry:', auditErr.message);
+        }
+
+        await conn.commit();
+
+        return {
+            success: true,
+            message: 'Patient vital status successfully rectified from DECEASED to ACTIVE. New clinical records can now be registered.',
+            reg_patient_id: id,
+            patient_status: 'ACTIVE'
+        };
+    } catch (err) {
+        await conn.rollback();
+        throw err;
+    }
+}
+
 
 module.exports = {
     registerPatient,
@@ -1688,5 +1973,7 @@ module.exports = {
     confirmMatch,
     rejectMatch,
     getAuditHistory,
-    getLongitudinalDossier
+    getLongitudinalDossier,
+    getPatientVitalStatus,
+    rectifyPatientDeathStatus
 };

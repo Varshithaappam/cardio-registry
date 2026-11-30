@@ -1,4 +1,5 @@
 const hfService = require("../services/hfService");
+const patientService = require("../services/patientService");
 const db = require("../config/db");
 
 async function resolveCurrentUserId(req) {
@@ -58,6 +59,23 @@ async function saveHfAssessment(req, res) {
                 message: "At least one field must be provided"
             });
         }
+
+        const targetPtId = req.body.regPatientId || req.body.reg_patient_id || req.body.patient_id;
+        const rawTargetId = req.body.id || req.body.hf_id || req.body.hfId;
+        const isEdit = !!(rawTargetId && !String(rawTargetId).startsWith("hfa-") && !isNaN(Number(rawTargetId)));
+
+        if (!isEdit && targetPtId) {
+            const vital = await patientService.getPatientVitalStatus(targetPtId);
+            if (vital && vital.isDeceased) {
+                return res.status(422).json({
+                    success: false,
+                    error: 'PATIENT_MARKED_DECEASED',
+                    message: `Patient is recorded as DECEASED in ${vital.sourceRegistry || 'clinical records'}. Creating new Heart Failure assessments is restricted.`,
+                    deceasedContext: vital
+                });
+            }
+        }
+
         const userId = await resolveCurrentUserId(req);
         console.log("Saving HF Assessment for reg_patient_id:", req.body.regPatientId, "User ID:", userId);
         req.body._req = req;
@@ -126,6 +144,23 @@ async function saveHfDraft(req, res) {
                 message: "At least one field must be provided"
             });
         }
+
+        const targetPtId = req.body.regPatientId || req.body.reg_patient_id || req.body.patient_id;
+        const rawTargetId = req.body.id || req.body.hf_id || req.body.hfId;
+        const isEdit = !!(rawTargetId && !String(rawTargetId).startsWith("hfa-") && !isNaN(Number(rawTargetId)));
+
+        if (!isEdit && targetPtId) {
+            const vital = await patientService.getPatientVitalStatus(targetPtId);
+            if (vital && vital.isDeceased) {
+                return res.status(422).json({
+                    success: false,
+                    error: 'PATIENT_MARKED_DECEASED',
+                    message: `Patient is recorded as DECEASED in ${vital.sourceRegistry || 'clinical records'}. Creating new Heart Failure drafts is restricted.`,
+                    deceasedContext: vital
+                });
+            }
+        }
+
         const userId = await resolveCurrentUserId(req);
         console.log("Saving HF Assessment Draft for reg_patient_id:", req.body.regPatientId, "User ID:", userId);
         req.body._req = req;

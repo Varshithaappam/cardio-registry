@@ -43,6 +43,12 @@ router.get("/", authenticateToken, patientController.getAllPatients);
 // Get Comprehensive Longitudinal Clinical Dossier
 router.get("/:id/longitudinal-dossier", authenticateToken, patientController.getLongitudinalDossier);
 
+// Check Patient Vital Status (Alive vs Deceased Context)
+router.get("/:id/vital-status", authenticateToken, patientController.getPatientVitalStatus);
+
+// Rectify Patient Death Status (Revert erroneous death marking to Alive)
+router.post("/:id/rectify-death-status", authenticateToken, patientController.rectifyDeathStatus);
+
 // Get Patient By ID
 router.get("/:id", authenticateToken, patientController.getPatientById);
 

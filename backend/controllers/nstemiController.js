@@ -1,5 +1,6 @@
 const { getPool, sql } = require('../config/db');
 const { logAuditTrail } = require('../utils/logAuditTrail');
+const patientService = require('../services/patientService');
 
 async function saveAppropriatenessHelper(transaction, tableName, idField, idVal, isUpdate, getVal) {
   const colRes = await new sql.Request(transaction)
@@ -138,6 +139,19 @@ async function createNstemiRecord(req, res) {
       return v;
     };
 
+    const reg_patient_id = val('reg_patient_id') || val('patient_id') || val('patientId');
+    if (reg_patient_id) {
+      const vital = await patientService.getPatientVitalStatus(reg_patient_id);
+      if (vital && vital.isDeceased) {
+        return res.status(422).json({
+          success: false,
+          error: 'PATIENT_MARKED_DECEASED',
+          message: `Patient is recorded as DECEASED in ${vital.sourceRegistry || 'clinical records'}. Creating new NSTEMI admissions is restricted.`,
+          deceasedContext: vital
+        });
+      }
+    }
+
     const toStr = (v) => (v !== undefined && v !== null && v !== '' ? String(v) : null);
 
     // Helper to convert boolean/string to 1 or 0 for BIT columns
@@ -165,6 +179,24 @@ async function createNstemiRecord(req, res) {
         success: false,
         message: 'Discharge date cannot be earlier than Admission date.'
       });
+    }
+
+    const death = strVal('death');
+    const rawDeathDate = val('death_date');
+    let deathDate = null;
+    if (death === 'Yes') {
+      if (rawDeathDate) {
+        const dDate = new Date(rawDeathDate);
+        if (isNaN(dDate.getTime())) {
+          return res.status(400).json({ success: false, message: 'Invalid Date of Death provided.' });
+        }
+        const today = new Date();
+        today.setHours(23, 59, 59, 999);
+        if (dDate > today) {
+          return res.status(400).json({ success: false, message: 'Date of Death cannot be in the future.' });
+        }
+        deathDate = rawDeathDate;
+      }
     }
 
     const pool = await getPool();
@@ -588,7 +620,8 @@ async function createNstemiRecord(req, res) {
     // ==========================================
     const reqOutcomes = new sql.Request(transaction);
     reqOutcomes.input('nstemi_id', sql.Int, nstemi_id);
-    reqOutcomes.input('death', sql.NVarChar(3), strVal('death'));
+    reqOutcomes.input('death', sql.NVarChar(3), death);
+    reqOutcomes.input('death_date', sql.Date, deathDate ? new Date(deathDate) : null);
     reqOutcomes.input('stemi_for_nonstemi', sql.NVarChar(3), strVal('stemi_for_nonstemi'));
     reqOutcomes.input('remi_for_nstemi', sql.NVarChar(3), strVal('remi_for_nstemi'));
     reqOutcomes.input('revascularization_recurrent_ischemia', sql.NVarChar(3), strVal('revascularization_recurrent_ischemia'));
@@ -619,13 +652,13 @@ async function createNstemiRecord(req, res) {
 
     await reqOutcomes.query(`
       INSERT INTO [nstemi_outcomes] (
-        [nstemi_id], [death], [stemi_for_nonstemi], [remi_for_nstemi],
+        [nstemi_id], [death], [death_date], [stemi_for_nonstemi], [remi_for_nstemi],
         [revascularization_recurrent_ischemia], [cva_thrombotic], [cva_hemorrhagic], [major_bleeding], [outcome_none],
         [outcome_other], [beta_blocker], [calcium_channel_blocker], [nitrate], [nicorandil], [ivabradine],
         [ranolazine], [trimetazidine], [aspirin], [clopidogrel], [prasugrel], [ticagrelor], [statin],
         [statin_10mg], [statin_20mg], [statin_40mg], [statin_80mg], [discharge_other_medication]
       ) VALUES (
-        @nstemi_id, @death, @stemi_for_nonstemi, @remi_for_nstemi,
+        @nstemi_id, @death, @death_date, @stemi_for_nonstemi, @remi_for_nstemi,
         @revascularization_recurrent_ischemia, @cva_thrombotic, @cva_hemorrhagic, @major_bleeding, @outcome_none,
         @outcome_other, @beta_blocker, @calcium_channel_blocker, @nitrate, @nicorandil, @ivabradine,
         @ranolazine, @trimetazidine, @aspirin, @clopidogrel, @prasugrel, @ticagrelor, @statin,
@@ -890,6 +923,9 @@ async function getNstemiRecord(req, res) {
       if (result.recordset.length > 0) {
         const row = result.recordset[0];
         if (table === 'nstemi_outcomes') {
+          if (row.death_date) {
+            row.death_date = row.death_date instanceof Date ? row.death_date.toISOString().split('T')[0] : String(row.death_date).split('T')[0];
+          }
           // Prefix outcomes clashing fields with discharge_
           const clashingOutcomes = [
             'beta_blocker', 'calcium_channel_blocker', 'nitrate', 'nicorandil', 'ivabradine', 'ranolazine',
@@ -1124,6 +1160,9 @@ async function fetchNstemiFullData(nstemi_id) {
       if (res.recordset && res.recordset.length > 0) {
         const row = res.recordset[0];
         if (table === 'nstemi_outcomes') {
+          if (row.death_date) {
+            row.death_date = row.death_date instanceof Date ? row.death_date.toISOString().split('T')[0] : String(row.death_date).split('T')[0];
+          }
           const clashingOutcomes = [
             'beta_blocker', 'calcium_channel_blocker', 'nitrate', 'nicorandil', 'ivabradine', 'ranolazine',
             'trimetazidine', 'aspirin', 'clopidogrel', 'prasugrel', 'ticagrelor', 'statin',
@@ -1199,22 +1238,35 @@ async function updateNstemiRecord(req, res) {
     const oldRecord = await fetchNstemiFullData(nstemi_id);
 
     const val = (key, defaultVal = null) => {
-      const v = payload[key];
-      if (v === undefined || v === null || v === '') return defaultVal;
-      return v;
+      if (key in payload && payload[key] !== undefined) {
+        const v = payload[key];
+        if (v === null || v === '') return defaultVal;
+        return v;
+      }
+      return oldRecord?.[key] !== undefined ? oldRecord[key] : defaultVal;
     };
 
     const toStr = (v) => (v !== undefined && v !== null && v !== '' ? String(v) : null);
 
     const bitVal = (key) => {
-      const v = payload[key];
+      const v = (key in payload && payload[key] !== undefined) ? payload[key] : oldRecord?.[key];
       if (v === true || v === 1 || v === '1' || v === 'Yes' || v === 'yes' || v === 'True') return 1;
       if (v === false || v === 0 || v === '0' || v === 'No' || v === 'no' || v === 'False') return 0;
       return null;
     };
 
-    const strVal = (key, defaultVal = null) => {
-      const v = payload[key];
+    const strVal = (key, defaultVal = null, alias = null) => {
+      let v = undefined;
+      if (key in payload && payload[key] !== undefined) {
+        v = payload[key];
+      } else if (alias && alias in payload && payload[alias] !== undefined) {
+        v = payload[alias];
+      } else if (oldRecord?.[key] !== undefined) {
+        v = oldRecord[key];
+      } else if (alias && oldRecord?.[alias] !== undefined) {
+        v = oldRecord[alias];
+      }
+
       if (v === true || v === 1 || v === '1' || v === 'Yes' || v === 'yes' || v === 'True' || v === 'Done') return 'Yes';
       if (v === false || v === 0 || v === '0' || v === 'No' || v === 'no' || v === 'False' || v === 'Not done') return 'No';
       if (v === 'Unknown' || v === 'unknown') return 'Unknown';
@@ -1229,6 +1281,24 @@ async function updateNstemiRecord(req, res) {
         success: false,
         message: 'Discharge date cannot be earlier than Admission date.'
       });
+    }
+
+    const death = strVal('death');
+    const rawDeathDate = val('death_date');
+    let deathDate = null;
+    if (death === 'Yes') {
+      if (rawDeathDate) {
+        const dDate = new Date(rawDeathDate);
+        if (isNaN(dDate.getTime())) {
+          return res.status(400).json({ success: false, message: 'Invalid Date of Death provided.' });
+        }
+        const today = new Date();
+        today.setHours(23, 59, 59, 999);
+        if (dDate > today) {
+          return res.status(400).json({ success: false, message: 'Date of Death cannot be in the future.' });
+        }
+        deathDate = rawDeathDate;
+      }
     }
 
     const pool = await getPool();
@@ -1590,7 +1660,8 @@ async function updateNstemiRecord(req, res) {
     // 7. UPDATE nstemi_outcomes
     const reqOutcomes = new sql.Request(transaction);
     reqOutcomes.input('nstemi_id', sql.Int, nstemi_id);
-    reqOutcomes.input('death', sql.NVarChar(3), strVal('death'));
+    reqOutcomes.input('death', sql.NVarChar(3), death);
+    reqOutcomes.input('death_date', sql.Date, deathDate ? new Date(deathDate) : null);
     reqOutcomes.input('stemi_for_nonstemi', sql.NVarChar(3), strVal('stemi_for_nonstemi'));
     reqOutcomes.input('remi_for_nstemi', sql.NVarChar(3), strVal('remi_for_nstemi'));
     reqOutcomes.input('revascularization_recurrent_ischemia', sql.NVarChar(3), strVal('revascularization_recurrent_ischemia'));
@@ -1618,7 +1689,7 @@ async function updateNstemiRecord(req, res) {
     reqOutcomes.input('discharge_other_medication', sql.VarChar(255), val('discharge_other_medication'));
     await reqOutcomes.query(`
       UPDATE [nstemi_outcomes]
-      SET [death] = @death, [stemi_for_nonstemi] = @stemi_for_nonstemi, [remi_for_nstemi] = @remi_for_nstemi,
+      SET [death] = @death, [death_date] = @death_date, [stemi_for_nonstemi] = @stemi_for_nonstemi, [remi_for_nstemi] = @remi_for_nstemi,
           [revascularization_recurrent_ischemia] = @revascularization_recurrent_ischemia,
           [cva_thrombotic] = @cva_thrombotic, [cva_hemorrhagic] = @cva_hemorrhagic, [major_bleeding] = @major_bleeding,
           [outcome_none] = @outcome_none,
@@ -1632,10 +1703,13 @@ async function updateNstemiRecord(req, res) {
       WHERE [nstemi_id] = @nstemi_id;
     `);
 
-    // 9. UPDATE nstemi_appropriateness
-    await saveAppropriatenessHelper(transaction, 'nstemi_appropriateness', 'nstemi_id', nstemi_id, true, val);
+    // 9. UPDATE nstemi_appropriateness (only if appropriateness fields provided)
+    if (Object.keys(payload).some(k => k.startsWith('appr_'))) {
+      await saveAppropriatenessHelper(transaction, 'nstemi_appropriateness', 'nstemi_id', nstemi_id, true, val);
+    }
 
-    // 8. UPDATE nstemi_followup (UPSERT: Update existing interval rows or Insert new ones without deleting)
+    // 8. UPDATE nstemi_followup (UPSERT: only if followup passed in payload)
+    if (req.body.followup !== undefined) {
     const visitMode = val('visit_mode', null) || (req.body.followup?.[0]?.visit_mode ?? 'In-Person');
     const specialInstructions = val('special_instructions', null) || val('special_clinical_instructions', null) || (req.body.followup?.[0]?.special_instructions ?? '');
     const baseDate = val('discharge_date', null) || val('admission_date', null);
@@ -1804,6 +1878,7 @@ async function updateNstemiRecord(req, res) {
           SET IDENTITY_INSERT [patient_followup_tasks] OFF;
         END
       `);
+      }
     }
 
     await transaction.commit();

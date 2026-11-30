@@ -543,7 +543,12 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
           const prevDisch = prev[dischargeField] || prev.dischargeDate || prev.discharge_date || prev[dateField] || prev.admissionDate || prev.visit_date;
           const currAdm = curr[dateField] || curr.admissionDate || curr.admission_date || curr.visit_date;
           if (prevDisch && currAdm) {
-            const diffDays = (new Date(currAdm) - new Date(prevDisch)) / (1000 * 3600 * 24);
+            const d1 = new Date(prevDisch);
+            const d2 = new Date(currAdm);
+            // Normalize to integer calendar day difference matching SQL DATEDIFF(day, prev_discharge, visit_date)
+            const utc1 = Date.UTC(d1.getFullYear(), d1.getMonth(), d1.getDate());
+            const utc2 = Date.UTC(d2.getFullYear(), d2.getMonth(), d2.getDate());
+            const diffDays = Math.round((utc2 - utc1) / (1000 * 3600 * 24));
             if (diffDays >= 0 && diffDays <= 30) {
               readmCount++;
             }
