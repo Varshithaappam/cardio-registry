@@ -43,9 +43,11 @@ const hfRegistryController = require('./controllers/hfRegistryController');
 const { authenticateToken, requireRole } = require('./middleware/authMiddleware');
 
 const validationRoutes = require("./routes/validationRoutes");
+const rbacRoutes = require("./routes/rbacRoutes");
 
 // API Routes
 app.use("/api/auth", authRoutes);
+app.use("/api/rbac", rbacRoutes);
 app.use("/api", validationRoutes);
 app.use("/api/mpi-config", mpiConfigRoutes);
 app.use("/api/hf-registry", hfRegistryRoutes);

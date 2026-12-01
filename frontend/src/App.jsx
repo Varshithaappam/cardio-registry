@@ -17,6 +17,8 @@ import PatientTimeline from "./components/PatientTimeline";
 import ClinicalForm from "./components/ClinicalForm";
 import NurseLogin from "./components/NurseLogin";
 import NurseFollowUpReport from "./components/NurseFollowUpReport";
+import UsersAndAccess from "./components/rbac/UsersAndAccess";
+import RoleMaster from "./components/rbac/RoleMaster";
 import ScrollToTop from "./components/ScrollToTop";
 import { sanitizePayload } from "./utils/payloadSanitizer";
 
@@ -28,6 +30,8 @@ import {
   LogOut,
   UserCheck,
   PhoneCall,
+  UserCog,
+  ShieldCheck,
 } from "lucide-react";
 
 // Protected Route Guard
@@ -135,6 +139,32 @@ function MainLayout({ records, nurse, onLogout }) {
             >
               <PhoneCall className="w-4 h-4" />
               <span>Nurse Follow-Up Report</span>
+            </button>
+
+            <button
+              id="nav-users-access"
+              onClick={() => navigate('/users-access')}
+              className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 border ${
+                path === '/users-access'
+                  ? 'bg-teal-700 text-white border-teal-700 shadow-xs'
+                  : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+              }`}
+            >
+              <UserCog className="w-4 h-4" />
+              <span>Users & Access</span>
+            </button>
+
+            <button
+              id="nav-role-master"
+              onClick={() => navigate('/role-master')}
+              className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 border ${
+                path === '/role-master'
+                  ? 'bg-teal-700 text-white border-teal-700 shadow-xs'
+                  : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+              }`}
+            >
+              <ShieldCheck className="w-4 h-4" />
+              <span>Role Master</span>
             </button>
 
             
@@ -617,6 +647,8 @@ export default function App() {
 
             <Route path="/mapping" element={<MappingMatrixPage />} />
             <Route path="/nurse-followup" element={<NurseFollowUpReport />} />
+            <Route path="/users-access" element={<UsersAndAccess />} />
+            <Route path="/role-master" element={<RoleMaster />} />
           </Route>
         </Route>
 

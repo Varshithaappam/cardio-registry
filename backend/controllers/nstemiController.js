@@ -315,7 +315,7 @@ async function createNstemiRecord(req, res) {
     reqClinical.input('pulse_rate', sql.Int, val('pulse_rate') ? parseInt(val('pulse_rate')) : null);
     reqClinical.input('systolic_bp', sql.Int, val('systolic_bp') ? parseInt(val('systolic_bp')) : null);
     reqClinical.input('diastolic_bp', sql.Int, val('diastolic_bp') ? parseInt(val('diastolic_bp')) : null);
-    
+
     // TIMI risk factors
     reqClinical.input('age_gt_75', sql.NVarChar(3), strVal('age_gt_75'));
     reqClinical.input('age_65_to_74', sql.NVarChar(3), strVal('age_65_to_74'));
@@ -495,7 +495,7 @@ async function createNstemiRecord(req, res) {
     reqTx.input('conservative', sql.NVarChar(3), strVal('conservative'));
     reqTx.input('none', sql.NVarChar(10), strVal('none'));
     reqTx.input('door_to_balloon_time', sql.Int, val('door_to_balloon_time') ? parseInt(val('door_to_balloon_time')) : null);
-    
+
     // Vessels
     reqTx.input('vessel_lmca', sql.NVarChar(3), strVal('vessel_lmca'));
     reqTx.input('vessel_lad', sql.NVarChar(3), strVal('vessel_lad'));
@@ -591,7 +591,7 @@ async function createNstemiRecord(req, res) {
     reqHosp.input('stepdown_icu_hours', sql.Decimal(5, 2), val('stepdown_icu_hours') ? parseFloat(val('stepdown_icu_hours')) : null);
     reqHosp.input('floor_days', sql.Decimal(5, 2), val('floor_days') ? parseFloat(val('floor_days')) : null);
     reqHosp.input('total_hospital_stay_days', sql.Decimal(5, 2), val('total_hospital_stay_days') ? parseFloat(val('total_hospital_stay_days')) : null);
-    
+
     // Costs
     reqHosp.input('bed_charges', sql.Decimal(12, 2), val('bed_charges') ? parseFloat(val('bed_charges')) : null);
     reqHosp.input('drugs_disposables_cost', sql.Decimal(12, 2), val('drugs_disposables_cost') ? parseFloat(val('drugs_disposables_cost')) : null);
@@ -704,8 +704,8 @@ async function createNstemiRecord(req, res) {
     const rawFollowupRows = Array.isArray(req.body.followup)
       ? req.body.followup
       : typeof req.body.followup === 'object' && req.body.followup !== null
-      ? Object.values(req.body.followup)
-      : [];
+        ? Object.values(req.body.followup)
+        : [];
 
     const regPid = parseInt(val('reg_patient_id', 1), 10);
     const baseFollowupDate = discharge_date || admission_date;
@@ -903,7 +903,7 @@ async function getNstemiRecord(req, res) {
   try {
     const nstemi_id = req.params.id;
     const pool = await getPool();
-    
+
     const tables = [
       'nstemi_registry',
       'nstemi_administrative',
@@ -914,7 +914,7 @@ async function getNstemiRecord(req, res) {
       'nstemi_outcomes',
       'nstemi_appropriateness'
     ];
-    
+
     let merged = {};
     for (const table of tables) {
       const result = await pool.request()
@@ -1004,7 +1004,7 @@ async function getNstemiRecord(req, res) {
                 const day = String(d.getUTCDate()).padStart(2, '0');
                 return `${year}-${month}-${day}`;
               }
-            } catch (e) {}
+            } catch (e) { }
             return null;
           };
           row.admission_date = formatDate(row.admission_date);
@@ -1015,7 +1015,7 @@ async function getNstemiRecord(req, res) {
         }
       }
     }
-    
+
     if (Object.keys(merged).length === 0) {
       return res.status(404).json({
         success: false,
@@ -1027,7 +1027,7 @@ async function getNstemiRecord(req, res) {
     const resultFollowup = await pool.request()
       .input('nstemi_id', sql.Int, nstemi_id)
       .query(`SELECT * FROM [nstemi_followup] WHERE [nstemi_id] = @nstemi_id ORDER BY [followup_id] ASC`);
-    
+
     merged.followup = (resultFollowup.recordset || []).map(r => {
       const formatDate = (val) => {
         if (!val) return null;
@@ -1710,97 +1710,97 @@ async function updateNstemiRecord(req, res) {
 
     // 8. UPDATE nstemi_followup (UPSERT: only if followup passed in payload)
     if (req.body.followup !== undefined) {
-    const visitMode = val('visit_mode', null) || (req.body.followup?.[0]?.visit_mode ?? 'In-Person');
-    const specialInstructions = val('special_instructions', null) || val('special_clinical_instructions', null) || (req.body.followup?.[0]?.special_instructions ?? '');
-    const baseDate = val('discharge_date', null) || val('admission_date', null);
+      const visitMode = val('visit_mode', null) || (req.body.followup?.[0]?.visit_mode ?? 'In-Person');
+      const specialInstructions = val('special_instructions', null) || val('special_clinical_instructions', null) || (req.body.followup?.[0]?.special_instructions ?? '');
+      const baseDate = val('discharge_date', null) || val('admission_date', null);
 
-    const monthMap = {
-      '1-Month': 1, '1-month': 1, '1m': 1,
-      '3-Month': 3, '3-month': 3, '3m': 3,
-      '6-Month': 6, '6-month': 6, '6m': 6,
-      '12-Month': 12, '12-month': 12, '12m': 12
-    };
+      const monthMap = {
+        '1-Month': 1, '1-month': 1, '1m': 1,
+        '3-Month': 3, '3-month': 3, '3m': 3,
+        '6-Month': 6, '6-month': 6, '6m': 6,
+        '12-Month': 12, '12-month': 12, '12m': 12
+      };
 
-    const calculateBackendExpectedDate = (baseDateStr, months) => {
-      if (!baseDateStr || !months) return null;
-      try {
-        const d = new Date(baseDateStr);
-        if (isNaN(d.getTime())) return null;
-        d.setMonth(d.getMonth() + months);
-        if (d.getDay() === 0) d.setDate(d.getDate() + 1);
-        const year = d.getFullYear();
-        const month = String(d.getMonth() + 1).padStart(2, '0');
-        const day = String(d.getDate()).padStart(2, '0');
-        return `${year}-${month}-${day}`;
-      } catch (e) {
-        return null;
-      }
-    };
+      const calculateBackendExpectedDate = (baseDateStr, months) => {
+        if (!baseDateStr || !months) return null;
+        try {
+          const d = new Date(baseDateStr);
+          if (isNaN(d.getTime())) return null;
+          d.setMonth(d.getMonth() + months);
+          if (d.getDay() === 0) d.setDate(d.getDate() + 1);
+          const year = d.getFullYear();
+          const month = String(d.getMonth() + 1).padStart(2, '0');
+          const day = String(d.getDate()).padStart(2, '0');
+          return `${year}-${month}-${day}`;
+        } catch (e) {
+          return null;
+        }
+      };
 
-    const rawFollowupRows = Array.isArray(req.body.followup)
-      ? req.body.followup
-      : typeof req.body.followup === 'object' && req.body.followup !== null
-      ? Object.values(req.body.followup)
-      : [];
+      const rawFollowupRows = Array.isArray(req.body.followup)
+        ? req.body.followup
+        : typeof req.body.followup === 'object' && req.body.followup !== null
+          ? Object.values(req.body.followup)
+          : [];
 
-    const regPid = parseInt(val('reg_patient_id', 1), 10);
-    const baseFollowupDate = discharge_date || admission_date;
-    const selectedMonths = rawFollowupRows.map(r => r.followup_month).filter(Boolean);
+      const regPid = parseInt(val('reg_patient_id', 1), 10);
+      const baseFollowupDate = discharge_date || admission_date;
+      const selectedMonths = rawFollowupRows.map(r => r.followup_month).filter(Boolean);
 
-    // Clean up unselected follow-up intervals from nstemi_followup and patient_followup_tasks
-    const standardMonthNames = ['1-Month', '3-Month', '6-Month', '12-Month'];
-    const unselectedMonths = standardMonthNames.filter(m => !selectedMonths.includes(m));
-    for (const unsel of unselectedMonths) {
-      const reqDel = new sql.Request(transaction);
-      reqDel.input('nstemi_id', sql.Int, nstemi_id);
-      reqDel.input('reg_patient_id', sql.Int, regPid);
-      reqDel.input('unsel_month', sql.NVarChar(50), unsel);
-      await reqDel.query(`
+      // Clean up unselected follow-up intervals from nstemi_followup and patient_followup_tasks
+      const standardMonthNames = ['1-Month', '3-Month', '6-Month', '12-Month'];
+      const unselectedMonths = standardMonthNames.filter(m => !selectedMonths.includes(m));
+      for (const unsel of unselectedMonths) {
+        const reqDel = new sql.Request(transaction);
+        reqDel.input('nstemi_id', sql.Int, nstemi_id);
+        reqDel.input('reg_patient_id', sql.Int, regPid);
+        reqDel.input('unsel_month', sql.NVarChar(50), unsel);
+        await reqDel.query(`
         DELETE FROM [nstemi_followup] WHERE [nstemi_id] = @nstemi_id AND [followup_month] = @unsel_month;
         DELETE FROM [patient_followup_tasks] WHERE [reg_patient_id] = @reg_patient_id AND [source_registry] = 'NSTEMI Registry' AND [timeframe] = @unsel_month AND ([source_record_id] = @nstemi_id OR [source_record_id] IS NULL);
       `);
-    }
-
-    // Upsert each selected interval
-    for (const row of rawFollowupRows) {
-      if (!row || !row.followup_month) continue;
-      const followupMonth = row.followup_month;
-      const monthsToAdd = monthMap[followupMonth] || 1;
-
-      const reqFollowup = new sql.Request(transaction);
-      reqFollowup.input('nstemi_id', sql.Int, nstemi_id);
-      reqFollowup.input('reg_patient_id', sql.Int, regPid);
-      reqFollowup.input('followup_month', sql.NVarChar(50), followupMonth);
-      reqFollowup.input('angina', sql.VarChar(50), row.angina || null);
-      reqFollowup.input('functional_class', sql.VarChar(50), row.functional_class || null);
-      reqFollowup.input('number_of_antianginals', sql.Int, row.number_of_antianginals !== undefined && row.number_of_antianginals !== null && row.number_of_antianginals !== '' ? parseInt(row.number_of_antianginals, 10) : null);
-      reqFollowup.input('dual_antiplatelets', sql.NVarChar(50), row.dual_antiplatelets || null);
-      reqFollowup.input('statins', sql.NVarChar(50), row.statins || null);
-      reqFollowup.input('beta_blocker', sql.NVarChar(50), row.beta_blocker || null);
-      reqFollowup.input('acei_arb', sql.NVarChar(50), row.acei_arb || null);
-      reqFollowup.input('aldosterone_antagonist', sql.NVarChar(50), row.aldosterone_antagonist || null);
-      reqFollowup.input('acs_hospitalization', sql.NVarChar(50), row.acs_hospitalization || null);
-      reqFollowup.input('ptca', sql.NVarChar(50), row.ptca || null);
-      reqFollowup.input('cabg', sql.NVarChar(50), row.cabg || null);
-      reqFollowup.input('death', sql.NVarChar(50), row.death || null);
-      reqFollowup.input('other_event', sql.NVarChar(255), row.other_event || '');
-      reqFollowup.input('visit_mode', sql.VarChar(50), row.visit_mode || val('visit_mode', null) || 'In-Person');
-      reqFollowup.input('special_instructions', sql.NVarChar(500), row.special_instructions !== undefined && row.special_instructions !== null && row.special_instructions !== '' ? row.special_instructions : (val('special_instructions', null) || val('special_clinical_instructions', null) || 'Follow-up in cardiology OPD with repeat lipid profile and ECG.'));
-
-      let finalFollowupDate = row.followup_date;
-      if (!finalFollowupDate && baseFollowupDate) {
-        finalFollowupDate = calculateBackendExpectedDate(baseFollowupDate, monthsToAdd);
       }
-      if (typeof finalFollowupDate === 'string') {
-        finalFollowupDate = finalFollowupDate.trim();
-        if (finalFollowupDate.includes('T')) finalFollowupDate = finalFollowupDate.split('T')[0];
-        if (finalFollowupDate === '' || finalFollowupDate === 'null' || finalFollowupDate === 'undefined') {
-          finalFollowupDate = null;
+
+      // Upsert each selected interval
+      for (const row of rawFollowupRows) {
+        if (!row || !row.followup_month) continue;
+        const followupMonth = row.followup_month;
+        const monthsToAdd = monthMap[followupMonth] || 1;
+
+        const reqFollowup = new sql.Request(transaction);
+        reqFollowup.input('nstemi_id', sql.Int, nstemi_id);
+        reqFollowup.input('reg_patient_id', sql.Int, regPid);
+        reqFollowup.input('followup_month', sql.NVarChar(50), followupMonth);
+        reqFollowup.input('angina', sql.VarChar(50), row.angina || null);
+        reqFollowup.input('functional_class', sql.VarChar(50), row.functional_class || null);
+        reqFollowup.input('number_of_antianginals', sql.Int, row.number_of_antianginals !== undefined && row.number_of_antianginals !== null && row.number_of_antianginals !== '' ? parseInt(row.number_of_antianginals, 10) : null);
+        reqFollowup.input('dual_antiplatelets', sql.NVarChar(50), row.dual_antiplatelets || null);
+        reqFollowup.input('statins', sql.NVarChar(50), row.statins || null);
+        reqFollowup.input('beta_blocker', sql.NVarChar(50), row.beta_blocker || null);
+        reqFollowup.input('acei_arb', sql.NVarChar(50), row.acei_arb || null);
+        reqFollowup.input('aldosterone_antagonist', sql.NVarChar(50), row.aldosterone_antagonist || null);
+        reqFollowup.input('acs_hospitalization', sql.NVarChar(50), row.acs_hospitalization || null);
+        reqFollowup.input('ptca', sql.NVarChar(50), row.ptca || null);
+        reqFollowup.input('cabg', sql.NVarChar(50), row.cabg || null);
+        reqFollowup.input('death', sql.NVarChar(50), row.death || null);
+        reqFollowup.input('other_event', sql.NVarChar(255), row.other_event || '');
+        reqFollowup.input('visit_mode', sql.VarChar(50), row.visit_mode || val('visit_mode', null) || 'In-Person');
+        reqFollowup.input('special_instructions', sql.NVarChar(500), row.special_instructions !== undefined && row.special_instructions !== null && row.special_instructions !== '' ? row.special_instructions : (val('special_instructions', null) || val('special_clinical_instructions', null) || 'Follow-up in cardiology OPD with repeat lipid profile and ECG.'));
+
+        let finalFollowupDate = row.followup_date;
+        if (!finalFollowupDate && baseFollowupDate) {
+          finalFollowupDate = calculateBackendExpectedDate(baseFollowupDate, monthsToAdd);
         }
-      }
-      reqFollowup.input('followup_date', sql.Date, finalFollowupDate ? new Date(finalFollowupDate) : null);
+        if (typeof finalFollowupDate === 'string') {
+          finalFollowupDate = finalFollowupDate.trim();
+          if (finalFollowupDate.includes('T')) finalFollowupDate = finalFollowupDate.split('T')[0];
+          if (finalFollowupDate === '' || finalFollowupDate === 'null' || finalFollowupDate === 'undefined') {
+            finalFollowupDate = null;
+          }
+        }
+        reqFollowup.input('followup_date', sql.Date, finalFollowupDate ? new Date(finalFollowupDate) : null);
 
-      await reqFollowup.query(`
+        await reqFollowup.query(`
         -- 1. UPSERT into nstemi_followup
         IF EXISTS (
           SELECT 1 FROM [nstemi_followup] 
@@ -1901,7 +1901,7 @@ async function updateNstemiRecord(req, res) {
   } catch (error) {
     console.error('❌ Error updating NSTEMI Record:', error);
     if (transaction) {
-      try { await transaction.rollback(); } catch (r) {}
+      try { await transaction.rollback(); } catch (r) { }
     }
     return res.status(500).json({
       success: false,

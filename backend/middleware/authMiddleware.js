@@ -34,7 +34,11 @@ const authenticateToken = (req, res, next) => {
       id: decoded.userId || decoded.id,
       userId: decoded.userId || decoded.id,
       role: decoded.role,
-      username: decoded.username
+      role_id: decoded.role_id,
+      role_code: decoded.role_code,
+      username: decoded.username,
+      facility: decoded.facility,
+      full_name: decoded.full_name
     };
 
     next();

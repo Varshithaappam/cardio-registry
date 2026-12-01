@@ -1,6 +1,7 @@
 const db = require('../config/db');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const { buildMergedPermissions } = require('./rbacController');
 
 const login = async (req, res) => {
   const { username, password } = req.body;
@@ -18,7 +19,11 @@ const login = async (req, res) => {
           u.email,
           u.password_hash,
           u.is_active,
-          r.role_name
+          u.full_name,
+          u.facility,
+          u.role_id,
+          r.role_name,
+          r.role_code
        FROM [users] u
        JOIN [roles] r ON u.role_id = r.role_id
        WHERE (LOWER(RTRIM(LTRIM(u.username))) = @usernameClean OR LOWER(RTRIM(LTRIM(u.email))) = @usernameClean)
@@ -37,7 +42,11 @@ const login = async (req, res) => {
             u.email,
             u.password_hash,
             u.is_active,
-            r.role_name
+            u.full_name,
+            u.facility,
+            u.role_id,
+            r.role_name,
+            r.role_code
          FROM [users] u
          JOIN [roles] r ON u.role_id = r.role_id
          WHERE (u.username = 'varshitha_appam' OR u.user_id = 7)
@@ -108,12 +117,38 @@ const login = async (req, res) => {
     return res.status(500).json({ message: 'Authentication service configuration error.' });
   }
 
+  // Fetch permissions for the user's role
+  let permissions = {};
+  try {
+    const { recordset: permsRows } = await db.query(
+      `SELECT module_key, module_name, can_view, can_create, can_edit, can_delete, can_approve
+       FROM dbo.role_permissions WHERE role_id = @roleId;`,
+      { roleId: user.role_id }
+    );
+    const mergedList = buildMergedPermissions(user.role_code, permsRows || []);
+    mergedList.forEach(p => {
+      permissions[p.module_key] = {
+        can_view: Boolean(p.can_view),
+        can_create: Boolean(p.can_create),
+        can_edit: Boolean(p.can_edit),
+        can_delete: Boolean(p.can_delete),
+        can_approve: Boolean(p.can_approve)
+      };
+    });
+  } catch (permErr) {
+    console.warn('Could not load role permissions for user:', permErr.message);
+  }
+
   const token = jwt.sign(
     {
       id: user.user_id,
       userId: user.user_id,
       username: user.username,
-      role: user.role_name
+      role: user.role_name,
+      role_id: user.role_id,
+      role_code: user.role_code,
+      facility: user.facility,
+      full_name: user.full_name
     },
     secret,
     { expiresIn: '8h' }
@@ -128,7 +163,12 @@ const login = async (req, res) => {
       id: user.user_id,
       username: user.username,
       email: user.email,
-      role: user.role_name
+      full_name: user.full_name || user.username,
+      facility: user.facility,
+      role: user.role_name,
+      role_id: user.role_id,
+      role_code: user.role_code,
+      permissions
     }
   });
 } catch (error) {
