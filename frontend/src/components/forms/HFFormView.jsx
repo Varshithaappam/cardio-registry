@@ -6,6 +6,7 @@ import { mapPatientRecord } from '../../utils/patientMapper';
 import hf from './hf';
 import NSTEMIForm from './NSTEMIForm';
 import STEMIForm from './STEMIForm';
+import { usePermissions } from '../../context/PermissionContext';
 
 export default function HFFormView() {
   const { recordId } = useParams();
@@ -13,6 +14,8 @@ export default function HFFormView() {
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const formType = searchParams.get('formType') || 'HF';
+  const { can } = usePermissions();
+  const canPrintClinicalReport = can('CLINICAL_REPORT_EXPORT', 'view');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [assessmentData, setAssessmentData] = useState(null);
@@ -213,8 +216,14 @@ export default function HFFormView() {
           </div>
 
           <button
-            onClick={handlePrint}
-            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white border border-blue-500 rounded-xl transition-all flex items-center gap-2 cursor-pointer shadow-sm animate-fadeIn"
+            disabled={!canPrintClinicalReport}
+            onClick={canPrintClinicalReport ? handlePrint : undefined}
+            className={`px-4 py-2 border rounded-xl transition-all flex items-center gap-2 shadow-sm animate-fadeIn ${
+              !canPrintClinicalReport
+                ? 'bg-slate-800/60 text-slate-400 border-slate-700 cursor-not-allowed opacity-60'
+                : 'bg-blue-600 hover:bg-blue-700 active:scale-95 text-white border-blue-500 cursor-pointer'
+            }`}
+            title={!canPrintClinicalReport ? 'Disabled: requires Clinical Reports Export & Print (View) permission' : 'Print / Export to PDF'}
           >
             <Printer className="w-4 h-4" /> Print / Export to PDF
           </button>

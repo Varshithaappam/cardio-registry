@@ -4,7 +4,7 @@ const multer = require("multer");
 const path = require("path");
 const fs = require("fs");
 const db = require("../config/db");
-const { authenticateToken, requireRole } = require("../middleware/authMiddleware");
+const { authenticateToken, requirePermission, requireAnyPermission } = require("../middleware/authMiddleware");
 
 // Configure Multer Storage
 const storage = multer.diskStorage({
@@ -48,7 +48,7 @@ const getParam = (param, idx) => {
 };
 
 // POST Endpoint: Upload Documents
-router.post("/upload", authenticateToken, (req, res) => {
+router.post("/upload", authenticateToken, requireAnyPermission([['HF_REGISTRY', 'create'], ['HF_REGISTRY', 'edit']]), (req, res) => {
     // Multer upload execution
     upload.array("files", 5)(req, res, async (err) => {
         if (err instanceof multer.MulterError) {
@@ -117,7 +117,7 @@ router.post("/upload", authenticateToken, (req, res) => {
 });
 
 // GET Endpoint: Fetch Uploaded Documents
-router.get("/:hf_id", authenticateToken, async (req, res) => {
+router.get("/:hf_id", authenticateToken, requirePermission('HF_REGISTRY', 'view'), async (req, res) => {
     try {
         const hf_id = req.params.hf_id;
         if (!hf_id || String(hf_id).startsWith('temp-')) {
@@ -134,8 +134,8 @@ router.get("/:hf_id", authenticateToken, async (req, res) => {
     }
 });
 
-// DELETE Endpoint: Remove Document (Restricted to ADMIN, CLINICIAN)
-router.delete("/:id", authenticateToken, requireRole('ADMIN', 'CLINICIAN'), async (req, res) => {
+// DELETE Endpoint: Remove Document
+router.delete("/:id", authenticateToken, requirePermission('HF_REGISTRY', 'delete'), async (req, res) => {
     try {
         const id = req.params.id;
         const { recordset: rows } = await db.query(

@@ -19,9 +19,15 @@ import {
   toggleUserStatus 
 } from '../../api/rbacApi';
 import { useAlert } from '../../context/AlertContext';
+import { usePermissions } from '../../context/PermissionContext';
 
 export default function UsersAndAccess() {
   const { showAlert, showConfirm } = useAlert();
+  const { can } = usePermissions();
+
+  const canCreateUser = can('USERS_ACCESS', 'create');
+  const canEditUser = can('USERS_ACCESS', 'edit');
+  const canToggleUser = can('USERS_ACCESS', 'delete') || can('USERS_ACCESS', 'edit');
 
   const [users, setUsers] = useState([]);
   const [roles, setRoles] = useState([]);
@@ -320,7 +326,8 @@ export default function UsersAndAccess() {
 
         <div className="flex items-center gap-3">
           <button
-            onClick={() => {
+            disabled={!canCreateUser}
+            onClick={canCreateUser ? () => {
               setAddForm({
                 full_name: '',
                 email: '',
@@ -329,8 +336,13 @@ export default function UsersAndAccess() {
                 password: ''
               });
               setShowAddModal(true);
-            }}
-            className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-xs transition flex items-center gap-2 cursor-pointer"
+            } : undefined}
+            className={`px-4 py-2.5 font-bold text-xs rounded-xl transition flex items-center gap-2 ${
+              !canCreateUser
+                ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-60'
+                : 'bg-blue-600 hover:bg-blue-700 text-white shadow-xs cursor-pointer'
+            }`}
+            title={!canCreateUser ? 'Disabled: requires Users & Access (Create) permission' : 'Add New User'}
           >
             <UserPlus className="w-4 h-4" />
             <span>+ Add User</span>
@@ -470,31 +482,44 @@ export default function UsersAndAccess() {
                       <div className="flex items-center justify-end gap-1.5">
                         {/* Edit Button */}
                         <button
-                          onClick={() => handleOpenEdit(user)}
-                          className="p-1.5 hover:bg-slate-100 text-slate-500 hover:text-slate-800 rounded-lg transition"
-                          title="Edit User Details"
+                          disabled={!canEditUser}
+                          onClick={canEditUser ? () => handleOpenEdit(user) : undefined}
+                          className={`p-1.5 rounded-lg transition ${
+                            !canEditUser
+                              ? 'text-slate-300 cursor-not-allowed opacity-50'
+                              : 'hover:bg-slate-100 text-slate-500 hover:text-slate-800 cursor-pointer'
+                          }`}
+                          title={!canEditUser ? 'Disabled: requires Users & Access (Edit) permission' : 'Edit User Details'}
                         >
                           <Edit2 className="w-4 h-4" />
                         </button>
 
                         {/* Reset Password Button */}
                         <button
-                          onClick={() => handleOpenReset(user)}
-                          className="p-1.5 hover:bg-amber-50 text-slate-500 hover:text-amber-600 rounded-lg transition"
-                          title="Reset User Password"
+                          disabled={!canEditUser}
+                          onClick={canEditUser ? () => handleOpenReset(user) : undefined}
+                          className={`p-1.5 rounded-lg transition ${
+                            !canEditUser
+                              ? 'text-slate-300 cursor-not-allowed opacity-50'
+                              : 'hover:bg-amber-50 text-slate-500 hover:text-amber-600 cursor-pointer'
+                          }`}
+                          title={!canEditUser ? 'Disabled: requires Users & Access (Edit) permission' : 'Reset User Password'}
                         >
                           <Key className="w-4 h-4" />
                         </button>
 
                         {/* Status Toggle Button */}
                         <button
-                          onClick={() => handleToggleStatus(user)}
+                          disabled={!canToggleUser}
+                          onClick={canToggleUser ? () => handleToggleStatus(user) : undefined}
                           className={`p-1.5 rounded-lg transition ${
-                            user.is_active
-                              ? 'hover:bg-red-50 text-slate-500 hover:text-red-600'
-                              : 'hover:bg-teal-50 text-slate-500 hover:text-teal-600'
+                            !canToggleUser
+                              ? 'text-slate-300 cursor-not-allowed opacity-50'
+                              : user.is_active
+                              ? 'hover:bg-red-50 text-slate-500 hover:text-red-600 cursor-pointer'
+                              : 'hover:bg-teal-50 text-slate-500 hover:text-teal-600 cursor-pointer'
                           }`}
-                          title={user.is_active ? 'Deactivate User' : 'Activate User'}
+                          title={!canToggleUser ? 'Disabled: requires Users & Access (Delete/Edit) permission' : user.is_active ? 'Deactivate User' : 'Activate User'}
                         >
                           {user.is_active ? <UserX className="w-4 h-4" /> : <UserCheck className="w-4 h-4" />}
                         </button>

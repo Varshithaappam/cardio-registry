@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.jsx';
 import { AlertProvider } from './context/AlertContext.jsx';
+import { PermissionProvider } from './context/PermissionContext.jsx';
 import './index.css';
 
 // Global Console Optimization for Production
@@ -16,7 +17,9 @@ if (import.meta.env.PROD) {
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <AlertProvider>
-      <App />
+      <PermissionProvider>
+        <App />
+      </PermissionProvider>
     </AlertProvider>
   </StrictMode>
 );

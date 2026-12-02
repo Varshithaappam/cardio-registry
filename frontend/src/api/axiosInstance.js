@@ -63,8 +63,9 @@ api.interceptors.response.use(
   (error) => {
     const status = error.response?.status;
     const isLoginRequest = Boolean(error.config?.url && error.config.url.includes('/auth/login'));
+    const isRbacForbidden = status === 403 && error.response?.data?.error === 'FORBIDDEN';
 
-    if (!isLoginRequest && (status === 401 || status === 403)) {
+    if (!isLoginRequest && !isRbacForbidden && (status === 401 || status === 403)) {
       sessionStorage.removeItem('token');
       sessionStorage.removeItem('user');
       sessionStorage.clear();

@@ -5,16 +5,18 @@ import api from '../../api/axios';
 import { formatDateForDisplay, formatDateTimeForDisplay } from '../utils/dateUtils';
 
 import { useAlert } from '../context/AlertContext';
+import { usePermissions } from '../context/PermissionContext';
 
 export default function STEMIHistoryList({ regPatientId, patientName, onEditEventClick, isReadOnly = false }) {
   const navigate = useNavigate();
   const { showAlert, showConfirm } = useAlert();
+  const { can } = usePermissions();
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  const currentUserRole = (sessionStorage.getItem('userRole') || 'CLINICIAN').toUpperCase();
-  const canDelete = ['ADMIN', 'CLINICIAN'].includes(currentUserRole) && !isReadOnly;
+  const canEdit = can('STEMI_REGISTRY', 'edit') && !isReadOnly;
+  const canDelete = can('STEMI_REGISTRY', 'delete') && !isReadOnly;
 
   const fetchHistory = async () => {
     if (!regPatientId) return;
@@ -232,29 +234,32 @@ export default function STEMIHistoryList({ regPatientId, patientName, onEditEven
                       <span>Edit Form</span>
                       <ArrowUpRight className="w-3.5 h-3.5 text-slate-400" />
                     </button>
-                    {canDelete && (
-                      <button
-                        onClick={() => handleUndeleteRecord(record.stemi_id, record.acs_no || record.ip_no)}
-                        className="px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-300 rounded-lg text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer shadow-xs"
-                        title="Restore / Undelete STEMI Record"
-                      >
-                        <RotateCcw className="w-3.5 h-3.5 text-emerald-600" />
-                        <span>Undelete</span>
-                      </button>
-                    )}
+                    <button
+                      disabled={!canDelete}
+                      onClick={canDelete ? () => handleUndeleteRecord(record.stemi_id, record.acs_no || record.ip_no) : undefined}
+                      className={`px-2.5 py-1.5 border rounded-lg text-xs font-bold flex items-center gap-1 transition-colors ${
+                        !canDelete
+                          ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed opacity-60'
+                          : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-300 cursor-pointer shadow-xs'
+                      }`}
+                      title={!canDelete ? 'Disabled: requires STEMI Registry (Delete) permission' : 'Restore / Undelete STEMI Record'}
+                    >
+                      <RotateCcw className={`w-3.5 h-3.5 ${!canDelete ? 'text-slate-400' : 'text-emerald-600'}`} />
+                      <span>Undelete</span>
+                    </button>
                   </>
                 ) : (
                   <>
                     {isDraftRecord && (
                       <button
-                        disabled={isReadOnly}
-                        onClick={isReadOnly ? undefined : () => navigate(`/patient/${regPatientId}/edit/${record.stemi_id}?formType=STEMI`)}
+                        disabled={!canEdit}
+                        onClick={!canEdit ? undefined : () => navigate(`/patient/${regPatientId}/edit/${record.stemi_id}?formType=STEMI`)}
                         className={`px-3 py-1.5 rounded-lg text-xs font-extrabold flex items-center gap-1.5 shadow-sm transition-all ${
-                          isReadOnly
+                          !canEdit
                             ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-60'
                             : 'bg-amber-500 hover:bg-amber-600 text-white cursor-pointer border border-amber-600'
                         }`}
-                        title={isReadOnly ? 'Editing is disabled for Inactive/Deceased patients.' : 'Resume Form Filling'}
+                        title={!canEdit ? (isReadOnly ? 'Editing is disabled for Inactive/Deceased patients.' : 'Disabled: requires STEMI Registry (Edit) permission') : 'Resume Form Filling'}
                       >
                         <Play className="w-3.5 h-3.5 fill-current" />
                         <span>Resume Form Filling</span>
@@ -263,30 +268,33 @@ export default function STEMIHistoryList({ regPatientId, patientName, onEditEven
 
                     {!isDraftRecord && (
                       <button
-                        disabled={isReadOnly}
-                        onClick={isReadOnly ? undefined : () => navigate(`/patient/${regPatientId}/edit/${record.stemi_id}?formType=STEMI`)}
+                        disabled={!canEdit}
+                        onClick={!canEdit ? undefined : () => navigate(`/patient/${regPatientId}/edit/${record.stemi_id}?formType=STEMI`)}
                         className={`px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 transition-colors ${
-                          isReadOnly
+                          !canEdit
                             ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-60'
                             : 'bg-red-600 hover:bg-red-700 text-white cursor-pointer'
                         }`}
-                        title={isReadOnly ? 'Editing is disabled for Inactive/Deceased patients.' : 'Edit Form'}
+                        title={!canEdit ? (isReadOnly ? 'Editing is disabled for Inactive/Deceased patients.' : 'Disabled: requires STEMI Registry (Edit) permission') : 'Edit Form'}
                       >
                         <span>Edit Form</span>
                         <ArrowUpRight className="w-3.5 h-3.5" />
                       </button>
                     )}
 
-                    {canDelete && (
-                      <button
-                        onClick={() => handleDeleteRecord(record.stemi_id, record.acs_no || record.ip_no)}
-                        className="px-2.5 py-1.5 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-lg text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer"
-                        title="Delete STEMI Record"
-                      >
-                        <Trash2 className="w-3.5 h-3.5 text-red-600" />
-                        <span>Delete</span>
-                      </button>
-                    )}
+                    <button
+                      disabled={!canDelete}
+                      onClick={canDelete ? () => handleDeleteRecord(record.stemi_id, record.acs_no || record.ip_no) : undefined}
+                      className={`px-2.5 py-1.5 border rounded-lg text-xs font-bold flex items-center gap-1 transition-colors ${
+                        !canDelete
+                          ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed opacity-60'
+                          : 'bg-red-50 hover:bg-red-100 text-red-700 border-red-200 cursor-pointer'
+                      }`}
+                      title={!canDelete ? 'Disabled: requires STEMI Registry (Delete) permission' : 'Delete STEMI Record'}
+                    >
+                      <Trash2 className={`w-3.5 h-3.5 ${!canDelete ? 'text-slate-400' : 'text-red-600'}`} />
+                      <span>Delete</span>
+                    </button>
                   </>
                 )}
               </div>

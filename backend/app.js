@@ -40,7 +40,7 @@ const mpiConfigRoutes = require("./routes/mpiConfigRoutes");
 const executiveDashboardRoutes = require("./routes/executiveDashboardRoutes");
 
 const hfRegistryController = require('./controllers/hfRegistryController');
-const { authenticateToken, requireRole } = require('./middleware/authMiddleware');
+const { authenticateToken, requirePermission } = require('./middleware/authMiddleware');
 
 const validationRoutes = require("./routes/validationRoutes");
 const rbacRoutes = require("./routes/rbacRoutes");
@@ -51,9 +51,9 @@ app.use("/api/rbac", rbacRoutes);
 app.use("/api", validationRoutes);
 app.use("/api/mpi-config", mpiConfigRoutes);
 app.use("/api/hf-registry", hfRegistryRoutes);
-app.post("/api/resolve-staging", authenticateToken, patientController.resolveStaging);
+app.post("/api/resolve-staging", authenticateToken, requirePermission('PATIENT_REGISTRATION', 'approve'), patientController.resolveStaging);
 app.use("/api/patients", patientRoutes);
-app.get("/api/audit", authenticateToken, requireRole('ADMIN'), patientController.getAuditLogs);
+app.get("/api/audit", authenticateToken, requirePermission('AUDIT_LOGS', 'view'), patientController.getAuditLogs);
 app.use("/api/nurse-dashboard", nurseFollowUpReportRoutes);
 app.use("/api/nurse-followup-report", nurseFollowUpReportRoutes);
 app.use("/api/hf-form", hfFormRoutes);
@@ -64,9 +64,9 @@ app.use("/api/executive-dashboard", executiveDashboardRoutes);
 app.use("/api/documents", documentRoutes);
 app.use("/api/hf-files", hfFilesRoutes);
 app.use("/uploads", authenticateToken, express.static(path.join(__dirname, "uploads")));
-app.get('/api/hf/history/:regPatientId', authenticateToken, hfController.getHfHistory);
-app.patch('/api/hf/:id/undelete', authenticateToken, requireRole('ADMIN', 'CLINICIAN'), hfRegistryController.undeleteRecord);
-app.put('/api/hf/:id/undelete', authenticateToken, requireRole('ADMIN', 'CLINICIAN'), hfRegistryController.undeleteRecord);
+app.get('/api/hf/history/:regPatientId', authenticateToken, requirePermission('HF_REGISTRY', 'view'), hfController.getHfHistory);
+app.patch('/api/hf/:id/undelete', authenticateToken, requirePermission('HF_REGISTRY', 'delete'), hfRegistryController.undeleteRecord);
+app.put('/api/hf/:id/undelete', authenticateToken, requirePermission('HF_REGISTRY', 'delete'), hfRegistryController.undeleteRecord);
 
 // Handle Unknown Routes
 app.use((req, res) => {

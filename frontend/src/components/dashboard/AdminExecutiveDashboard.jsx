@@ -54,6 +54,7 @@ import {
 
 import { fetchGdmtCohort } from '../../api/gdmtApi';
 import { fetchStemiCohort, fetchNstemiCohort } from '../../api/acsApi';
+import { usePermissions } from '../../context/PermissionContext';
 import { fetchExecutiveDashboardMetrics } from '../../api/executiveDashboardApi';
 import { computeAnalytics } from '../../utils/gdmtEngine';
 import { computeAcsAnalytics } from '../../utils/acsEngine';
@@ -113,6 +114,11 @@ const BasisBadge = ({ type = 'H', compact = false }) => {
 };
 
 export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort = [] }) {
+  const { can } = usePermissions();
+  const canViewExecOverview = can('EXECUTIVE_DASHBOARD', 'view');
+  const canViewFinancial = can('FINANCIAL_DASHBOARD', 'view');
+  const canExportDashboard = can('DASHBOARD_EXPORT', 'approve');
+
   // Raw Cohort States
   const [hfCohort, setHfCohort] = useState(initialHfCohort || []);
   const [stemiCohort, setStemiCohort] = useState([]);
@@ -121,10 +127,18 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
   const [isLoading, setIsLoading] = useState(!initialHfCohort || initialHfCohort.length === 0);
   const [error, setError] = useState(null);
   const [riskRegistry, setRiskRegistry] = useState('NSTEMI');
-  const [activeExecTab, setActiveExecTab] = useState('overview'); // 'overview' | 'financial'
+  const [activeExecTab, setActiveExecTab] = useState(canViewExecOverview ? 'overview' : 'financial'); // 'overview' | 'financial'
   const [executiveViewMode, setExecutiveViewMode] = useState('summary'); // 'summary' (60-sec scan) | 'audit' (full audit)
   const [isClinicalAuditOpen, setIsClinicalAuditOpen] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
+
+  useEffect(() => {
+    if (activeExecTab === 'overview' && !canViewExecOverview && canViewFinancial) {
+      setActiveExecTab('financial');
+    } else if (activeExecTab === 'financial' && !canViewFinancial && canViewExecOverview) {
+      setActiveExecTab('overview');
+    }
+  }, [activeExecTab, canViewExecOverview, canViewFinancial]);
 
   // Sync initialHfCohort if it loads later or updates in Dashboard.jsx
   useEffect(() => {
@@ -145,13 +159,18 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
       setError(null);
 
       try {
+        const canExec = canViewExecOverview || canViewFinancial;
+        const canHf = canExec || can('HF_REGISTRY', 'view');
+        const canStemi = canExec || can('STEMI_REGISTRY', 'view');
+        const canNstemi = canExec || can('NSTEMI_REGISTRY', 'view');
+
         const promises = [
           initialHfCohort && initialHfCohort.length > 0
             ? Promise.resolve({ data: initialHfCohort })
-            : fetchGdmtCohort(),
-          fetchStemiCohort(false),
-          fetchNstemiCohort(),
-          fetchExecutiveDashboardMetrics()
+            : (canHf ? fetchGdmtCohort() : Promise.resolve({ data: [] })),
+          canStemi ? fetchStemiCohort(false) : Promise.resolve({ data: [] }),
+          canNstemi ? fetchNstemiCohort() : Promise.resolve({ data: [] }),
+          canExec ? fetchExecutiveDashboardMetrics() : Promise.resolve(null)
         ];
 
         const results = await Promise.allSettled(promises);
@@ -543,12 +562,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
           const prevDisch = prev[dischargeField] || prev.dischargeDate || prev.discharge_date || prev[dateField] || prev.admissionDate || prev.visit_date;
           const currAdm = curr[dateField] || curr.admissionDate || curr.admission_date || curr.visit_date;
           if (prevDisch && currAdm) {
-            const d1 = new Date(prevDisch);
-            const d2 = new Date(currAdm);
-            // Normalize to integer calendar day difference matching SQL DATEDIFF(day, prev_discharge, visit_date)
-            const utc1 = Date.UTC(d1.getFullYear(), d1.getMonth(), d1.getDate());
-            const utc2 = Date.UTC(d2.getFullYear(), d2.getMonth(), d2.getDate());
-            const diffDays = Math.round((utc2 - utc1) / (1000 * 3600 * 24));
+            const diffDays = (new Date(currAdm) - new Date(prevDisch)) / (1000 * 3600 * 24);
             if (diffDays >= 0 && diffDays <= 30) {
               readmCount++;
             }
@@ -1582,27 +1596,31 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
          ========================================================================= */}
       <div className="bg-white border border-slate-200 rounded-2xl p-3 shadow-2xs flex flex-wrap items-center justify-between gap-3">
         <div className="inline-flex items-center p-1 bg-slate-100 rounded-xl border border-slate-200 gap-1">
-          <button
-            onClick={() => setActiveExecTab('overview')}
-            className={`px-4 py-2 rounded-lg text-xs font-bold transition flex items-center gap-2 cursor-pointer ${activeExecTab === 'overview'
-              ? 'bg-slate-900 text-white shadow-xs'
-              : 'text-slate-600 hover:text-slate-900'
-              }`}
-          >
-            <Activity className="w-3.5 h-3.5" />
-            <span>Executive Overview</span>
-          </button>
+          {canViewExecOverview && (
+            <button
+              onClick={() => setActiveExecTab('overview')}
+              className={`px-4 py-2 rounded-lg text-xs font-bold transition flex items-center gap-2 cursor-pointer ${activeExecTab === 'overview'
+                ? 'bg-slate-900 text-white shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+                }`}
+            >
+              <Activity className="w-3.5 h-3.5" />
+              <span>Executive Overview</span>
+            </button>
+          )}
 
-          <button
-            onClick={() => setActiveExecTab('financial')}
-            className={`px-4 py-2 rounded-lg text-xs font-bold transition flex items-center gap-2 cursor-pointer ${activeExecTab === 'financial'
-              ? 'bg-blue-700 text-white shadow-xs'
-              : 'text-slate-600 hover:text-slate-900'
-              }`}
-          >
-            <DollarSign className="w-3.5 h-3.5" />
-            <span>Financial</span>
-          </button>
+          {canViewFinancial && (
+            <button
+              onClick={() => setActiveExecTab('financial')}
+              className={`px-4 py-2 rounded-lg text-xs font-bold transition flex items-center gap-2 cursor-pointer ${activeExecTab === 'financial'
+                ? 'bg-blue-700 text-white shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+                }`}
+            >
+              <DollarSign className="w-3.5 h-3.5" />
+              <span>Financial</span>
+            </button>
+          )}
         </div>
 
         <div className="text-[11px] text-slate-500 font-medium flex flex-wrap items-center gap-2">
@@ -1988,7 +2006,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
 
           {/* Right Action Group: View mode, Filter indicator & Export Button */}
           <div className="flex items-center gap-2.5 flex-wrap">
-            {activeExecTab === 'overview' && (
+            {activeExecTab === 'overview' && canViewExecOverview && (
               <div className="inline-flex items-center p-0.5 bg-slate-100 rounded-xl border border-slate-200">
                 <button
                   onClick={() => setExecutiveViewMode('summary')}
@@ -2020,10 +2038,18 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
             )}
 
             <button
-              onClick={handleExportXlsx}
-              disabled={isExporting}
-              className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-2xs hover:shadow-xs cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
-              title="Download 5-Sheet Filtered Executive, Financial & Clinical Audit (.xlsx)"
+              onClick={canExportDashboard ? handleExportXlsx : undefined}
+              disabled={!canExportDashboard || isExporting}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-2xs ${
+                !canExportDashboard
+                  ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-60'
+                  : 'bg-emerald-600 hover:bg-emerald-700 text-white hover:shadow-xs cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed'
+              }`}
+              title={
+                !canExportDashboard
+                  ? 'Disabled: requires Dashboard Export (Approve) permission'
+                  : 'Download 5-Sheet Filtered Executive, Financial & Clinical Audit (.xlsx)'
+              }
             >
               {isExporting ? (
                 <>
@@ -2032,7 +2058,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                 </>
               ) : (
                 <>
-                  <FileSpreadsheet className="w-3.5 h-3.5 text-white" />
+                  <FileSpreadsheet className={`w-3.5 h-3.5 ${!canExportDashboard ? 'text-slate-400' : 'text-white'}`} />
                   <span>Export .xlsx</span>
                 </>
               )}
@@ -2041,7 +2067,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
         </div>
       </div>
 
-      {activeExecTab === 'overview' && (
+      {activeExecTab === 'overview' && canViewExecOverview && (
         <>
           {/* =========================================================================
           SECTION 1: HEADLINE KPIS (7 Clinical & Operational Cards - Cost Excluded)
@@ -2258,7 +2284,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                     <div className="flex items-center gap-1.5">
                       <BasisBadge type="C" />
                       <span className="text-[10px] font-bold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-md">
-                        HF: {hfUniqueCount} · STEMI: {stemiUniqueCount} · NSTEMI: {nstemiUniqueCount} Patients
+                        HF: {hfUniqueCount} · STEMI: {stemiUniqueCount} · NSTEMI: {nstemiUniqueCount} Pts
                       </span>
                     </div>
                   </div>
@@ -2280,7 +2306,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                             const isNstemi = regStr.includes('nstemi');
                             const denom = item?.payload?.totalPatients || (isHf ? hfUniqueCount : (isNstemi ? nstemiUniqueCount : stemiUniqueCount));
                             return count !== undefined && denom
-                              ? [`${val}% (${count} of ${denom} patients)`, `${name} Patients`]
+                              ? [`${val}% (${count} of ${denom} pts)`, `${name} Patients`]
                               : [`${val}%`, `${name} Patients`];
                           }}
                         />
@@ -2376,7 +2402,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                             position="top"
                             fontSize={11}
                             fontWeight={700}
-                            formatter={(v) => `${v} Patients`}
+                            formatter={(v) => `${v} pts`}
                           />
                           {crossRegistryOverlapData.map((entry, index) => (
                             <Cell key={`overlap-cell-${index}`} fill={entry.fill} />
@@ -2448,7 +2474,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="font-extrabold text-base text-slate-900">Heart Failure</h3>
                     <span className="text-[10.5px] font-bold text-teal-800 bg-white/85 border border-teal-200 px-2 py-0.5 rounded-md">
-                      {displayHfRecords} records · {hfUniqueCount} patients
+                      {displayHfRecords} recs · {hfUniqueCount} pts
                     </span>
                   </div>
 
@@ -2520,7 +2546,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="font-extrabold text-base text-slate-900">STEMI</h3>
                     <span className="text-[10.5px] font-bold text-amber-800 bg-white/85 border border-amber-200 px-2 py-0.5 rounded-md">
-                      {displayStemiRecords} records · {stemiUniqueCount} patients
+                      {displayStemiRecords} recs · {stemiUniqueCount} pts
                     </span>
                   </div>
 
@@ -2588,7 +2614,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="font-extrabold text-base text-slate-900">NSTEMI</h3>
                     <span className="text-[10.5px] font-bold text-amber-800 bg-white/85 border border-amber-200 px-2 py-0.5 rounded-md">
-                      {displayNstemiRecords} records · {nstemiUniqueCount} patients
+                      {displayNstemiRecords} recs · {nstemiUniqueCount} pts
                     </span>
                   </div>
 
@@ -3369,7 +3395,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
         </>
       )}
 
-      {activeExecTab === 'financial' && (
+      {activeExecTab === 'financial' && canViewFinancial && (
         <>
           {/* =========================================================================
               FINANCIAL TAB — HEADLINE FINANCIAL KPIS (5 Cards)

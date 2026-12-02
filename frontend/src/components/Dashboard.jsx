@@ -5,7 +5,7 @@
  * and interactive patient cohort explorer.
  */
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { 
   Heart, 
   Download, 
@@ -30,13 +30,44 @@ import { fetchGdmtCohort } from '../api/gdmtApi';
 import { fetchStemiCohort, fetchNstemiCohort } from '../api/acsApi';
 import { filterCohort, computeAnalytics } from '../utils/gdmtEngine';
 import { exportCohortExcel } from '../utils/excelReportGenerator';
+import { usePermissions } from '../context/PermissionContext';
 
 export default function Dashboard() {
-  const [activeDashboardTab, setActiveDashboardTab] = useState('executive'); // 'executive' | 'hf' | 'stemi' | 'nstemi'
+  const { can, canAny } = usePermissions();
+
+  const canViewExec = canAny([['EXECUTIVE_DASHBOARD', 'view'], ['FINANCIAL_DASHBOARD', 'view']]);
+  const canViewHf = can('HF_REGISTRY', 'view');
+  const canViewStemi = can('STEMI_REGISTRY', 'view');
+  const canViewNstemi = can('NSTEMI_REGISTRY', 'view');
+  const canExportDashboard = can('DASHBOARD_EXPORT', 'approve');
+
+  const [activeDashboardTab, setActiveDashboardTab] = useState(() => {
+    if (canViewExec) return 'executive';
+    if (canViewHf) return 'hf';
+    if (canViewStemi) return 'stemi';
+    if (canViewNstemi) return 'nstemi';
+    return 'executive';
+  }); // 'executive' | 'hf' | 'stemi' | 'nstemi'
   const [dataSource, setDataSource] = useState('database'); // database source
   const [cohortData, setCohortData] = useState([]);
   const [stemiCount, setStemiCount] = useState(62);
   const [nstemiCount, setNstemiCount] = useState(46);
+
+  // Auto-select first permitted dashboard tab
+  useEffect(() => {
+    const allowedMap = {
+      executive: canViewExec,
+      hf: canViewHf,
+      stemi: canViewStemi,
+      nstemi: canViewNstemi
+    };
+    if (!allowedMap[activeDashboardTab]) {
+      if (canViewExec) setActiveDashboardTab('executive');
+      else if (canViewHf) setActiveDashboardTab('hf');
+      else if (canViewStemi) setActiveDashboardTab('stemi');
+      else if (canViewNstemi) setActiveDashboardTab('nstemi');
+    }
+  }, [activeDashboardTab, canViewExec, canViewHf, canViewStemi, canViewNstemi]);
 
   const [isLoading, setIsLoading] = useState(true);
   const [isExporting, setIsExporting] = useState(false);
@@ -62,38 +93,35 @@ export default function Dashboard() {
   const [selectedPatient, setSelectedPatient] = useState(null);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
 
-  // Load cohort from API or standardized fallback
-  useEffect(() => {
-    let isMounted = true;
-    async function loadData() {
-      setIsLoading(true);
-      setError(null);
-      try {
-        const [hfRes, stemiRes, nstemiRes] = await Promise.allSettled([
-          fetchGdmtCohort(dataSource),
-          fetchStemiCohort(false),
-          fetchNstemiCohort()
-        ]);
-        if (isMounted) {
-          if (hfRes.status === 'fulfilled' && hfRes.value?.data) {
-            setCohortData(hfRes.value.data);
-          }
-          if (stemiRes.status === 'fulfilled' && stemiRes.value?.data) {
-            setStemiCount(stemiRes.value.data.length);
-          }
-          if (nstemiRes.status === 'fulfilled' && nstemiRes.value?.data) {
-            setNstemiCount(nstemiRes.value.data.length);
-          }
-        }
-      } catch (err) {
-        if (isMounted) setError(err.message || 'Failed to load cohort');
-      } finally {
-        if (isMounted) setIsLoading(false);
+  // Load cohort from API or standardized fallback (only request permitted endpoints)
+  const loadData = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const [hfRes, stemiRes, nstemiRes] = await Promise.allSettled([
+        (canViewHf || canViewExec) ? fetchGdmtCohort(dataSource) : Promise.resolve(null),
+        (canViewStemi || canViewExec) ? fetchStemiCohort(false) : Promise.resolve(null),
+        (canViewNstemi || canViewExec) ? fetchNstemiCohort() : Promise.resolve(null)
+      ]);
+      if (hfRes.status === 'fulfilled' && hfRes.value?.data) {
+        setCohortData(hfRes.value.data);
       }
+      if (stemiRes.status === 'fulfilled' && stemiRes.value?.data) {
+        setStemiCount(stemiRes.value.data.length);
+      }
+      if (nstemiRes.status === 'fulfilled' && nstemiRes.value?.data) {
+        setNstemiCount(nstemiRes.value.data.length);
+      }
+    } catch (err) {
+      setError(err.message || 'Failed to load cohort');
+    } finally {
+      setIsLoading(false);
     }
+  }, [dataSource, canViewHf, canViewStemi, canViewNstemi, canViewExec]);
+
+  useEffect(() => {
     loadData();
-    return () => { isMounted = false; };
-  }, [dataSource]);
+  }, [loadData]);
 
   // Handle filter changes
   function handleFilterChange(key, value) {
@@ -280,72 +308,62 @@ export default function Dashboard() {
         <div className="flex items-center gap-2.5 flex-wrap self-start md:self-auto">
           {/* Sub-Tab Navigation Switcher */}
           <div className="inline-flex items-center p-1 bg-slate-100 rounded-xl border border-slate-200">
-            <button
-              onClick={() => setActiveDashboardTab('executive')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
-                activeDashboardTab === 'executive'
-                  ? 'bg-slate-900 text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <Building2 className="w-3.5 h-3.5" />
-              <span>Executive</span>
-            </button>
+            {canViewExec && (
+              <button
+                onClick={() => setActiveDashboardTab('executive')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
+                  activeDashboardTab === 'executive'
+                    ? 'bg-slate-900 text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Building2 className="w-3.5 h-3.5" />
+                <span>Executive</span>
+              </button>
+            )}
 
-            <button
-              onClick={() => setActiveDashboardTab('hf')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
-                activeDashboardTab === 'hf'
-                  ? 'bg-teal-700 text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <Heart className="w-3.5 h-3.5" />
-              <span>Heart Failure</span>
-            </button>
+            {canViewHf && (
+              <button
+                onClick={() => setActiveDashboardTab('hf')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
+                  activeDashboardTab === 'hf'
+                    ? 'bg-teal-700 text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Heart className="w-3.5 h-3.5" />
+                <span>Heart Failure</span>
+              </button>
+            )}
 
-            <button
-              onClick={() => setActiveDashboardTab('stemi')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
-                activeDashboardTab === 'stemi'
-                  ? 'bg-rose-600 text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <Flame className="w-3.5 h-3.5" />
-              <span>STEMI</span>
-            </button>
+            {canViewStemi && (
+              <button
+                onClick={() => setActiveDashboardTab('stemi')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
+                  activeDashboardTab === 'stemi'
+                    ? 'bg-rose-600 text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Flame className="w-3.5 h-3.5" />
+                <span>STEMI</span>
+              </button>
+            )}
 
-            <button
-              onClick={() => setActiveDashboardTab('nstemi')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
-                activeDashboardTab === 'nstemi'
-                  ? 'bg-sky-600 text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <Stethoscope className="w-3.5 h-3.5" />
-              <span>NSTEMI</span>
-            </button>
+            {canViewNstemi && (
+              <button
+                onClick={() => setActiveDashboardTab('nstemi')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
+                  activeDashboardTab === 'nstemi'
+                    ? 'bg-sky-600 text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Stethoscope className="w-3.5 h-3.5" />
+                <span>NSTEMI</span>
+              </button>
+            )}
           </div>
-
-          {/* Export Report Button (Active in HF tab) */}
-          {activeDashboardTab === 'hf' && (
-            <button
-              id="btn-export-excel"
-              onClick={handleExportExcel}
-              disabled={filteredCohort.length === 0 || isExporting}
-              className="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-2xs hover:shadow-xs disabled:opacity-50 cursor-pointer"
-              title="Download multi-sheet Excel workbook (Sheet1, Notes, GDMT Summary, Contraindications, CI Flags, Key Points)"
-            >
-              {isExporting ? (
-                <Loader2 className="w-3.5 h-3.5 text-teal-600 animate-spin" />
-              ) : (
-                <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
-              )}
-              <span>{isExporting ? 'Generating Excel...' : 'Export Report (.xlsx)'}</span>
-            </button>
-          )}
         </div>
       </div>
 
@@ -361,6 +379,61 @@ export default function Dashboard() {
         <NstemiDashboard />
       ) : (
         <>
+          {/* HF Secondary Hero Header Banner */}
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-teal-50 border border-teal-200 flex items-center justify-center text-teal-600 shrink-0 shadow-2xs">
+                <Heart className="w-5 h-5 fill-teal-100" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  <h1 className="text-lg sm:text-xl font-black tracking-tight text-slate-900">
+                    Heart Failure Clinical Intelligence Dashboard
+                  </h1>
+                </div>
+                <p className="text-xs text-slate-500 mt-0.5 font-medium">
+                  ESC/AHA GDMT Surveillance • LVEF Phenotypes &amp; Therapeutic Adherence • Live Database Records
+                </p>
+              </div>
+            </div>
+
+            {/* Right Action Bar */}
+            <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
+              <button
+                onClick={loadData}
+                disabled={isLoading}
+                className="px-3 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-2xs cursor-pointer disabled:opacity-50"
+                title="Refresh database records"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 text-slate-500 ${isLoading ? 'animate-spin text-teal-600' : ''}`} />
+                <span>{isLoading ? 'Refreshing...' : 'Refresh'}</span>
+              </button>
+
+              <button
+                id="btn-export-excel"
+                onClick={canExportDashboard ? handleExportExcel : undefined}
+                disabled={!canExportDashboard || filteredCohort.length === 0 || isExporting}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-2xs ${
+                  !canExportDashboard
+                    ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-60'
+                    : 'bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer disabled:opacity-50'
+                }`}
+                title={
+                  !canExportDashboard
+                    ? 'Disabled: requires Dashboard Export (Approve) permission'
+                    : 'Download multi-sheet Excel workbook (Sheet1, Notes, GDMT Summary, Contraindications, CI Flags, Key Points)'
+                }
+              >
+                {isExporting ? (
+                  <Loader2 className="w-3.5 h-3.5 text-emerald-100 animate-spin" />
+                ) : (
+                  <FileSpreadsheet className={`w-3.5 h-3.5 ${!canExportDashboard ? 'text-slate-400' : 'text-emerald-100'}`} />
+                )}
+                <span>{isExporting ? 'Generating Audit...' : 'Export Audit Workbook'}</span>
+              </button>
+            </div>
+          </div>
+
           {/* Universal Multi-Parameter Filter Bar */}
           <UniversalFilterBar
             filters={filters}

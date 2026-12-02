@@ -21,6 +21,8 @@ import UsersAndAccess from "./components/rbac/UsersAndAccess";
 import RoleMaster from "./components/rbac/RoleMaster";
 import ScrollToTop from "./components/ScrollToTop";
 import { sanitizePayload } from "./utils/payloadSanitizer";
+import { usePermissions } from "./context/PermissionContext";
+import { AccessRestricted } from "./components/common/PermissionGate";
 
 import {
   Heart,
@@ -46,11 +48,64 @@ function ProtectedRoute() {
   return <Outlet />;
 }
 
+// Role-based Permission Route Guard
+function PermissionRoute({ module, action = 'view', anyOf = null, children }) {
+  const { can, canAny, permissionsLoaded } = usePermissions();
+  if (!permissionsLoaded) {
+    return (
+      <div className="p-12 text-center bg-white rounded-2xl border border-slate-200 shadow-xs my-6 max-w-md mx-auto">
+        <div className="w-7 h-7 border-3 border-teal-600 border-t-transparent rounded-full animate-spin mx-auto mb-3"></div>
+        <p className="text-xs font-bold text-slate-600 uppercase tracking-wider">Verifying Access Permissions...</p>
+      </div>
+    );
+  }
+  const allowed = Array.isArray(anyOf) ? canAny(anyOf) : can(module, action);
+  if (!allowed) {
+    return <AccessRestricted />;
+  }
+  return children ? <>{children}</> : <Outlet />;
+}
+
+const REGISTRY_MODULE_BY_FORM_TYPE = {
+  HF: 'HF_REGISTRY',
+  STEMI: 'STEMI_REGISTRY',
+  NSTEMI: 'NSTEMI_REGISTRY',
+  CABG: 'CABG_REGISTRY'
+};
+
+const PATIENT_DIRECTORY_PERMS = [
+  ['PATIENT_REGISTRATION', 'view'],
+  ['LONGITUDINAL_PROFILE', 'view'],
+  ['HF_REGISTRY', 'view'],
+  ['STEMI_REGISTRY', 'view'],
+  ['NSTEMI_REGISTRY', 'view'],
+  ['CABG_REGISTRY', 'view']
+];
+
 // Main Application Layout Container
 function MainLayout({ records, nurse, onLogout }) {
   const navigate = useNavigate();
   const location = useLocation();
   const path = location.pathname;
+  const { can, canAny } = usePermissions();
+
+  const canViewDashboard = canAny([
+    ['EXECUTIVE_DASHBOARD', 'view'],
+    ['FINANCIAL_DASHBOARD', 'view'],
+    ['HF_REGISTRY', 'view'],
+    ['STEMI_REGISTRY', 'view'],
+    ['NSTEMI_REGISTRY', 'view']
+  ]);
+  const canViewPatients = canAny(PATIENT_DIRECTORY_PERMS);
+  const canViewFollowup = canAny([
+    ['FOLLOWUP_MODULE', 'view'],
+    ['HF_REGISTRY', 'view'],
+    ['STEMI_REGISTRY', 'view'],
+    ['NSTEMI_REGISTRY', 'view'],
+    ['CABG_REGISTRY', 'view']
+  ]);
+  const canViewUsers = can('USERS_ACCESS', 'view');
+  const canViewRoles = can('ROLE_MASTER', 'view');
 
   // Active patient ID if URL is /patient/:id
   const matchPatient = path.match(/^\/patient\/([^/]+)/);
@@ -102,72 +157,80 @@ function MainLayout({ records, nurse, onLogout }) {
         <div className="w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-2 flex flex-wrap items-center justify-between gap-3">
           {/* Main Navigation Items */}
           <div className="flex items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden py-0.5">
-            <button
-              id="nav-dash"
-              onClick={() => navigate('/dashboard')}
-              className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 border ${
-                path === '/dashboard' || path === '/'
-                  ? 'bg-teal-700 text-white border-teal-700 shadow-xs'
-                  : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
-              }`}
-            >
-              <LayoutDashboard className="w-4 h-4" />
-              <span>Clinical Intelligence Dashboard</span>
-            </button>
+            {canViewDashboard && (
+              <button
+                id="nav-dash"
+                onClick={() => navigate('/dashboard')}
+                className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 border ${
+                  path === '/dashboard' || path === '/'
+                    ? 'bg-teal-700 text-white border-teal-700 shadow-xs'
+                    : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                }`}
+              >
+                <LayoutDashboard className="w-4 h-4" />
+                <span>Clinical Intelligence Dashboard</span>
+              </button>
+            )}
 
-            <button
-              id="nav-patients"
-              onClick={() => navigate('/patients')}
-              className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 border ${
-                path === '/patients' || path.startsWith('/patient/')
-                  ? 'bg-teal-700 text-white border-teal-700 shadow-xs'
-                  : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
-              }`}
-            >
-              <Users className="w-4 h-4" />
-              <span>Master Patient Registry</span>
-            </button>
+            {canViewPatients && (
+              <button
+                id="nav-patients"
+                onClick={() => navigate('/patients')}
+                className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 border ${
+                  path === '/patients' || path.startsWith('/patient/')
+                    ? 'bg-teal-700 text-white border-teal-700 shadow-xs'
+                    : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                }`}
+              >
+                <Users className="w-4 h-4" />
+                <span>Master Patient Registry</span>
+              </button>
+            )}
 
-            <button
-              id="nav-nurse-followup"
-              onClick={() => navigate('/nurse-followup')}
-              className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 border ${
-                path === '/nurse-followup'
-                  ? 'bg-teal-700 text-white border-teal-700 shadow-xs'
-                  : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
-              }`}
-            >
-              <PhoneCall className="w-4 h-4" />
-              <span>Nurse Follow-Up Report</span>
-            </button>
+            {canViewFollowup && (
+              <button
+                id="nav-nurse-followup"
+                onClick={() => navigate('/nurse-followup')}
+                className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 border ${
+                  path === '/nurse-followup'
+                    ? 'bg-teal-700 text-white border-teal-700 shadow-xs'
+                    : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                }`}
+              >
+                <PhoneCall className="w-4 h-4" />
+                <span>Nurse Follow-Up Report</span>
+              </button>
+            )}
 
-            <button
-              id="nav-users-access"
-              onClick={() => navigate('/users-access')}
-              className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 border ${
-                path === '/users-access'
-                  ? 'bg-teal-700 text-white border-teal-700 shadow-xs'
-                  : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
-              }`}
-            >
-              <UserCog className="w-4 h-4" />
-              <span>Users & Access</span>
-            </button>
+            {canViewUsers && (
+              <button
+                id="nav-users-access"
+                onClick={() => navigate('/users-access')}
+                className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 border ${
+                  path === '/users-access'
+                    ? 'bg-teal-700 text-white border-teal-700 shadow-xs'
+                    : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                }`}
+              >
+                <UserCog className="w-4 h-4" />
+                <span>Users & Access</span>
+              </button>
+            )}
 
-            <button
-              id="nav-role-master"
-              onClick={() => navigate('/role-master')}
-              className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 border ${
-                path === '/role-master'
-                  ? 'bg-teal-700 text-white border-teal-700 shadow-xs'
-                  : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
-              }`}
-            >
-              <ShieldCheck className="w-4 h-4" />
-              <span>Role Master</span>
-            </button>
-
-            
+            {canViewRoles && (
+              <button
+                id="nav-role-master"
+                onClick={() => navigate('/role-master')}
+                className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 border ${
+                  path === '/role-master'
+                    ? 'bg-teal-700 text-white border-teal-700 shadow-xs'
+                    : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                }`}
+              >
+                <ShieldCheck className="w-4 h-4" />
+                <span>Role Master</span>
+              </button>
+            )}
           </div>
 
           {/* Active Patient Scope Badge (if patient is selected) */}
@@ -371,6 +434,20 @@ function EditFormPage({ records, loadPatients }) {
   const [loading, setLoading] = useState(!!hfId);
   const [fetchingPatients, setFetchingPatients] = useState(records.length === 0);
   const { showAlert } = useAlert();
+  const { can, permissionsLoaded } = usePermissions();
+
+  const regModule = REGISTRY_MODULE_BY_FORM_TYPE[String(formType).toUpperCase()] || 'HF_REGISTRY';
+  const requiredAction = hfId ? 'edit' : 'create';
+  const isPermitted = can(regModule, requiredAction);
+
+  if (permissionsLoaded && !isPermitted) {
+    return (
+      <AccessRestricted
+        title="Clinical Form Action Restricted"
+        message={`Your current role does not have '${requiredAction}' permission for ${formType} Registry records.`}
+      />
+    );
+  }
 
   useEffect(() => {
     if (records.length === 0 && loadPatients) {
@@ -573,6 +650,7 @@ function MappingMatrixPage() {
 
 export default function App() {
   const [records, setRecords] = useState([]);
+  const { canAny, refreshPermissions, clearPermissions, permissionsLoaded } = usePermissions();
   const [nurse, setNurse] = useState(() => {
     try {
       const uStr = sessionStorage.getItem('user');
@@ -598,17 +676,33 @@ export default function App() {
 
   useEffect(() => {
     const token = sessionStorage.getItem('token');
-    if (token || nurse) {
-      loadPatients();
+    if ((token || nurse) && permissionsLoaded) {
+      if (canAny(PATIENT_DIRECTORY_PERMS)) {
+        loadPatients();
+      }
     }
-  }, [nurse]);
+  }, [nurse, permissionsLoaded, canAny]);
 
   const handleLogout = () => {
     sessionStorage.removeItem('token');
     sessionStorage.removeItem('user');
     sessionStorage.clear();
+    clearPermissions();
     setNurse(null);
     window.location.href = '/login';
+  };
+
+  const getDefaultLandingRoute = () => {
+    if (canAny([['EXECUTIVE_DASHBOARD', 'view'], ['FINANCIAL_DASHBOARD', 'view'], ['HF_REGISTRY', 'view'], ['STEMI_REGISTRY', 'view'], ['NSTEMI_REGISTRY', 'view']])) {
+      return '/dashboard';
+    }
+    if (canAny(PATIENT_DIRECTORY_PERMS)) {
+      return '/patients';
+    }
+    if (canAny([['FOLLOWUP_MODULE', 'view'], ['HF_REGISTRY', 'view'], ['STEMI_REGISTRY', 'view'], ['NSTEMI_REGISTRY', 'view'], ['CABG_REGISTRY', 'view']])) {
+      return '/nurse-followup';
+    }
+    return '/patients';
   };
 
   return (
@@ -618,10 +712,11 @@ export default function App() {
         <Route
           path="/login"
           element={
-            nurse ? <Navigate to="/dashboard" replace /> : (
+            nurse ? <Navigate to={getDefaultLandingRoute()} replace /> : (
               <NurseLogin
                 onLoginSuccess={(userData) => {
                   setNurse(userData);
+                  refreshPermissions(userData);
                 }}
               />
             )
@@ -630,29 +725,108 @@ export default function App() {
 
         <Route element={<ProtectedRoute />}>
           <Route element={<MainLayout records={records} nurse={nurse} onLogout={handleLogout} />}>
-            <Route path="/" element={<Navigate to="/dashboard" replace />} />
-            <Route path="/dashboard" element={<DashboardPage records={records} loadPatients={loadPatients} />} />
+            <Route path="/" element={<Navigate to={getDefaultLandingRoute()} replace />} />
+            <Route
+              path="/dashboard"
+              element={
+                <PermissionRoute
+                  anyOf={[
+                    ['EXECUTIVE_DASHBOARD', 'view'],
+                    ['FINANCIAL_DASHBOARD', 'view'],
+                    ['HF_REGISTRY', 'view'],
+                    ['STEMI_REGISTRY', 'view'],
+                    ['NSTEMI_REGISTRY', 'view']
+                  ]}
+                >
+                  <DashboardPage records={records} loadPatients={loadPatients} />
+                </PermissionRoute>
+              }
+            />
             <Route path="/clinical-dashboard" element={<Navigate to="/dashboard" replace />} />
 
-            <Route path="/patients" element={<PatientListPage records={records} loadPatients={loadPatients} />} />
+            <Route
+              path="/patients"
+              element={
+                <PermissionRoute anyOf={PATIENT_DIRECTORY_PERMS}>
+                  <PatientListPage records={records} loadPatients={loadPatients} />
+                </PermissionRoute>
+              }
+            />
             <Route path="/master-registry" element={<Navigate to="/patients" replace />} />
 
             {/* Support both :id and :regPatientId parameter names */}
-            <Route path="/patient/:id" element={<PatientTimelinePage records={records} loadPatients={loadPatients} />} />
+            <Route
+              path="/patient/:id"
+              element={
+                <PermissionRoute anyOf={PATIENT_DIRECTORY_PERMS}>
+                  <PatientTimelinePage records={records} loadPatients={loadPatients} />
+                </PermissionRoute>
+              }
+            />
             <Route path="/patient/:id/edit" element={<EditFormPage records={records} loadPatients={loadPatients} />} />
             <Route path="/patient/:id/edit/:hfId" element={<EditFormPage records={records} loadPatients={loadPatients} />} />
-            <Route path="/patient/:id/view" element={<HFFormView />} />
-            <Route path="/patient/:id/view/:recordId" element={<HFFormView />} />
-            <Route path="/hf-form/view/:recordId" element={<HFFormView />} />
+            <Route
+              path="/patient/:id/view"
+              element={
+                <PermissionRoute anyOf={[['HF_REGISTRY', 'view'], ['STEMI_REGISTRY', 'view'], ['NSTEMI_REGISTRY', 'view'], ['CABG_REGISTRY', 'view']]}>
+                  <HFFormView />
+                </PermissionRoute>
+              }
+            />
+            <Route
+              path="/patient/:id/view/:recordId"
+              element={
+                <PermissionRoute anyOf={[['HF_REGISTRY', 'view'], ['STEMI_REGISTRY', 'view'], ['NSTEMI_REGISTRY', 'view'], ['CABG_REGISTRY', 'view']]}>
+                  <HFFormView />
+                </PermissionRoute>
+              }
+            />
+            <Route
+              path="/hf-form/view/:recordId"
+              element={
+                <PermissionRoute module="HF_REGISTRY" action="view">
+                  <HFFormView />
+                </PermissionRoute>
+              }
+            />
 
             <Route path="/mapping" element={<MappingMatrixPage />} />
-            <Route path="/nurse-followup" element={<NurseFollowUpReport />} />
-            <Route path="/users-access" element={<UsersAndAccess />} />
-            <Route path="/role-master" element={<RoleMaster />} />
+            <Route
+              path="/nurse-followup"
+              element={
+                <PermissionRoute
+                  anyOf={[
+                    ['FOLLOWUP_MODULE', 'view'],
+                    ['HF_REGISTRY', 'view'],
+                    ['STEMI_REGISTRY', 'view'],
+                    ['NSTEMI_REGISTRY', 'view'],
+                    ['CABG_REGISTRY', 'view']
+                  ]}
+                >
+                  <NurseFollowUpReport />
+                </PermissionRoute>
+              }
+            />
+            <Route
+              path="/users-access"
+              element={
+                <PermissionRoute module="USERS_ACCESS" action="view">
+                  <UsersAndAccess />
+                </PermissionRoute>
+              }
+            />
+            <Route
+              path="/role-master"
+              element={
+                <PermissionRoute module="ROLE_MASTER" action="view">
+                  <RoleMaster />
+                </PermissionRoute>
+              }
+            />
           </Route>
         </Route>
 
-        <Route path="*" element={<Navigate to="/dashboard" replace />} />
+        <Route path="*" element={<Navigate to={getDefaultLandingRoute()} replace />} />
       </Routes>
     </Router>
   );

@@ -8,38 +8,43 @@ const {
   deleteStemiRecord,
   undeleteStemiRecord
 } = require('../controllers/stemiController');
-const { authenticateToken, requireRole } = require('../middleware/authMiddleware');
+const { authenticateToken, requirePermission, requireAnyPermission } = require('../middleware/authMiddleware');
 const { getStemiCohortFromDb } = require('../services/acsService');
 
-// GET /api/stemi/cohort - Retrieve full STEMI cohort analytics records (Protected by authenticateToken)
-router.get('/cohort', authenticateToken, async (req, res) => {
-  try {
-    const includeDeleted = req.query.includeDeleted !== 'false';
-    const data = await getStemiCohortFromDb(includeDeleted);
-    const activeCount = data.filter(p => !p.isDeleted).length;
-    res.json({ success: true, count: data.length, activeCount, data });
-  } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+// GET /api/stemi/cohort - Retrieve full STEMI cohort analytics records
+router.get(
+  '/cohort',
+  authenticateToken,
+  requireAnyPermission([['STEMI_REGISTRY', 'view'], ['EXECUTIVE_DASHBOARD', 'view'], ['FINANCIAL_DASHBOARD', 'view']]),
+  async (req, res) => {
+    try {
+      const includeDeleted = req.query.includeDeleted !== 'false';
+      const data = await getStemiCohortFromDb(includeDeleted);
+      const activeCount = data.filter(p => !p.isDeleted).length;
+      res.json({ success: true, count: data.length, activeCount, data });
+    } catch (err) {
+      res.status(500).json({ success: false, message: err.message });
+    }
   }
-});
+);
 
 // POST /api/stemi - Submit new STEMI registry record
-router.post('/', authenticateToken, createStemiRecord);
+router.post('/', authenticateToken, requirePermission('STEMI_REGISTRY', 'create'), createStemiRecord);
 
 // GET /api/stemi/history/:regPatientId - Retrieve STEMI history list for patient
-router.get('/history/:regPatientId', authenticateToken, getStemiHistory);
+router.get('/history/:regPatientId', authenticateToken, requirePermission('STEMI_REGISTRY', 'view'), getStemiHistory);
 
 // GET /api/stemi/:id - Retrieve single full STEMI record
-router.get('/:id', authenticateToken, getStemiRecord);
+router.get('/:id', authenticateToken, requirePermission('STEMI_REGISTRY', 'view'), getStemiRecord);
 
 // PUT /api/stemi/:id - Update existing STEMI record
-router.put('/:id', authenticateToken, updateStemiRecord);
+router.put('/:id', authenticateToken, requirePermission('STEMI_REGISTRY', 'edit'), updateStemiRecord);
 
-// DELETE /api/stemi/:id - Soft delete STEMI record (Restricted to ADMIN, CLINICIAN)
-router.delete('/:id', authenticateToken, requireRole('ADMIN', 'CLINICIAN'), deleteStemiRecord);
+// DELETE /api/stemi/:id - Soft delete STEMI record
+router.delete('/:id', authenticateToken, requirePermission('STEMI_REGISTRY', 'delete'), deleteStemiRecord);
 
-// PATCH / PUT /api/stemi/:id/undelete - Restore / Undelete STEMI record (Restricted to ADMIN, CLINICIAN)
-router.patch('/:id/undelete', authenticateToken, requireRole('ADMIN', 'CLINICIAN'), undeleteStemiRecord);
-router.put('/:id/undelete', authenticateToken, requireRole('ADMIN', 'CLINICIAN'), undeleteStemiRecord);
+// PATCH / PUT /api/stemi/:id/undelete - Restore / Undelete STEMI record
+router.patch('/:id/undelete', authenticateToken, requirePermission('STEMI_REGISTRY', 'delete'), undeleteStemiRecord);
+router.put('/:id/undelete', authenticateToken, requirePermission('STEMI_REGISTRY', 'delete'), undeleteStemiRecord);
 
 module.exports = router;

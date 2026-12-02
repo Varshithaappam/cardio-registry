@@ -1,21 +1,21 @@
 const express = require('express');
 const router = express.Router();
 const hfRegistryController = require('../controllers/hfRegistryController');
-const { authenticateToken, requireRole } = require('../middleware/authMiddleware');
+const { authenticateToken, requirePermission } = require('../middleware/authMiddleware');
 
 // Create Record (POST /api/hf-registry)
 router.post(
-  '/', 
-  authenticateToken, 
-  requireRole('ADMIN', 'CLINICIAN', 'DATA_ENTRY'), 
+  '/',
+  authenticateToken,
+  requirePermission('HF_REGISTRY', 'create'),
   hfRegistryController.createRecord
 );
 
 // Update Record (PUT /api/hf-registry/:id)
 router.put(
-  '/:id', 
-  authenticateToken, 
-  requireRole('ADMIN', 'CLINICIAN', 'DATA_ENTRY'), 
+  '/:id',
+  authenticateToken,
+  requirePermission('HF_REGISTRY', 'edit'),
   hfRegistryController.updateRecord
 );
 
@@ -23,51 +23,53 @@ router.put(
 router.delete(
   '/:id',
   authenticateToken,
-  requireRole('ADMIN', 'CLINICIAN'),
+  requirePermission('HF_REGISTRY', 'delete'),
   hfRegistryController.deleteRecord
 );
 
-// Undelete / Restore Record (PATCH /api/hf-registry/:id/undelete)
+// Undelete / Restore Record
 router.patch(
   '/:id/undelete',
   authenticateToken,
-  requireRole('ADMIN', 'CLINICIAN'),
+  requirePermission('HF_REGISTRY', 'delete'),
   hfRegistryController.undeleteRecord
 );
 router.put(
   '/:id/undelete',
   authenticateToken,
-  requireRole('ADMIN', 'CLINICIAN'),
+  requirePermission('HF_REGISTRY', 'delete'),
   hfRegistryController.undeleteRecord
 );
 
-// Patient Audit Log Route (GET /api/hf-registry/patient/:regPatientId/audit)
+// Patient Audit Log Route
 router.get(
   '/patient/:regPatientId/audit',
   authenticateToken,
-  requireRole('ADMIN'),
+  requirePermission('AUDIT_LOGS', 'view'),
   hfRegistryController.getPatientAuditLog
 );
 
-// Export Patient Audit Log to Excel (POST /api/hf-registry/export-audit-excel & GET /api/hf-registry/patient/:regPatientId/audit/export-excel)
+// Export Patient Audit Log to Excel
 router.post(
   '/export-audit-excel',
   authenticateToken,
-  requireRole('ADMIN'),
+  requirePermission('AUDIT_LOGS', 'view'),
+  requirePermission('CLINICAL_REPORT_EXPORT', 'approve'),
   hfRegistryController.exportPatientAuditExcel
 );
 router.get(
   '/patient/:regPatientId/audit/export-excel',
   authenticateToken,
-  requireRole('ADMIN'),
+  requirePermission('AUDIT_LOGS', 'view'),
+  requirePermission('CLINICAL_REPORT_EXPORT', 'approve'),
   hfRegistryController.exportPatientAuditExcel
 );
 
-// Audit Log Viewer Route (GET /api/hf-registry/:id/audit)
+// Audit Log Viewer Route
 router.get(
-  '/:id/audit', 
-  authenticateToken, 
-  requireRole('ADMIN'), 
+  '/:id/audit',
+  authenticateToken,
+  requirePermission('AUDIT_LOGS', 'view'),
   hfRegistryController.getAuditLog
 );
 

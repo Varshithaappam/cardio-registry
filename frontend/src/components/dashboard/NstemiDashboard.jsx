@@ -46,6 +46,7 @@ import {
 } from '../../utils/acsEngine';
 import { fetchNstemiCohort } from '../../api/acsApi';
 import ChartTooltip from './ChartTooltip';
+import { usePermissions } from '../../context/PermissionContext';
 
 const RADIAN = Math.PI / 180;
 
@@ -130,6 +131,8 @@ const renderDonutSliceLabel = ({
 };
 
 export default function NstemiDashboard() {
+  const { can } = usePermissions();
+  const canExportDashboard = can('DASHBOARD_EXPORT', 'approve');
   const [dbCohort, setDbCohort] = useState([]);
   const [isLoadingDb, setIsLoadingDb] = useState(true);
   const [isExporting, setIsExporting] = useState(false);
@@ -253,12 +256,16 @@ export default function NstemiDashboard() {
           </button>
 
           <button
-            onClick={handleExportExcel}
-            disabled={activeCohort.length === 0 || isExporting}
-            className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-2xs cursor-pointer disabled:opacity-50"
-            title="Download multi-sheet clinical audit workbook"
+            onClick={canExportDashboard ? handleExportExcel : undefined}
+            disabled={!canExportDashboard || activeCohort.length === 0 || isExporting}
+            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-2xs ${
+              !canExportDashboard
+                ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-60'
+                : 'bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer disabled:opacity-50'
+            }`}
+            title={!canExportDashboard ? 'Disabled: requires Dashboard Export (Approve) permission' : 'Download multi-sheet clinical audit workbook'}
           >
-            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-100" />
+            <FileSpreadsheet className={`w-3.5 h-3.5 ${!canExportDashboard ? 'text-slate-400' : 'text-emerald-100'}`} />
             <span>{isExporting ? 'Generating Audit...' : 'Export Audit Workbook'}</span>
           </button>
         </div>

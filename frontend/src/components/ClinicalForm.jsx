@@ -15,13 +15,21 @@ import CABGForm from './forms/CABGForm';
 import FollowUpForm from './forms/FollowUpForm';
 import LaboratoryForm from './forms/LaboratoryForm';
 import InvestigationForm from './forms/InvestigationForm';
+import { usePermissions } from '../context/PermissionContext';
 
 export default function ClinicalForm({ patientRecord, formType, editingRecord, onCancel, onSave, onBackPatients }) {
   const navigate = useNavigate();
+  const { can } = usePermissions();
   const formRef = useRef(null);
-  const isHfForm = String(formType || '').toUpperCase() === 'HF';
-  const isNstemiForm = String(formType || '').toUpperCase() === 'NSTEMI';
-  const isStemiForm = String(formType || '').toUpperCase() === 'STEMI';
+  const formUpper = String(formType || '').toUpperCase();
+  const isHfForm = formUpper === 'HF';
+  const isNstemiForm = formUpper === 'NSTEMI';
+  const isStemiForm = formUpper === 'STEMI';
+  const registryModuleKey =
+    formUpper === 'STEMI' ? 'STEMI_REGISTRY' : formUpper === 'NSTEMI' ? 'NSTEMI_REGISTRY' : formUpper === 'CABG' ? 'CABG_REGISTRY' : 'HF_REGISTRY';
+  const isEditingExisting = Boolean(editingRecord?.id && !String(editingRecord.id).startsWith('hfa-'));
+  const canSaveDraft = isEditingExisting ? can(registryModuleKey, 'edit') : can(registryModuleKey, 'create');
+  const canFinalizeSubmit = canSaveDraft && can(registryModuleKey, 'approve');
   const [isDraft, setIsDraft] = useState(
     editingRecord?.isDraft ?? (editingRecord?.status === 'draft' || editingRecord?.status === 2)
   );
@@ -331,12 +339,16 @@ export default function ClinicalForm({ patientRecord, formType, editingRecord, o
             <button
               id="btn-draft-form"
               type="button"
-              disabled={isSubmitting}
-              onClick={handleSaveDraft}
-              className={`w-full sm:w-auto px-4 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 rounded-lg flex items-center justify-center gap-1.5 shadow-xs ${isSubmitting ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
-                }`}
+              disabled={isSubmitting || !canSaveDraft}
+              onClick={canSaveDraft ? handleSaveDraft : undefined}
+              className={`w-full sm:w-auto px-4 py-2 border rounded-lg flex items-center justify-center gap-1.5 shadow-xs ${
+                !canSaveDraft
+                  ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed opacity-60'
+                  : `bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300 ${isSubmitting ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`
+              }`}
+              title={!canSaveDraft ? `Disabled: requires ${registryModuleKey} (${isEditingExisting ? 'Edit' : 'Create'}) permission` : 'Save as Draft'}
             >
-              <Bookmark className="w-3.5 h-3.5 text-amber-600" />
+              <Bookmark className={`w-3.5 h-3.5 ${!canSaveDraft ? 'text-slate-400' : 'text-amber-600'}`} />
               <span>Save as Draft</span>
             </button>
             <button
@@ -352,9 +364,17 @@ export default function ClinicalForm({ patientRecord, formType, editingRecord, o
             <button
               id="btn-submit-form"
               type="submit"
-              disabled={isSubmitting}
-              className={`w-full sm:w-auto px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg shadow-sm flex items-center justify-center gap-2 ${isSubmitting ? 'opacity-75 cursor-wait' : 'cursor-pointer'
-                }`}
+              disabled={isSubmitting || !canFinalizeSubmit}
+              className={`w-full sm:w-auto px-5 py-2.5 rounded-lg flex items-center justify-center gap-2 ${
+                !canFinalizeSubmit
+                  ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-60'
+                  : `bg-blue-600 hover:bg-blue-700 text-white shadow-sm ${isSubmitting ? 'opacity-75 cursor-wait' : 'cursor-pointer'}`
+              }`}
+              title={
+                !canFinalizeSubmit
+                  ? 'Disabled: requires Approve permission on this registry to finalize; use Save as Draft instead.'
+                  : 'Verify & Submit Registry'
+              }
             >
               {isSubmitting ? (
                 <>

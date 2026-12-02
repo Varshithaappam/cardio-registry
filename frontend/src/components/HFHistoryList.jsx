@@ -6,16 +6,18 @@ import api from '../../api/axios';
 import { formatDateForDisplay, formatDateTimeForDisplay } from '../utils/dateUtils';
 
 import { useAlert } from '../context/AlertContext';
+import { usePermissions } from '../context/PermissionContext';
 
 export default function HFHistoryList({ regPatientId, patientName, onEditEventClick, isReadOnly = false }) {
   const navigate = useNavigate();
   const { showAlert, showConfirm } = useAlert();
+  const { can } = usePermissions();
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  const currentUserRole = (sessionStorage.getItem('userRole') || 'CLINICIAN').toUpperCase();
-  const canDelete = ['ADMIN', 'CLINICIAN'].includes(currentUserRole) && !isReadOnly;
+  const canEdit = can('HF_REGISTRY', 'edit') && !isReadOnly;
+  const canDelete = can('HF_REGISTRY', 'delete') && !isReadOnly;
 
   const fetchHistory = async () => {
     if (!regPatientId) return;
@@ -242,60 +244,66 @@ export default function HFHistoryList({ regPatientId, patientName, onEditEventCl
                       <span>Edit Form</span>
                       <ArrowUpRight className="w-3.5 h-3.5 text-slate-400" />
                     </button>
-                    {canDelete && (
-                      <button
-                        onClick={() => handleUndeleteRecord(record.hf_id, record.hf_registry_no)}
-                        className="px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-300 rounded-lg text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer shadow-xs"
-                        title="Restore / Undelete HF Record"
-                      >
-                        <RotateCcw className="w-3.5 h-3.5 text-emerald-600" />
-                        <span>Undelete</span>
-                      </button>
-                    )}
+                    <button
+                      disabled={!canDelete}
+                      onClick={canDelete ? () => handleUndeleteRecord(record.hf_id, record.hf_registry_no) : undefined}
+                      className={`px-2.5 py-1.5 border rounded-lg text-xs font-bold flex items-center gap-1 transition-colors ${
+                        !canDelete
+                          ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed opacity-60'
+                          : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-300 cursor-pointer shadow-xs'
+                      }`}
+                      title={!canDelete ? 'Disabled: requires Heart Failure Registry (Delete) permission' : 'Restore / Undelete HF Record'}
+                    >
+                      <RotateCcw className={`w-3.5 h-3.5 ${!canDelete ? 'text-slate-400' : 'text-emerald-600'}`} />
+                      <span>Undelete</span>
+                    </button>
                   </>
                 ) : (
                   <>
                     {isDraftRecord && (
                       <button
-                        disabled={isReadOnly}
-                        onClick={isReadOnly ? undefined : () => onEditEventClick ? onEditEventClick(record.hf_id) : navigate(`/patient/${regPatientId}/edit?formType=HF&hf_id=${record.hf_id}`)}
+                        disabled={!canEdit}
+                        onClick={!canEdit ? undefined : () => onEditEventClick ? onEditEventClick(record.hf_id) : navigate(`/patient/${regPatientId}/edit?formType=HF&hf_id=${record.hf_id}`)}
                         className={`px-3 py-1.5 rounded-lg text-xs font-extrabold flex items-center gap-1.5 shadow-sm transition-all ${
-                          isReadOnly
+                          !canEdit
                             ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-60'
                             : 'bg-amber-500 hover:bg-amber-600 text-white cursor-pointer border border-amber-600'
                         }`}
-                        title={isReadOnly ? 'Editing is disabled for Inactive/Deceased patients.' : 'Resume Form Filling'}
+                        title={!canEdit ? (isReadOnly ? 'Editing is disabled for Inactive/Deceased patients.' : 'Disabled: requires Heart Failure Registry (Edit) permission') : 'Resume Form Filling'}
                       >
                         <Play className="w-3.5 h-3.5 fill-current" />
                         <span>Resume Form Filling</span>
                       </button>
                     )}
 
-                    {!isDraftRecord && onEditEventClick && (
+                    {!isDraftRecord && (
                       <button
-                        disabled={isReadOnly}
-                        onClick={isReadOnly ? undefined : () => onEditEventClick(record.hf_id)}
+                        disabled={!canEdit || !onEditEventClick}
+                        onClick={(!canEdit || !onEditEventClick) ? undefined : () => onEditEventClick(record.hf_id)}
                         className={`px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 transition-colors ${
-                          isReadOnly
+                          (!canEdit || !onEditEventClick)
                             ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-60'
                             : 'bg-teal-600 hover:bg-teal-700 text-white cursor-pointer'
                         }`}
-                        title={isReadOnly ? 'Editing is disabled for Inactive/Deceased patients.' : 'Edit Form'}
+                        title={!canEdit ? (isReadOnly ? 'Editing is disabled for Inactive/Deceased patients.' : 'Disabled: requires Heart Failure Registry (Edit) permission') : 'Edit Form'}
                       >
                         <span>Edit Form</span>
                         <ArrowUpRight className="w-3.5 h-3.5" />
                       </button>
                     )}
-                    {canDelete && (
-                      <button
-                        onClick={() => handleDeleteRecord(record.hf_id, record.hf_registry_no)}
-                        className="px-2.5 py-1.5 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-lg text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer"
-                        title="Soft Delete HF Record"
-                      >
-                        <Trash2 className="w-3.5 h-3.5 text-red-600" />
-                        <span>Delete</span>
-                      </button>
-                    )}
+                    <button
+                      disabled={!canDelete}
+                      onClick={canDelete ? () => handleDeleteRecord(record.hf_id, record.hf_registry_no) : undefined}
+                      className={`px-2.5 py-1.5 border rounded-lg text-xs font-bold flex items-center gap-1 transition-colors ${
+                        !canDelete
+                          ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed opacity-60'
+                          : 'bg-red-50 hover:bg-red-100 text-red-700 border-red-200 cursor-pointer'
+                      }`}
+                      title={!canDelete ? 'Disabled: requires Heart Failure Registry (Delete) permission' : 'Soft Delete HF Record'}
+                    >
+                      <Trash2 className={`w-3.5 h-3.5 ${!canDelete ? 'text-slate-400' : 'text-red-600'}`} />
+                      <span>Delete</span>
+                    </button>
                   </>
                 )}
               </div>

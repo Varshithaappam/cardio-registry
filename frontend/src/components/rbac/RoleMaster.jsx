@@ -15,9 +15,15 @@ import {
 import { getRoles, createRole, updateRole, deleteRole } from '../../api/rbacApi';
 import { SYSTEM_MODULE_CAPABILITIES } from '../../utils/rbacCapabilities';
 import { useAlert } from '../../context/AlertContext';
+import { usePermissions } from '../../context/PermissionContext';
 
 export default function RoleMaster() {
   const { showAlert, showConfirm } = useAlert();
+  const { can, refreshPermissions } = usePermissions();
+
+  const canCreateRole = can('ROLE_MASTER', 'create');
+  const canEditRole = can('ROLE_MASTER', 'edit');
+  const canDeleteRole = can('ROLE_MASTER', 'delete');
 
   const [roles, setRoles] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -252,6 +258,7 @@ export default function RoleMaster() {
       } else {
         const res = await updateRole(selectedRoleId, payload);
         if (res.success) {
+          await refreshPermissions();
           await showAlert({
             type: 'success',
             title: 'Role Updated',
@@ -335,8 +342,14 @@ export default function RoleMaster() {
 
           <div className="flex items-center gap-3">
             <button
-              onClick={handleStartCreateRole}
-              className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-xs transition flex items-center gap-2 cursor-pointer"
+              disabled={!canCreateRole}
+              onClick={canCreateRole ? handleStartCreateRole : undefined}
+              className={`px-4 py-2.5 font-bold text-xs rounded-xl transition flex items-center gap-2 ${
+                !canCreateRole
+                  ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-60'
+                  : 'bg-blue-600 hover:bg-blue-700 text-white shadow-xs cursor-pointer'
+              }`}
+              title={!canCreateRole ? 'Disabled: requires Role Master (Create) permission' : 'Create Role'}
             >
               <Plus className="w-4 h-4" />
               <span>Create Role</span>
@@ -480,9 +493,14 @@ export default function RoleMaster() {
                         <td className="py-3.5 px-5 text-right">
                           <div className="flex items-center justify-end gap-1.5">
                             <button
-                              onClick={() => handleEditRole(role)}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-teal-50 text-slate-700 hover:text-teal-700 border border-slate-200 hover:border-teal-200 rounded-lg text-xs font-semibold transition cursor-pointer"
-                              title="Edit Role & Permissions"
+                              disabled={!canEditRole}
+                              onClick={canEditRole ? () => handleEditRole(role) : undefined}
+                              className={`inline-flex items-center gap-1.5 px-3 py-1.5 border rounded-lg text-xs font-semibold transition ${
+                                !canEditRole
+                                  ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed opacity-60'
+                                  : 'bg-slate-100 hover:bg-teal-50 text-slate-700 hover:text-teal-700 border-slate-200 hover:border-teal-200 cursor-pointer'
+                              }`}
+                              title={!canEditRole ? 'Disabled: requires Role Master (Edit) permission' : 'Edit Role & Permissions'}
                             >
                               <Edit2 className="w-3.5 h-3.5" />
                               <span>Edit Role</span>
@@ -490,9 +508,14 @@ export default function RoleMaster() {
 
                             {!role.is_system_role && (
                               <button
-                                onClick={() => handleDeleteRole(role)}
-                                className="p-1.5 hover:bg-red-50 text-slate-400 hover:text-red-600 rounded-lg transition cursor-pointer"
-                                title="Delete Custom Role"
+                                disabled={!canDeleteRole}
+                                onClick={canDeleteRole ? () => handleDeleteRole(role) : undefined}
+                                className={`p-1.5 rounded-lg transition ${
+                                  !canDeleteRole
+                                    ? 'text-slate-300 cursor-not-allowed opacity-50'
+                                    : 'hover:bg-red-50 text-slate-400 hover:text-red-600 cursor-pointer'
+                                }`}
+                                title={!canDeleteRole ? 'Disabled: requires Role Master (Delete) permission' : 'Delete Custom Role'}
                               >
                                 <Trash2 className="w-4 h-4" />
                               </button>
@@ -802,8 +825,8 @@ export default function RoleMaster() {
           <div className="flex items-center gap-3">
             <button
               type="submit"
-              disabled={saving}
-              className="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white font-bold text-sm rounded-xl shadow-xs transition flex items-center gap-2 cursor-pointer"
+              disabled={saving || (isCreate ? !canCreateRole : !canEditRole)}
+              className="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed text-white font-bold text-sm rounded-xl shadow-xs transition flex items-center gap-2 cursor-pointer"
             >
               {saving ? (
                 <>
@@ -827,11 +850,16 @@ export default function RoleMaster() {
           {!isCreate && !isSystemRole && (
             <button
               type="button"
-              onClick={() => {
+              disabled={!canDeleteRole}
+              onClick={canDeleteRole ? () => {
                 const curr = roles.find((r) => r.role_id === selectedRoleId);
                 if (curr) handleDeleteRole(curr);
-              }}
-              className="px-4 py-2 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-bold rounded-xl transition flex items-center gap-1.5 cursor-pointer"
+              } : undefined}
+              className={`px-4 py-2 border text-xs font-bold rounded-xl transition flex items-center gap-1.5 ${
+                !canDeleteRole
+                  ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed opacity-60'
+                  : 'bg-red-50 hover:bg-red-100 text-red-700 border-red-200 cursor-pointer'
+              }`}
             >
               <Trash2 className="w-3.5 h-3.5" />
               <span>Delete Custom Role</span>

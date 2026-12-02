@@ -2,60 +2,65 @@ const express = require("express");
 const router = express.Router();
 
 const patientController = require("../controllers/patientController");
-const { authenticateToken, requireRole } = require("../middleware/authMiddleware");
-
-/**
- * Patient Routes
- */
+const { authenticateToken, requirePermission, requireAnyPermission } = require("../middleware/authMiddleware");
 
 // Verify Patient Identity (Pre-registration check)
-router.post("/verify", authenticateToken, patientController.verifyPatient);
+router.post("/verify", authenticateToken, requirePermission('PATIENT_REGISTRATION', 'create'), patientController.verifyPatient);
 
 // Resolve Staging (Action: FORCE_CREATE or MERGE)
-router.post("/resolve-staging", authenticateToken, patientController.resolveStaging);
+router.post("/resolve-staging", authenticateToken, requirePermission('PATIENT_REGISTRATION', 'approve'), patientController.resolveStaging);
 
 // Register New Patient
-router.post("/register", authenticateToken, patientController.registerPatient);
-router.post("/", authenticateToken, patientController.registerPatient);
+router.post("/register", authenticateToken, requirePermission('PATIENT_REGISTRATION', 'create'), patientController.registerPatient);
+router.post("/", authenticateToken, requirePermission('PATIENT_REGISTRATION', 'create'), patientController.registerPatient);
 
 // Confirm / Reject Matches (Audit & Action)
-router.post("/confirm-match", authenticateToken, patientController.confirmMatch);
-router.post("/:id/confirm-match", authenticateToken, patientController.confirmMatch);
-router.post("/reject-match", authenticateToken, patientController.rejectMatch);
-router.post("/:id/reject-match", authenticateToken, patientController.rejectMatch);
+router.post("/confirm-match", authenticateToken, requirePermission('PATIENT_REGISTRATION', 'approve'), patientController.confirmMatch);
+router.post("/:id/confirm-match", authenticateToken, requirePermission('PATIENT_REGISTRATION', 'approve'), patientController.confirmMatch);
+router.post("/reject-match", authenticateToken, requirePermission('PATIENT_REGISTRATION', 'approve'), patientController.rejectMatch);
+router.post("/:id/reject-match", authenticateToken, requirePermission('PATIENT_REGISTRATION', 'approve'), patientController.rejectMatch);
 
-// Get Patient Match Audit History (Restricted to ADMIN)
-router.get("/audit", authenticateToken, requireRole('ADMIN'), patientController.getAuditLogs);
+// Get Patient Match Audit History
+router.get("/audit", authenticateToken, requirePermission('AUDIT_LOGS', 'view'), patientController.getAuditLogs);
+
+const PATIENT_DIRECTORY_VIEW_PERMS = [
+  ['PATIENT_REGISTRATION', 'view'],
+  ['LONGITUDINAL_PROFILE', 'view'],
+  ['HF_REGISTRY', 'view'],
+  ['STEMI_REGISTRY', 'view'],
+  ['NSTEMI_REGISTRY', 'view'],
+  ['CABG_REGISTRY', 'view']
+];
 
 // Get Patient Counts
-router.get("/counts/all", authenticateToken, patientController.getAllPatientCounts);
-router.get("/counts/:regPatientId", authenticateToken, patientController.getPatientCounts);
+router.get("/counts/all", authenticateToken, requireAnyPermission(PATIENT_DIRECTORY_VIEW_PERMS), patientController.getAllPatientCounts);
+router.get("/counts/:regPatientId", authenticateToken, requireAnyPermission(PATIENT_DIRECTORY_VIEW_PERMS), patientController.getPatientCounts);
 
-// GDMT Clinical Intelligence & Cohort Analytics Endpoints (Protected by authenticateToken)
-router.get("/gdmt-cohort", authenticateToken, patientController.getGdmtCohort);
-router.get("/hf-export-sheet1", authenticateToken, patientController.getHfSheet1Export);
-router.get("/stemi-cohort", authenticateToken, patientController.getStemiCohort);
-router.get("/nstemi-cohort", authenticateToken, patientController.getNstemiCohort);
+// GDMT Clinical Intelligence & Cohort Analytics Endpoints
+router.get("/gdmt-cohort", authenticateToken, requireAnyPermission([['HF_REGISTRY', 'view'], ['EXECUTIVE_DASHBOARD', 'view'], ['FINANCIAL_DASHBOARD', 'view']]), patientController.getGdmtCohort);
+router.get("/hf-export-sheet1", authenticateToken, requireAnyPermission([['CLINICAL_REPORT_EXPORT', 'approve'], ['DASHBOARD_EXPORT', 'approve']]), patientController.getHfSheet1Export);
+router.get("/stemi-cohort", authenticateToken, requireAnyPermission([['STEMI_REGISTRY', 'view'], ['EXECUTIVE_DASHBOARD', 'view'], ['FINANCIAL_DASHBOARD', 'view']]), patientController.getStemiCohort);
+router.get("/nstemi-cohort", authenticateToken, requireAnyPermission([['NSTEMI_REGISTRY', 'view'], ['EXECUTIVE_DASHBOARD', 'view'], ['FINANCIAL_DASHBOARD', 'view']]), patientController.getNstemiCohort);
 
 // Get All Patients
-router.get("/", authenticateToken, patientController.getAllPatients);
+router.get("/", authenticateToken, requireAnyPermission(PATIENT_DIRECTORY_VIEW_PERMS), patientController.getAllPatients);
 
 // Get Comprehensive Longitudinal Clinical Dossier
-router.get("/:id/longitudinal-dossier", authenticateToken, patientController.getLongitudinalDossier);
+router.get("/:id/longitudinal-dossier", authenticateToken, requirePermission('LONGITUDINAL_PROFILE', 'view'), patientController.getLongitudinalDossier);
 
 // Check Patient Vital Status (Alive vs Deceased Context)
-router.get("/:id/vital-status", authenticateToken, patientController.getPatientVitalStatus);
+router.get("/:id/vital-status", authenticateToken, requireAnyPermission([...PATIENT_DIRECTORY_VIEW_PERMS, ['DECEASED_RECTIFY', 'view']]), patientController.getPatientVitalStatus);
 
 // Rectify Patient Death Status (Revert erroneous death marking to Alive)
-router.post("/:id/rectify-death-status", authenticateToken, patientController.rectifyDeathStatus);
+router.post("/:id/rectify-death-status", authenticateToken, requirePermission('DECEASED_RECTIFY', 'approve'), patientController.rectifyDeathStatus);
 
 // Get Patient By ID
-router.get("/:id", authenticateToken, patientController.getPatientById);
+router.get("/:id", authenticateToken, requireAnyPermission(PATIENT_DIRECTORY_VIEW_PERMS), patientController.getPatientById);
 
 // Update Patient
-router.put("/:id", authenticateToken, patientController.updatePatient);
+router.put("/:id", authenticateToken, requirePermission('PATIENT_REGISTRATION', 'edit'), patientController.updatePatient);
 
-// Delete Patient (Restricted to ADMIN, CLINICIAN)
-router.delete("/:id", authenticateToken, requireRole('ADMIN', 'CLINICIAN'), patientController.deletePatient);
+// Delete Patient
+router.delete("/:id", authenticateToken, requirePermission('PATIENT_REGISTRATION', 'delete'), patientController.deletePatient);
 
 module.exports = router;

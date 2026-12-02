@@ -14,6 +14,7 @@ import { buildPatientPayload, mapPatientRecord } from '../utils/patientMapper';
 import RegisterNewPatient from './RegisterNewPatient';
 import { Edit, ArrowLeft } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { usePermissions } from '../context/PermissionContext';
 import {
   Plus,
   Search,
@@ -96,6 +97,22 @@ function EncounterCounter({ regPatientId }) {
 
 export default function PatientList({ patients, onSelectPatient, onRegisterPatient, onAddEventClick, onBack }) {
   const navigate = useNavigate();
+  const { can, canAny } = usePermissions();
+
+  const canCreatePatient = can('PATIENT_REGISTRATION', 'create');
+  const canEditPatient = can('PATIENT_REGISTRATION', 'edit');
+  const canViewPortfolio = canAny([
+    ['LONGITUDINAL_PROFILE', 'view'],
+    ['HF_REGISTRY', 'view'],
+    ['STEMI_REGISTRY', 'view'],
+    ['NSTEMI_REGISTRY', 'view'],
+    ['CABG_REGISTRY', 'view'],
+    ['AUDIT_LOGS', 'view']
+  ]);
+  const canCreateHf = can('HF_REGISTRY', 'create');
+  const canCreateStemi = can('STEMI_REGISTRY', 'create');
+  const canCreateNstemi = can('NSTEMI_REGISTRY', 'create');
+
   const [searchTerm, setSearchTerm] = useState('');
   const [isRegistering, setIsRegistering] = useState(false);
   const [editingPatientRecord, setEditingPatientRecord] = useState(null);
@@ -220,8 +237,15 @@ export default function PatientList({ patients, onSelectPatient, onRegisterPatie
 
           <button
             id="btn-register-patient"
-            onClick={() => setIsRegistering(!isRegistering)}
-            className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold transition-all shadow-sm flex items-center justify-center gap-2 shrink-0 cursor-pointer">
+            disabled={!canCreatePatient}
+            onClick={canCreatePatient ? () => setIsRegistering(!isRegistering) : undefined}
+            className={`px-4 py-2.5 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-2 shrink-0 ${
+              !canCreatePatient
+                ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-60'
+                : 'bg-blue-600 hover:bg-blue-700 text-white shadow-sm cursor-pointer'
+            }`}
+            title={!canCreatePatient ? 'Disabled: requires Patient Registration (Create) permission' : 'Register New Patient'}
+          >
 
             <Plus className="w-4 h-4" />
             <span>Register New Patient</span>
@@ -294,8 +318,10 @@ export default function PatientList({ patients, onSelectPatient, onRegisterPatie
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <span
                               id={`tbl-name-${record.patient.id}`}
-                              onClick={() => onSelectPatient(record.patient.id)}
-                              className="font-extrabold text-slate-900 text-sm hover:text-blue-600 hover:underline cursor-pointer transition-colors block"
+                              onClick={canViewPortfolio ? () => onSelectPatient(record.patient.id) : undefined}
+                              className={`font-extrabold text-slate-900 text-sm transition-colors block ${
+                                canViewPortfolio ? 'hover:text-blue-600 hover:underline cursor-pointer' : 'cursor-default'
+                              }`}
                             >
                               {record.patient.name}
                             </span>
@@ -375,54 +401,77 @@ export default function PatientList({ patients, onSelectPatient, onRegisterPatie
                       <td className="px-5 py-4 text-right">
                         <div className="flex items-center justify-end gap-2.5">
                           <button
-                            onClick={() => setEditingPatientRecord(record)}
-                            className="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-[10px] font-bold cursor-pointer transition-colors"
-                            title="Edit Patient Information"
+                            disabled={!canEditPatient}
+                            onClick={canEditPatient ? () => setEditingPatientRecord(record) : undefined}
+                            className={`p-1.5 rounded-lg text-[10px] font-bold transition-colors ${
+                              !canEditPatient
+                                ? 'bg-slate-100 text-slate-300 border border-slate-200 cursor-not-allowed opacity-60'
+                                : 'bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer'
+                            }`}
+                            title={!canEditPatient ? 'Disabled: requires Patient Registration (Edit) permission' : 'Edit Patient Information'}
                           >
-                            <Edit className="w-3.5 h-3.5 text-blue-600" />
+                            <Edit className={`w-3.5 h-3.5 ${!canEditPatient ? 'text-slate-400' : 'text-blue-600'}`} />
                           </button>
                           {/* Event Shortcuts */}
                           <div className="flex items-center gap-1 bg-slate-100/50 p-1 rounded-xl border border-slate-200/40">
                             <button
                               id={`tbl-add-hf-${record.patient.id}`}
-                              disabled={isInactiveOrDeceased}
-                              onClick={isInactiveOrDeceased ? undefined : () => onAddEventClick(record.patient.id, 'HF')}
-                              className={`px-2 py-1.5 rounded-lg text-[10px] font-black transition-colors ${isInactiveOrDeceased
-                                  ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-50 pointer-events-none'
+                              disabled={isInactiveOrDeceased || !canCreateHf}
+                              onClick={(isInactiveOrDeceased || !canCreateHf) ? undefined : () => onAddEventClick(record.patient.id, 'HF')}
+                              className={`px-2 py-1.5 rounded-lg text-[10px] font-black transition-colors ${(isInactiveOrDeceased || !canCreateHf)
+                                  ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-50'
                                   : 'bg-teal-50 hover:bg-teal-100 text-teal-700 cursor-pointer'
                                 }`}
-                              title={isInactiveOrDeceased ? `Patient is ${patientStatus}. Adding forms is disabled.` : 'Add HF Assessment'}
+                              title={
+                                isInactiveOrDeceased
+                                  ? `Patient is ${patientStatus}. Adding forms is disabled.`
+                                  : !canCreateHf
+                                  ? 'Disabled: requires Heart Failure Registry (Create) permission'
+                                  : 'Add HF Assessment'
+                              }
                             >
                               + HF
                             </button>
                             <button
                               id={`tbl-add-stemi-${record.patient.id}`}
-                              disabled={isInactiveOrDeceased}
-                              onClick={isInactiveOrDeceased ? undefined : () => onAddEventClick(record.patient.id, 'STEMI')}
-                              className={`px-2 py-1.5 rounded-lg text-[10px] font-black transition-colors ${isInactiveOrDeceased
-                                  ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-50 pointer-events-none'
+                              disabled={isInactiveOrDeceased || !canCreateStemi}
+                              onClick={(isInactiveOrDeceased || !canCreateStemi) ? undefined : () => onAddEventClick(record.patient.id, 'STEMI')}
+                              className={`px-2 py-1.5 rounded-lg text-[10px] font-black transition-colors ${(isInactiveOrDeceased || !canCreateStemi)
+                                  ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-50'
                                   : 'bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 cursor-pointer shadow-xs'
                                 }`}
-                              title={isInactiveOrDeceased ? `Patient is ${patientStatus}. Adding forms is disabled.` : 'Add STEMI Emergency Event'}
+                              title={
+                                isInactiveOrDeceased
+                                  ? `Patient is ${patientStatus}. Adding forms is disabled.`
+                                  : !canCreateStemi
+                                  ? 'Disabled: requires STEMI Registry (Create) permission'
+                                  : 'Add STEMI Emergency Event'
+                              }
                             >
                               + STEMI
                             </button>
                             <button
                               id={`tbl-add-nstemi-${record.patient.id}`}
-                              disabled={isInactiveOrDeceased}
-                              onClick={isInactiveOrDeceased ? undefined : () => onAddEventClick(record.patient.id, 'NSTEMI')}
-                              className={`px-2 py-1.5 rounded-lg text-[10px] font-black transition-colors ${isInactiveOrDeceased
-                                  ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-50 pointer-events-none'
+                              disabled={isInactiveOrDeceased || !canCreateNstemi}
+                              onClick={(isInactiveOrDeceased || !canCreateNstemi) ? undefined : () => onAddEventClick(record.patient.id, 'NSTEMI')}
+                              className={`px-2 py-1.5 rounded-lg text-[10px] font-black transition-colors ${(isInactiveOrDeceased || !canCreateNstemi)
+                                  ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-50'
                                   : 'bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 cursor-pointer shadow-xs'
                                 }`}
-                              title={isInactiveOrDeceased ? `Patient is ${patientStatus}. Adding forms is disabled.` : 'Add NSTEMI Registry Entry'}
+                              title={
+                                isInactiveOrDeceased
+                                  ? `Patient is ${patientStatus}. Adding forms is disabled.`
+                                  : !canCreateNstemi
+                                  ? 'Disabled: requires NSTEMI Registry (Create) permission'
+                                  : 'Add NSTEMI Registry Entry'
+                              }
                             >
                               + NSTEMI
                             </button>
                             <button
                               disabled={true}
                               id={`tbl-add-cabg-${record.patient.id}`}
-                              className="px-2 py-1.5 bg-slate-100 text-slate-400 border border-slate-200 rounded-lg text-[10px] font-black cursor-not-allowed opacity-50 pointer-events-none transition-colors"
+                              className="px-2 py-1.5 bg-slate-100 text-slate-400 border border-slate-200 rounded-lg text-[10px] font-black cursor-not-allowed opacity-50 transition-colors"
                               title="CABG registry under development"
                             >
                               + CABG
@@ -431,8 +480,15 @@ export default function PatientList({ patients, onSelectPatient, onRegisterPatie
 
                           <button
                             id={`tbl-view-timeline-${record.patient.id}`}
-                            onClick={() => onSelectPatient(record.patient.id)}
-                            className="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-black flex items-center gap-1.5 cursor-pointer transition-all shadow-sm">
+                            disabled={!canViewPortfolio}
+                            onClick={canViewPortfolio ? () => onSelectPatient(record.patient.id) : undefined}
+                            className={`px-3.5 py-2 rounded-lg text-xs font-black flex items-center gap-1.5 transition-all ${
+                              !canViewPortfolio
+                                ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-60'
+                                : 'bg-slate-900 hover:bg-slate-800 text-white cursor-pointer shadow-sm'
+                            }`}
+                            title={!canViewPortfolio ? 'Disabled: requires Longitudinal Patient Profile (View) permission' : 'View Patient Portfolio'}
+                          >
                             <Eye className="w-3.5 h-3.5" />
                             <span>Portfolio</span>
                           </button>
@@ -561,44 +617,44 @@ export default function PatientList({ patients, onSelectPatient, onRegisterPatie
                     <div className="flex gap-1 w-full sm:w-auto overflow-x-auto pb-1 sm:pb-0">
                       <button
                         id={`btn-add-hf-${record.patient.id}`}
-                        disabled={isInactiveOrDeceased}
-                        onClick={isInactiveOrDeceased ? undefined : () => onAddEventClick(record.patient.id, 'HF')}
-                        className={`px-2 py-1.5 rounded-md text-[10px] font-bold shrink-0 transition-colors ${isInactiveOrDeceased
-                            ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-50 pointer-events-none'
+                        disabled={isInactiveOrDeceased || !canCreateHf}
+                        onClick={(isInactiveOrDeceased || !canCreateHf) ? undefined : () => onAddEventClick(record.patient.id, 'HF')}
+                        className={`px-2 py-1.5 rounded-md text-[10px] font-bold shrink-0 transition-colors ${(isInactiveOrDeceased || !canCreateHf)
+                            ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-50'
                             : 'bg-teal-50 hover:bg-teal-100 text-teal-700 cursor-pointer'
                           }`}
-                        title={isInactiveOrDeceased ? `Patient is ${patientStatus}. Adding forms is disabled.` : 'Add HF Assessment'}
+                        title={isInactiveOrDeceased ? `Patient is ${patientStatus}. Adding forms is disabled.` : !canCreateHf ? 'Disabled: requires HF Registry (Create) permission' : 'Add HF Assessment'}
                       >
                         + HF
                       </button>
                       <button
                         id={`btn-add-stemi-${record.patient.id}`}
-                        disabled={isInactiveOrDeceased}
-                        onClick={isInactiveOrDeceased ? undefined : () => onAddEventClick(record.patient.id, 'STEMI')}
-                        className={`px-2 py-1.5 rounded-md text-[10px] font-bold shrink-0 transition-colors ${isInactiveOrDeceased
-                            ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-50 pointer-events-none'
+                        disabled={isInactiveOrDeceased || !canCreateStemi}
+                        onClick={(isInactiveOrDeceased || !canCreateStemi) ? undefined : () => onAddEventClick(record.patient.id, 'STEMI')}
+                        className={`px-2 py-1.5 rounded-md text-[10px] font-bold shrink-0 transition-colors ${(isInactiveOrDeceased || !canCreateStemi)
+                            ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-50'
                             : 'bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 cursor-pointer shadow-xs'
                           }`}
-                        title={isInactiveOrDeceased ? `Patient is ${patientStatus}. Adding forms is disabled.` : 'Add STEMI Emergency Event'}
+                        title={isInactiveOrDeceased ? `Patient is ${patientStatus}. Adding forms is disabled.` : !canCreateStemi ? 'Disabled: requires STEMI Registry (Create) permission' : 'Add STEMI Emergency Event'}
                       >
                         + STEMI
                       </button>
                       <button
                         id={`btn-add-nstemi-${record.patient.id}`}
-                        disabled={isInactiveOrDeceased}
-                        onClick={isInactiveOrDeceased ? undefined : () => onAddEventClick(record.patient.id, 'NSTEMI')}
-                        className={`px-2 py-1.5 rounded-md text-[10px] font-bold shrink-0 transition-colors ${isInactiveOrDeceased
-                            ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-50 pointer-events-none'
+                        disabled={isInactiveOrDeceased || !canCreateNstemi}
+                        onClick={(isInactiveOrDeceased || !canCreateNstemi) ? undefined : () => onAddEventClick(record.patient.id, 'NSTEMI')}
+                        className={`px-2 py-1.5 rounded-md text-[10px] font-bold shrink-0 transition-colors ${(isInactiveOrDeceased || !canCreateNstemi)
+                            ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-50'
                             : 'bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 cursor-pointer shadow-xs'
                           }`}
-                        title={isInactiveOrDeceased ? `Patient is ${patientStatus}. Adding forms is disabled.` : 'Add NSTEMI Registry Entry'}
+                        title={isInactiveOrDeceased ? `Patient is ${patientStatus}. Adding forms is disabled.` : !canCreateNstemi ? 'Disabled: requires NSTEMI Registry (Create) permission' : 'Add NSTEMI Registry Entry'}
                       >
                         + NSTEMI
                       </button>
                       <button
                         disabled={true}
                         id={`btn-add-cabg-${record.patient.id}`}
-                        className="px-2 py-1.5 bg-slate-100 text-slate-400 border border-slate-200 rounded-md text-[10px] font-bold shrink-0 cursor-not-allowed opacity-50 pointer-events-none transition-colors"
+                        className="px-2 py-1.5 bg-slate-100 text-slate-400 border border-slate-200 rounded-md text-[10px] font-bold shrink-0 cursor-not-allowed opacity-50 transition-colors"
                         title="CABG registry under development"
                       >
                         + CABG
@@ -608,8 +664,14 @@ export default function PatientList({ patients, onSelectPatient, onRegisterPatie
                     <div className="flex flex-wrap items-center gap-2 mt-2 sm:mt-0">
                       <button
                         id={`btn-view-timeline-${record.patient.id}`}
-                        onClick={() => onSelectPatient(record.patient.id)}
-                        className="w-full sm:w-auto px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-lg text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer">
+                        disabled={!canViewPortfolio}
+                        onClick={canViewPortfolio ? () => onSelectPatient(record.patient.id) : undefined}
+                        className={`w-full sm:w-auto px-4 py-2 font-bold rounded-lg text-xs flex items-center justify-center gap-1.5 transition-colors ${
+                          !canViewPortfolio
+                            ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-60'
+                            : 'bg-slate-900 hover:bg-slate-800 text-white cursor-pointer'
+                        }`}
+                      >
                         <span>Timeline</span>
                         <ChevronRight className="w-3.5 h-3.5" />
                       </button>

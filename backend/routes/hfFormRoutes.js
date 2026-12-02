@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../config/db');
-const { authenticateToken } = require('../middleware/authMiddleware');
+const { authenticateToken, requireAnyPermission } = require('../middleware/authMiddleware');
 
 router.use(authenticateToken);
 
@@ -12,7 +12,7 @@ router.use(authenticateToken);
  * 2. Insert form assessment into hf_followup_assessments and capture followup_id.
  * 3. Insert new active task into patient_followup_tasks if is_followup_required is true.
  */
-router.post('/submit', async (req, res) => {
+router.post('/submit', requireAnyPermission([['HF_REGISTRY', 'create'], ['HF_REGISTRY', 'edit'], ['FOLLOWUP_MODULE', 'create'], ['FOLLOWUP_MODULE', 'edit']]), async (req, res) => {
   const connection = await db.getConnection();
   try {
     const {

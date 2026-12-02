@@ -1,9 +1,30 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../config/db');
-const { authenticateToken } = require('../middleware/authMiddleware');
+const { authenticateToken, requireAnyPermission } = require('../middleware/authMiddleware');
 
 router.use(authenticateToken);
+
+const canViewFollowup = requireAnyPermission([
+  ['FOLLOWUP_MODULE', 'view'],
+  ['HF_REGISTRY', 'view'],
+  ['STEMI_REGISTRY', 'view'],
+  ['NSTEMI_REGISTRY', 'view'],
+  ['CABG_REGISTRY', 'view']
+]);
+
+const canWriteFollowup = requireAnyPermission([
+  ['FOLLOWUP_MODULE', 'create'],
+  ['FOLLOWUP_MODULE', 'edit'],
+  ['HF_REGISTRY', 'create'],
+  ['HF_REGISTRY', 'edit'],
+  ['STEMI_REGISTRY', 'create'],
+  ['STEMI_REGISTRY', 'edit'],
+  ['NSTEMI_REGISTRY', 'create'],
+  ['NSTEMI_REGISTRY', 'edit'],
+  ['CABG_REGISTRY', 'create'],
+  ['CABG_REGISTRY', 'edit']
+]);
 
 // Helper to safely parse and normalize date params (YYYY-MM-DD, DD-MM-YYYY, or ISO string)
 const parseDateParam = (val) => {
@@ -352,8 +373,8 @@ const getPatientCentricTasks = async (req, res) => {
   }
 };
 
-router.get('/tasks', getPatientCentricTasks);
-router.get('/', getPatientCentricTasks);
+router.get('/tasks', canViewFollowup, getPatientCentricTasks);
+router.get('/', canViewFollowup, getPatientCentricTasks);
 
 /**
  * Task 2: GET /api/nurse-dashboard/:regPatientId/logs AND /api/nurse-followup-report/:regPatientId/logs
@@ -725,8 +746,8 @@ const getPatientTimelineLogs = async (req, res) => {
   }
 };
 
-router.get('/:regPatientId/logs', getPatientTimelineLogs);
-router.get('/tasks/:regPatientId/logs', getPatientTimelineLogs);
+router.get('/:regPatientId/logs', canViewFollowup, getPatientTimelineLogs);
+router.get('/tasks/:regPatientId/logs', canViewFollowup, getPatientTimelineLogs);
 
 /**
  * POST /api/nurse-dashboard/tasks/:taskId/log & /api/nurse-followup-report/tasks/:taskId/log
@@ -1485,9 +1506,9 @@ const postLog = async (req, res) => {
   }
 };
 
-router.post('/tasks/:taskId/log', postLog);
-router.post('/:taskId/log', postLog);
-router.post('/logs', postLog);
-router.post('/tasks/log', postLog);
+router.post('/tasks/:taskId/log', canWriteFollowup, postLog);
+router.post('/:taskId/log', canWriteFollowup, postLog);
+router.post('/logs', canWriteFollowup, postLog);
+router.post('/tasks/log', canWriteFollowup, postLog);
 
 module.exports = router;

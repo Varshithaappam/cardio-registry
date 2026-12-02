@@ -1,4 +1,8 @@
 const jwt = require('jsonwebtoken');
+const {
+  getPermissionsMapForUser,
+  checkPermissionInMap
+} = require('../services/rbacPermissionService');
 
 const authenticateToken = (req, res, next) => {
   const authHeader = req.headers['authorization'] || req.headers['Authorization'];
@@ -24,7 +28,7 @@ const authenticateToken = (req, res, next) => {
 
   jwt.verify(token, secret, (err, decoded) => {
     if (err) {
-      return res.status(403).json({ 
+      return res.status(401).json({ 
         success: false, 
         message: 'Invalid or expired token.' 
       });
@@ -65,7 +69,71 @@ const requireRole = (...allowedRoles) => {
   };
 };
 
+/**
+ * Dynamic RBAC Permission Enforcement Middleware (single module/action check)
+ */
+const requirePermission = (moduleKey, action = 'view') => {
+  return async (req, res, next) => {
+    try {
+      if (!req.user) {
+        return res.status(401).json({ success: false, message: 'Unauthorized access.' });
+      }
+
+      const permsMap = req.userPermissions || await getPermissionsMapForUser(req.user);
+      req.userPermissions = permsMap;
+
+      if (!checkPermissionInMap(permsMap, moduleKey, action)) {
+        return res.status(403).json({
+          success: false,
+          error: 'FORBIDDEN',
+          message: `Permission denied: your role (${req.user.role || 'Unknown'}) does not have '${action}' permission for '${moduleKey}'.`
+        });
+      }
+
+      next();
+    } catch (error) {
+      console.error('RBAC permission check failed:', error);
+      return res.status(500).json({ success: false, message: 'Permission verification failed.' });
+    }
+  };
+};
+
+/**
+ * Dynamic RBAC Permission Enforcement Middleware (passes if ANY [moduleKey, action] pair is allowed)
+ */
+const requireAnyPermission = (checks = []) => {
+  return async (req, res, next) => {
+    try {
+      if (!req.user) {
+        return res.status(401).json({ success: false, message: 'Unauthorized access.' });
+      }
+
+      const permsMap = req.userPermissions || await getPermissionsMapForUser(req.user);
+      req.userPermissions = permsMap;
+
+      const allowed = checks.some(([moduleKey, action = 'view']) =>
+        checkPermissionInMap(permsMap, moduleKey, action)
+      );
+
+      if (!allowed) {
+        return res.status(403).json({
+          success: false,
+          error: 'FORBIDDEN',
+          message: `Permission denied: your role (${req.user.role || 'Unknown'}) lacks permission for this operation.`
+        });
+      }
+
+      next();
+    } catch (error) {
+      console.error('RBAC any-permission check failed:', error);
+      return res.status(500).json({ success: false, message: 'Permission verification failed.' });
+    }
+  };
+};
+
 module.exports = {
   authenticateToken,
-  requireRole
+  requireRole,
+  requirePermission,
+  requireAnyPermission
 };

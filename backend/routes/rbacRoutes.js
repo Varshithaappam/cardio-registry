@@ -1,23 +1,38 @@
 const express = require('express');
 const router = express.Router();
 const rbacController = require('../controllers/rbacController');
-const { authenticateToken, requireRole } = require('../middleware/authMiddleware');
+const { authenticateToken, requirePermission, requireAnyPermission } = require('../middleware/authMiddleware');
 
-// Get authenticated user's active permissions
+// Authenticated user's active permissions (available to all signed-in users)
 router.get('/my-permissions', authenticateToken, rbacController.getMyPermissions);
 
 // Roles management
-router.get('/roles', authenticateToken, rbacController.getRoles);
-router.get('/roles/:id', authenticateToken, rbacController.getRoleById);
-router.post('/roles', authenticateToken, requireRole('ADMIN'), rbacController.createRole);
-router.put('/roles/:id', authenticateToken, requireRole('ADMIN'), rbacController.updateRole);
-router.delete('/roles/:id', authenticateToken, requireRole('ADMIN'), rbacController.deleteRole);
+router.get(
+  '/roles',
+  authenticateToken,
+  requireAnyPermission([
+    ['ROLE_MASTER', 'view'],
+    ['USERS_ACCESS', 'view'],
+    ['USERS_ACCESS', 'create'],
+    ['USERS_ACCESS', 'edit']
+  ]),
+  rbacController.getRoles
+);
+router.get('/roles/:id', authenticateToken, requirePermission('ROLE_MASTER', 'view'), rbacController.getRoleById);
+router.post('/roles', authenticateToken, requirePermission('ROLE_MASTER', 'create'), rbacController.createRole);
+router.put('/roles/:id', authenticateToken, requirePermission('ROLE_MASTER', 'edit'), rbacController.updateRole);
+router.delete('/roles/:id', authenticateToken, requirePermission('ROLE_MASTER', 'delete'), rbacController.deleteRole);
 
 // Users management
-router.get('/users', authenticateToken, rbacController.getUsers);
-router.post('/users', authenticateToken, requireRole('ADMIN'), rbacController.createUser);
-router.put('/users/:id', authenticateToken, requireRole('ADMIN'), rbacController.updateUser);
-router.put('/users/:id/reset-password', authenticateToken, requireRole('ADMIN'), rbacController.resetPassword);
-router.patch('/users/:id/status', authenticateToken, requireRole('ADMIN'), rbacController.toggleUserStatus);
+router.get('/users', authenticateToken, requirePermission('USERS_ACCESS', 'view'), rbacController.getUsers);
+router.post('/users', authenticateToken, requirePermission('USERS_ACCESS', 'create'), rbacController.createUser);
+router.put('/users/:id', authenticateToken, requirePermission('USERS_ACCESS', 'edit'), rbacController.updateUser);
+router.put('/users/:id/reset-password', authenticateToken, requirePermission('USERS_ACCESS', 'edit'), rbacController.resetPassword);
+router.patch(
+  '/users/:id/status',
+  authenticateToken,
+  requireAnyPermission([['USERS_ACCESS', 'delete'], ['USERS_ACCESS', 'edit']]),
+  rbacController.toggleUserStatus
+);
 
 module.exports = router;

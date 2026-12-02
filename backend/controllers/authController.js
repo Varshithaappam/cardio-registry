@@ -1,7 +1,7 @@
 const db = require('../config/db');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const { buildMergedPermissions } = require('./rbacController');
+const { buildMergedPermissions } = require('../services/rbacPermissionService');
 
 const login = async (req, res) => {
   const { username, password } = req.body;
