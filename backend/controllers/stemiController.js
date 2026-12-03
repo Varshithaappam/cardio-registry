@@ -1,6 +1,7 @@
 const { getPool, sql } = require('../config/db');
 const { logAuditTrail } = require('../utils/logAuditTrail');
 const patientService = require('../services/patientService');
+const { initializeScheduleForDischarge, ensureScheduleForRecordIfEmpty } = require('../services/followupRuleService');
 
 /**
  * Controller to handle full STEMI Registry CRUD across all 9 modular tables
@@ -714,18 +715,6 @@ async function createStemiRecord(req, res) {
     const regPid = parseInt(getVal('reg_patient_id', 1), 10);
     const baseFollowupDate = discharge_date || admission_date;
 
-    // Step 1: Auto-supersede any existing open (Required or Pending) follow-up tasks from previous admissions for this patient
-    const reqSupersede = new sql.Request(transaction);
-    reqSupersede.input('reg_patient_id', sql.Int, regPid);
-    await reqSupersede.query(`
-      UPDATE [patient_followup_tasks]
-      SET 
-        [status] = 'Superseded by new encounter',
-        [updated_at] = GETDATE()
-      WHERE [reg_patient_id] = @reg_patient_id
-        AND [status] NOT IN ('Completed', 'Superseded by new encounter', 'Superseded by new assessment', 'No Follow-Up Needed');
-    `);
-
     for (const row of rawFollowupRows) {
       if (!row || !row.followup_month) continue;
       const followupMonth = row.followup_month;
@@ -791,25 +780,22 @@ async function createStemiRecord(req, res) {
           ${hasSpecialInstructions ? ', @special_instructions' : ''},
           GETDATE(), GETDATE()
         );
-
-        -- 2. Insert new task into patient_followup_tasks for the new admission
-        SET IDENTITY_INSERT [patient_followup_tasks] ON;
-
-        DECLARE @nextTaskId INT;
-        SELECT @nextTaskId = ISNULL(MAX(task_id), 0) + 1 FROM [patient_followup_tasks] WITH (TABLOCKX, HOLDLOCK);
-
-        INSERT INTO [patient_followup_tasks] (
-          [task_id], [reg_patient_id], [source_registry], [source_record_id], [is_followup_required],
-          [timeframe], [target_date], [clinic_location], [visit_mode], [special_instructions],
-          [status], [created_at], [updated_at]
-        ) VALUES (
-          @nextTaskId, @reg_patient_id, 'STEMI Registry', @stemi_id, 'Yes',
-          @followup_month, @followup_date, 'CARE Heart Institute', @visit_mode, @special_instructions,
-          'Required', GETDATE(), GETDATE()
-        );
-
-        SET IDENTITY_INSERT [patient_followup_tasks] OFF;
       `);
+    }
+
+    // Generate fixed ACS milestone schedule (30d, 3m, 6m, 12m + grace window) from discharge/admission date
+    if (baseFollowupDate) {
+      const firstRow = rawFollowupRows[0] || {};
+      await initializeScheduleForDischarge({
+        transaction,
+        regPatientId: regPid,
+        sourceRegistry: 'STEMI Registry',
+        sourceRecordId: stemi_id,
+        dischargeDate: discharge_date,
+        admissionDate: admission_date,
+        visitMode: firstRow.visit_mode || getVal('visit_mode', 'In-Person / Telephonic'),
+        specialInstructions: firstRow.special_instructions || getVal('special_instructions') || 'Follow-up in cardiology OPD with repeat lipid profile and ECG.'
+      });
     }
 
     await transaction.commit();
@@ -1632,7 +1618,8 @@ async function updateStemiRecord(req, res) {
       await saveAppropriatenessHelper(transaction, 'stemi_appropriateness', 'stemi_id', stemi_id, true, getVal);
     }
 
-    // 9. UPDATE stemi_followup (Synchronize only if followup was passed)
+    // 9. UPDATE stemi_followup & Ensure ACS Milestone Schedule Exists
+    const updateRegPid = parseInt(getVal('reg_patient_id') || oldRecord.reg_patient_id || 1, 10);
     if (payload.followup !== undefined) {
       const rawFollowupRows = Array.isArray(payload.followup)
         ? payload.followup
@@ -1640,25 +1627,10 @@ async function updateStemiRecord(req, res) {
           ? Object.values(payload.followup)
           : [];
 
-      const regPid = parseInt(getVal('reg_patient_id', 1), 10);
+      const regPid = updateRegPid;
       const baseFollowupDate = discharge_date || admission_date;
-      const selectedMonths = rawFollowupRows.map(r => r.followup_month).filter(Boolean);
 
-      // Delete unselected follow-up intervals from stemi_followup and patient_followup_tasks
-      const standardMonthNames = ['1-Month', '3-Month', '6-Month', '12-Month'];
-      const unselectedMonths = standardMonthNames.filter(m => !selectedMonths.includes(m));
-      for (const unsel of unselectedMonths) {
-        const reqDel = new sql.Request(transaction);
-        reqDel.input('stemi_id', sql.Int, stemi_id);
-        reqDel.input('reg_patient_id', sql.Int, regPid);
-        reqDel.input('unsel_month', sql.NVarChar(50), unsel);
-        await reqDel.query(`
-        DELETE FROM [stemi_followup] WHERE [stemi_id] = @stemi_id AND [followup_month] = @unsel_month;
-        DELETE FROM [patient_followup_tasks] WHERE [reg_patient_id] = @reg_patient_id AND [source_registry] = 'STEMI Registry' AND [timeframe] = @unsel_month AND ([source_record_id] = @stemi_id OR [source_record_id] IS NULL);
-      `);
-      }
-
-      // Upsert each selected interval
+      // Upsert each selected interval into clinical stemi_followup without deleting rule-generated tasks
       for (const row of rawFollowupRows) {
         if (!row || !row.followup_month) continue;
         const followupMonth = row.followup_month;
@@ -1697,7 +1669,6 @@ async function updateStemiRecord(req, res) {
         }
         reqFollowup.input('followup_date', sql.Date, finalFollowupDate ? new Date(finalFollowupDate) : null);
 
-        // Dynamic column checks for stemi_followup
         const hasVisitModeRes = await transaction.request().query(
           `SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('dbo.stemi_followup') AND name = 'visit_mode'`
         );
@@ -1709,7 +1680,6 @@ async function updateStemiRecord(req, res) {
         const hasSpecialInstructions = hasSpecialInstructionsRes.recordset.length > 0;
 
         await reqFollowup.query(`
-        -- 1. UPSERT into stemi_followup
         IF EXISTS (
           SELECT 1 FROM [stemi_followup] 
           WHERE [stemi_id] = @stemi_id AND [followup_month] = @followup_month
@@ -1754,43 +1724,21 @@ async function updateStemiRecord(req, res) {
             GETDATE(), GETDATE()
           );
         END
-
-        -- 2. Synchronize into patient_followup_tasks
-        IF EXISTS (
-          SELECT 1 FROM [patient_followup_tasks]
-          WHERE [reg_patient_id] = @reg_patient_id AND [timeframe] = @followup_month AND [source_registry] = 'STEMI Registry'
-        )
-        BEGIN
-          UPDATE [patient_followup_tasks]
-          SET
-            [target_date] = @followup_date,
-            [visit_mode] = @visit_mode,
-            [special_instructions] = @special_instructions,
-            [source_record_id] = @stemi_id,
-            [updated_at] = GETDATE()
-          WHERE [reg_patient_id] = @reg_patient_id AND [timeframe] = @followup_month AND [source_registry] = 'STEMI Registry';
-        END
-        ELSE
-        BEGIN
-          SET IDENTITY_INSERT [patient_followup_tasks] ON;
-
-          DECLARE @nextTaskId INT;
-          SELECT @nextTaskId = ISNULL(MAX(task_id), 0) + 1 FROM [patient_followup_tasks] WITH (TABLOCKX, HOLDLOCK);
-
-          INSERT INTO [patient_followup_tasks] (
-            [task_id], [reg_patient_id], [source_registry], [source_record_id], [is_followup_required],
-            [timeframe], [target_date], [clinic_location], [visit_mode], [special_instructions],
-            [status], [created_at], [updated_at]
-          ) VALUES (
-            @nextTaskId, @reg_patient_id, 'STEMI Registry', @stemi_id, 'Yes',
-            @followup_month, @followup_date, 'CARE Heart Institute', @visit_mode, @special_instructions,
-            'Required', GETDATE(), GETDATE()
-          );
-
-          SET IDENTITY_INSERT [patient_followup_tasks] OFF;
-        END
       `);
       }
+    }
+
+    if (discharge_date || admission_date) {
+      await ensureScheduleForRecordIfEmpty({
+        transaction,
+        regPatientId: updateRegPid,
+        sourceRegistry: 'STEMI Registry',
+        sourceRecordId: stemi_id,
+        dischargeDate: discharge_date,
+        admissionDate: admission_date,
+        visitMode: getVal('visit_mode', 'In-Person / Telephonic'),
+        specialInstructions: getVal('special_instructions') || 'Follow-up in cardiology OPD with repeat lipid profile and ECG.'
+      });
     }
 
     await transaction.commit();

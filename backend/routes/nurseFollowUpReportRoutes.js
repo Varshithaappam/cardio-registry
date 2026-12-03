@@ -2,8 +2,25 @@ const express = require('express');
 const router = express.Router();
 const db = require('../config/db');
 const { authenticateToken, requireAnyPermission } = require('../middleware/authMiddleware');
+const {
+  RuleValidationError,
+  getRulesConfig,
+  updateRulesConfig,
+  evaluateLostToFollowUp,
+  processOutreachAndAdvance,
+  toIsoDate,
+  toYYYYMM,
+  getTodayIso,
+  inferScope
+} = require('../services/followupRuleService');
 
 router.use(authenticateToken);
+
+const canEditRules = requireAnyPermission([
+  ['FOLLOWUP_MODULE', 'edit'],
+  ['FOLLOWUP_MODULE', 'approve'],
+  ['ROLE_MASTER', 'edit']
+]);
 
 const canViewFollowup = requireAnyPermission([
   ['FOLLOWUP_MODULE', 'view'],
@@ -53,6 +70,36 @@ const parseDateParam = (val) => {
  * 2. Bug 2 Fix: Supports startDate and endDate query parameters.
  * 3. Bug 3 Fix: Pre-visit diagnostics explicitly set to NULL for NSTEMI records (no ghost data bleed).
  */
+// Rule Configuration Endpoints (Rules_ACS & Rules_HF)
+router.get('/rules', canViewFollowup, async (req, res) => {
+  try {
+    const pool = await db.getPool();
+    const rules = await getRulesConfig(pool);
+    return res.status(200).json({ success: true, data: rules });
+  } catch (error) {
+    console.error('Error fetching follow-up rules:', error);
+    return res.status(500).json({ success: false, message: 'Failed to load follow-up rules.' });
+  }
+});
+
+router.put('/rules/:scope', canEditRules, async (req, res) => {
+  try {
+    const updatedBy = req.user?.username || req.user?.full_name || req.user?.name || 'Admin';
+    const updated = await updateRulesConfig(req.params.scope, req.body || {}, updatedBy);
+    return res.status(200).json({
+      success: true,
+      message: `${req.params.scope.toUpperCase()} follow-up rules updated successfully.`,
+      data: updated
+    });
+  } catch (error) {
+    if (error instanceof RuleValidationError) {
+      return res.status(400).json({ success: false, code: error.code, message: error.message });
+    }
+    console.error('Error updating follow-up rules:', error);
+    return res.status(500).json({ success: false, message: 'Failed to update follow-up rules.' });
+  }
+});
+
 const getPatientCentricTasks = async (req, res) => {
   const startTime = Date.now();
   const memBefore = process.memoryUsage();
@@ -66,6 +113,10 @@ const getPatientCentricTasks = async (req, res) => {
     const endDate = parseDateParam(rawEndDate);
 
     const pool = await db.getPool();
+    // Auto-sync Deceased & 180-day Lost to Follow-Up transitions before loading tasks
+    await evaluateLostToFollowUp(pool);
+    const rulesConfig = await getRulesConfig(pool);
+
     const request = pool.request();
     request.input('startDate', db.sql.VarChar(50), startDate || null);
     request.input('endDate', db.sql.VarChar(50), endDate || null);
@@ -135,6 +186,13 @@ const getPatientCentricTasks = async (req, res) => {
           t.assigned_nurse,
           t.nurse_notes,
           t.last_contact_date,
+          t.visit_no,
+          t.due_month,
+          t.window_end_month,
+          t.schedule_anchor_date,
+          t.attempt_count,
+          t.last_attempt_date,
+          t.last_answered_date,
           p.patient_name,
           p.mr_no,
           p.uhid,
@@ -194,11 +252,13 @@ const getPatientCentricTasks = async (req, res) => {
               END ASC,
               COALESCE(t.source_record_id, 0) DESC,
 
-              -- Priority 2: Pending / active follow-ups come BEFORE Completed ones
+              -- Priority 2: Active outreach > Scheduled > Closed/Terminal (Completed, Missed, Lost to Follow-Up, Deceased)
               CASE 
-                WHEN t.status = 'Completed' THEN 1 
-                ELSE 0 
+                WHEN t.status IN ('Required', 'Pending', 'Pending Nurse Outreach', 'In Progress', 'Unable to Contact', 'Missed / Overdue') THEN 0
+                WHEN t.status = 'Scheduled' THEN 1
+                ELSE 2
               END ASC,
+              COALESCE(t.visit_no, 999) ASC,
 
               -- Priority 3: For pending/active follow-ups, select the earliest milestone first (1st -> 2nd -> 3rd -> 4th)
               CASE 
@@ -293,6 +353,13 @@ const getPatientCentricTasks = async (req, res) => {
         assigned_nurse,
         nurse_notes,
         last_contact_date,
+        visit_no,
+        due_month,
+        window_end_month,
+        schedule_anchor_date,
+        attempt_count,
+        last_attempt_date,
+        last_answered_date,
         patient_name,
         mr_no,
         uhid,
@@ -329,26 +396,107 @@ const getPatientCentricTasks = async (req, res) => {
     const result = await request.query(queryStr);
     const rawTasks = result.recordset || [];
 
+    // Fetch full episode visit schedules per patient/registry so UI can display Stepper & Month Ledger
+    const scheduleRes = await pool.request().query(`
+      SELECT
+        task_id, reg_patient_id, source_registry, source_record_id,
+        visit_no, timeframe, target_date, due_month, window_end_month,
+        schedule_anchor_date, attempt_count, last_attempt_date, last_answered_date, status
+      FROM dbo.patient_followup_tasks WITH (NOLOCK)
+      WHERE status NOT LIKE '%Superseded%'
+        AND status != 'No Follow-Up Needed'
+      ORDER BY reg_patient_id ASC, ISNULL(visit_no, 999) ASC, target_date ASC, task_id ASC;
+    `);
+
+    const scheduleMap = {};
+    for (const s of scheduleRes.recordset || []) {
+      const reg = inferScope(s.source_registry) === 'HF'
+        ? 'HF'
+        : (String(s.source_registry || '').toUpperCase().includes('NSTEMI') ? 'NSTEMI' : 'STEMI');
+      const key = `${s.reg_patient_id}-${reg}-${s.source_record_id || '0'}`;
+      if (!scheduleMap[key]) scheduleMap[key] = [];
+      scheduleMap[key].push({
+        task_id: s.task_id,
+        visit_no: s.visit_no,
+        timeframe: s.timeframe,
+        target_date: toIsoDate(s.target_date),
+        due_month: s.due_month ? String(s.due_month).trim() : null,
+        window_end_month: s.window_end_month ? String(s.window_end_month).trim() : null,
+        attempt_count: Number(s.attempt_count || 0),
+        last_attempt_date: toIsoDate(s.last_attempt_date),
+        last_answered_date: toIsoDate(s.last_answered_date),
+        status: s.status
+      });
+    }
+
+    const currentMonth = toYYYYMM(getTodayIso());
+    const todayIso = getTodayIso();
+
     const tasks = rawTasks.map((t) => {
       const dateVal = t.target_date || t.followup_date;
-      let isoDate = null;
-      if (dateVal) {
-        if (dateVal instanceof Date) {
-          const year = dateVal.getFullYear();
-          const month = String(dateVal.getMonth() + 1).padStart(2, '0');
-          const day = String(dateVal.getDate()).padStart(2, '0');
-          isoDate = `${year}-${month}-${day}`;
-        } else if (typeof dateVal === 'string') {
-          isoDate = dateVal.split('T')[0];
-        }
+      const isoDate = toIsoDate(dateVal);
+      const scope = inferScope(t.source_registry, t.registry_type);
+      const rule = rulesConfig[scope] || {};
+      const dueMonth = t.due_month ? String(t.due_month).trim() : (isoDate ? isoDate.slice(0, 7) : null);
+      const windowEndMonth = t.window_end_month ? String(t.window_end_month).trim() : dueMonth;
+      const lastAttemptIso = toIsoDate(t.last_attempt_date);
+      const lastAnsweredIso = toIsoDate(t.last_answered_date);
+      const anchorIso = toIsoDate(t.schedule_anchor_date) || toIsoDate(t.date_of_discharge) || isoDate;
+      const attemptCount = Number(t.attempt_count || 0);
+      const maxAttempts = Number(rule.max_not_answered_attempts ?? 3);
+      const minDays = Number(rule.min_days_between_attempts ?? 1);
+
+      let canRetryToday = true;
+      if (lastAttemptIso && minDays > 0) {
+        const msLast = Date.parse(`${lastAttemptIso}T00:00:00Z`);
+        const msNow = Date.parse(`${todayIso}T00:00:00Z`);
+        const diff = Math.floor((msNow - msLast) / (1000 * 60 * 60 * 24));
+        if (diff < minDays) canRetryToday = false;
       }
+
+      const inGraceWindow = Boolean(
+        scope === 'ACS' &&
+        dueMonth &&
+        windowEndMonth &&
+        currentMonth > dueMonth &&
+        currentMonth <= windowEndMonth &&
+        !['Completed', 'Lost to Follow-Up', 'Deceased', 'Missed (Max Attempts)'].includes(t.status)
+      );
+
+      const dueThisMonth = Boolean(
+        dueMonth &&
+        currentMonth === dueMonth &&
+        !['Completed', 'Scheduled', 'Lost to Follow-Up', 'Deceased', 'Missed (Max Attempts)'].includes(t.status)
+      );
+
+      const schedKey = `${t.reg_patient_id}-${t.registry_type}-${t.source_record_id || '0'}`;
+      const schedule = scheduleMap[schedKey] || [];
+      const protocolCompleted = Boolean(
+        scope === 'ACS' &&
+        schedule.length > 0 &&
+        schedule.every((v) => v.status === 'Completed')
+      );
 
       return {
         ...t,
         target_date: isoDate,
         followup_date: isoDate,
         scheduled_followup_date: isoDate,
-        targetDate: isoDate
+        targetDate: isoDate,
+        due_month: dueMonth,
+        window_end_month: windowEndMonth,
+        schedule_anchor_date: anchorIso,
+        attempt_count: attemptCount,
+        max_attempts: maxAttempts,
+        min_days_between_attempts: minDays,
+        ltfu_days: Number(rule.ltfu_days ?? 180),
+        last_attempt_date: lastAttemptIso,
+        last_answered_date: lastAnsweredIso,
+        can_retry_today: canRetryToday,
+        in_grace_window: inGraceWindow,
+        due_this_month: dueThisMonth,
+        protocol_completed: protocolCompleted,
+        visit_schedule: schedule
       };
     });
 
@@ -1034,29 +1182,28 @@ const postLog = async (req, res) => {
           SELECT SCOPE_IDENTITY() AS log_id;
         `);
 
-      // Step 2: Execute UPDATE on patient_followup_tasks parent record
-      // Strict rule: Detailed forms DO NOT set task status to 'Completed'. Standard outreach log sets status to 'Completed' ONLY IF explicitly marked 'Completed'.
+      // Step 2: Execute rule-engine validation & task advancement on patient_followup_tasks
+      let stemiRuleResult = { status: overallStatus };
+      const rawFormStatus = req.body.overall_registry_status || req.body.status || req.body.overall_status || req.body.task_status;
+      const inferredAnswering = req.body.answering_status || (
+        rawFormStatus === 'Unable to Contact' || String(outcome || '').toLowerCase().includes('unreachable') || String(outcome || '').toLowerCase().includes('no answer')
+          ? 'No'
+          : 'Yes'
+      );
       if (finalTaskId) {
-        const rawFormStatus = req.body.overall_registry_status || req.body.status || req.body.overall_status || req.body.task_status;
-        const statusToUpdate = (rawFormStatus === 'Completed' || rawFormStatus === 'Patient Contacted & Appointment Confirmed' || rawFormStatus === 'Detailed Form Logged' || !rawFormStatus) ? 'Completed' : rawFormStatus;
-
-        await transaction.request()
-          .input('taskId', db.sql.Int, finalTaskId)
-          .input('overallStatus', db.sql.NVarChar(50), statusToUpdate)
-          .input('assignedNurse', db.sql.NVarChar(100), parseSqlString(assigned_nurse, 100, 'Cardiac Care Nurse'))
-          .input('targetDate', db.sql.Date, parseSqlDate(target_date))
-          .input('notes', db.sql.NVarChar(db.sql.MAX), notes || '')
-          .query(`
-            UPDATE patient_followup_tasks
-            SET 
-              status = @overallStatus,
-              assigned_nurse = COALESCE(@assignedNurse, assigned_nurse),
-              target_date = COALESCE(@targetDate, target_date),
-              nurse_notes = @notes,
-              last_contact_date = GETDATE(),
-              updated_at = GETDATE()
-            WHERE task_id = @taskId;
-          `);
+        stemiRuleResult = await processOutreachAndAdvance({
+          transaction,
+          taskId: finalTaskId,
+          regPatientId: pid,
+          sourceRegistry: 'STEMI Registry',
+          callDate: parseSqlDate(req.body.patient_followup_date) || getTodayIso(),
+          answeringStatus: inferredAnswering,
+          isDeceased: req.body.is_deceased || (rawFormStatus === 'Deceased' ? 'Yes' : 'No'),
+          rawFormStatus,
+          assignedNurse: parseSqlString(assigned_nurse, 100, 'Cardiac Care Nurse'),
+          targetDateOverride: parseSqlDate(target_date),
+          notes: notes || ''
+        });
       }
 
       // Step 3: Insert detailed STEMI follow-up record if detailed form
@@ -1196,28 +1343,28 @@ const postLog = async (req, res) => {
           SELECT SCOPE_IDENTITY() AS log_id;
         `);
 
-      // Step 2: Execute UPDATE on patient_followup_tasks parent record
+      // Step 2: Execute rule-engine validation & task advancement on patient_followup_tasks
+      let nstemiRuleResult = { status: overallStatus };
+      const rawFormStatusNstemi = req.body.overall_registry_status || req.body.status || req.body.overall_status || req.body.task_status;
+      const inferredAnsweringNstemi = req.body.answering_status || (
+        rawFormStatusNstemi === 'Unable to Contact' || String(outcome || '').toLowerCase().includes('unreachable') || String(outcome || '').toLowerCase().includes('no answer')
+          ? 'No'
+          : 'Yes'
+      );
       if (finalTaskId) {
-        const rawFormStatus = req.body.overall_registry_status || req.body.status || req.body.overall_status || req.body.task_status;
-        const statusToUpdate = (rawFormStatus === 'Completed' || rawFormStatus === 'Patient Contacted & Appointment Confirmed' || rawFormStatus === 'Detailed Form Logged' || !rawFormStatus) ? 'Completed' : rawFormStatus;
-
-        await transaction.request()
-          .input('taskId', db.sql.Int, finalTaskId)
-          .input('overallStatus', db.sql.NVarChar(50), statusToUpdate)
-          .input('assignedNurse', db.sql.NVarChar(100), parseSqlString(assigned_nurse, 100, 'Cardiac Care Nurse'))
-          .input('targetDate', db.sql.Date, parseSqlDate(target_date))
-          .input('notes', db.sql.NVarChar(db.sql.MAX), notes || '')
-          .query(`
-            UPDATE patient_followup_tasks
-            SET 
-              status = @overallStatus,
-              assigned_nurse = COALESCE(@assignedNurse, assigned_nurse),
-              target_date = COALESCE(@targetDate, target_date),
-              nurse_notes = @notes,
-              last_contact_date = GETDATE(),
-              updated_at = GETDATE()
-            WHERE task_id = @taskId;
-          `);
+        nstemiRuleResult = await processOutreachAndAdvance({
+          transaction,
+          taskId: finalTaskId,
+          regPatientId: pid,
+          sourceRegistry: 'NSTEMI Registry',
+          callDate: parseSqlDate(req.body.patient_followup_date) || getTodayIso(),
+          answeringStatus: inferredAnsweringNstemi,
+          isDeceased: req.body.is_deceased || (rawFormStatusNstemi === 'Deceased' ? 'Yes' : 'No'),
+          rawFormStatus: rawFormStatusNstemi,
+          assignedNurse: parseSqlString(assigned_nurse, 100, 'Cardiac Care Nurse'),
+          targetDateOverride: parseSqlDate(target_date),
+          notes: notes || ''
+        });
       }
 
       // Step 3: Insert detailed NSTEMI follow-up record if detailed form
@@ -1351,28 +1498,28 @@ const postLog = async (req, res) => {
           SELECT SCOPE_IDENTITY() AS log_id;
         `);
 
-      // Step 2: Execute UPDATE on patient_followup_tasks parent record
+      // Step 2: Execute rule-engine validation & monthly cycle advancement on patient_followup_tasks
+      let hfRuleResult = { status: overallStatus };
+      const rawFormStatusHf = req.body.overall_registry_status || req.body.status || req.body.overall_status || req.body.task_status;
+      const inferredAnsweringHf = req.body.answering_status || (
+        rawFormStatusHf === 'Unable to Contact' || String(outcome || '').toLowerCase().includes('unreachable') || String(outcome || '').toLowerCase().includes('no answer')
+          ? 'No'
+          : 'Yes'
+      );
       if (finalTaskId) {
-        const rawFormStatus = req.body.overall_registry_status || req.body.status || req.body.overall_status || req.body.task_status;
-        const statusToUpdate = (rawFormStatus === 'Completed' || rawFormStatus === 'Patient Contacted & Appointment Confirmed' || rawFormStatus === 'Detailed Form Logged' || !rawFormStatus) ? 'Completed' : rawFormStatus;
-
-        await transaction.request()
-          .input('taskId', db.sql.Int, finalTaskId)
-          .input('overallStatus', db.sql.NVarChar(50), statusToUpdate)
-          .input('assignedNurse', db.sql.NVarChar(100), parseSqlString(assigned_nurse, 100, 'Staff Nurse'))
-          .input('targetDate', db.sql.Date, parseSqlDate(target_date))
-          .input('notes', db.sql.NVarChar(db.sql.MAX), formattedNotes)
-          .query(`
-            UPDATE patient_followup_tasks
-            SET 
-              status = @overallStatus,
-              assigned_nurse = COALESCE(@assignedNurse, assigned_nurse),
-              target_date = COALESCE(@targetDate, target_date),
-              nurse_notes = @notes,
-              last_contact_date = GETDATE(),
-              updated_at = GETDATE()
-            WHERE task_id = @taskId;
-          `);
+        hfRuleResult = await processOutreachAndAdvance({
+          transaction,
+          taskId: finalTaskId,
+          regPatientId: pid,
+          sourceRegistry: 'Heart Failure Registry',
+          callDate: parseSqlDate(req.body.patient_followup_date) || getTodayIso(),
+          answeringStatus: inferredAnsweringHf,
+          isDeceased: req.body.is_deceased || (rawFormStatusHf === 'Deceased' ? 'Yes' : 'No'),
+          rawFormStatus: rawFormStatusHf,
+          assignedNurse: parseSqlString(assigned_nurse, 100, 'Staff Nurse'),
+          targetDateOverride: parseSqlDate(target_date),
+          notes: formattedNotes
+        });
       }
 
       // Step 3: Record into hf_followup_records if table exists in database
@@ -1496,6 +1643,13 @@ const postLog = async (req, res) => {
       await transaction.rollback();
     } catch (rollbackErr) {
       console.warn('[DB Rollback Notice]: Could not rollback transaction:', rollbackErr.message);
+    }
+    if (error instanceof RuleValidationError) {
+      return res.status(400).json({
+        success: false,
+        code: error.code,
+        message: error.message
+      });
     }
     console.error('Error recording nurse outreach log:', error);
     return res.status(500).json({

@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const db = require('../config/db');
 const { authenticateToken, requireAnyPermission } = require('../middleware/authMiddleware');
+const { initializeScheduleForDischarge, supersedeOpenTasksForRegistry } = require('../services/followupRuleService');
 
 router.use(authenticateToken);
 
@@ -30,15 +31,8 @@ router.post('/submit', requireAnyPermission([['HF_REGISTRY', 'create'], ['HF_REG
     // Begin SQL Transaction
     await connection.begin();
 
-    // Step 1: Auto-Supersede existing active tasks for this reg_patient_id
-    const supersedeSql = `
-      UPDATE patient_followup_tasks
-      SET status = 'Superseded by new encounter'
-      WHERE reg_patient_id = @pid 
-        AND status != 'Completed' 
-        AND status NOT LIKE '%Superseded%';
-    `;
-    await connection.query(supersedeSql, { pid });
+    // Step 1: Auto-Supersede existing active HF tasks for this reg_patient_id (without touching ACS tasks)
+    await supersedeOpenTasksForRegistry(connection, pid, 'Heart Failure Registry', 'Superseded by new encounter');
 
     // Step 2: Insert into hf_followup_assessments using OUTPUT INSERTED.followup_id
     const insertHfSql = `
@@ -72,39 +66,16 @@ router.post('/submit', requireAnyPermission([['HF_REGISTRY', 'create'], ['HF_REG
 
     const followupId = hfResult.recordset[0].followup_id;
 
-    // Step 3: Insert new active task into patient_followup_tasks if follow-up is required
+    // Step 3: Initialize monthly rule-driven HF task if follow-up is required
     if (isRequired) {
-      const insertTaskSql = `
-        INSERT INTO patient_followup_tasks (
-          reg_patient_id,
-          source_registry,
-          source_record_id,
-          is_followup_required,
-          timeframe,
-          target_date,
-          visit_mode,
-          special_instructions,
-          status
-        ) VALUES (
-          @pid,
-          'Heart Failure',
-          @source_record_id,
-          1,
-          @timeframe,
-          @target_date,
-          @visit_mode,
-          @special_instructions,
-          'Pending Nurse Outreach'
-        );
-      `;
-
-      await connection.query(insertTaskSql, {
-        pid,
-        source_record_id: followupId,
-        timeframe: followup_interval || null,
-        target_date: scheduled_followup_date || null,
-        visit_mode: visit_mode || null,
-        special_instructions: special_instructions || null
+      await initializeScheduleForDischarge({
+        transaction: connection,
+        regPatientId: pid,
+        sourceRegistry: 'Heart Failure Registry',
+        sourceRecordId: followupId,
+        dischargeDate: req.body.discharge_date || scheduled_followup_date,
+        visitMode: visit_mode || 'Telephonic Follow-Up',
+        specialInstructions: special_instructions || null
       });
     }
 

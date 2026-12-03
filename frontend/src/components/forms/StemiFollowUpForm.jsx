@@ -90,6 +90,9 @@ const ACS_CLINICAL_EVENTS = [
 
 export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onSave, onCancel, registryType = 'STEMI', readOnly = false }) {
   const isStemi = registryType.toUpperCase().includes('STEMI') && !registryType.toUpperCase().includes('NSTEMI');
+  const maxAttempts = Number(taskData?.max_attempts || 3);
+  const currentAttemptCount = Number(taskData?.attempt_count || 0);
+  const canRetryToday = taskData?.can_retry_today !== false && currentAttemptCount < maxAttempts;
 
   const [formData, setFormData] = useState({
     is_detailed_stemi_form: isStemi,
@@ -98,7 +101,7 @@ export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onS
     overall_registry_status: 'Completed',
     patient_followup_date: getLocalDateString(),
     followup_conducted: 'Telephonic follow-up',
-    attempt_number: 1,
+    attempt_number: Math.min(maxAttempts, currentAttemptCount + 1),
     answering_status: '',
     no_answer_reason: '',
     health_status: '',
@@ -366,15 +369,15 @@ export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onS
             </div>
 
             <div>
-              <label className="form-field-label">Follow-Up Attempt in Month</label>
+              <label className="form-field-label">Follow-Up Attempt in Visit</label>
               <select
                 value={formData.attempt_number}
                 onChange={(e) => setFormData({ ...formData, attempt_number: parseInt(e.target.value, 10) })}
                 className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 font-medium"
               >
-                <option value={1}>Attempt 1</option>
-                <option value={2}>Attempt 2</option>
-                <option value={3}>Attempt 3</option>
+                {Array.from({ length: maxAttempts }, (_, idx) => idx + 1).map((n) => (
+                  <option key={n} value={n}>Attempt {n} of {maxAttempts}</option>
+                ))}
               </select>
             </div>
 
@@ -387,9 +390,19 @@ export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onS
               >
                 <option value="">Select...</option>
                 <option value="Yes">Yes (Answered)</option>
-                <option value="No">No (Unreachable)</option>
+                <option value="No" disabled={!canRetryToday}>
+                  {!canRetryToday ? 'No (Wait for next day / max attempts)' : 'No (Unreachable)'}
+                </option>
               </select>
             </div>
+
+            {!readOnly && !canRetryToday && (
+              <div className="col-span-full px-3 py-2 bg-amber-50 border border-amber-200 rounded-lg text-[11px] font-semibold text-amber-800">
+                Retry rule active: {currentAttemptCount >= maxAttempts
+                  ? `Maximum ${maxAttempts} 'Not Answered' attempts reached for this visit.`
+                  : `Last 'Not Answered' attempt logged on ${taskData?.last_attempt_date}. Minimum ${taskData?.min_days_between_attempts || 1} day gap required before logging 'No' again.`}
+              </div>
+            )}
 
             {formData.answering_status === 'No' && (
               <div className="col-span-full">

@@ -5,6 +5,7 @@ import StemiFollowUpForm from './forms/StemiFollowUpForm';
 import NstemiFollowUpForm from './forms/NstemiFollowUpForm';
 import HfFollowupPdfModal from './modals/HfFollowupPdfModal';
 import AcsFollowupPdfModal from './modals/AcsFollowupPdfModal';
+import FollowupRulesModal from './modals/FollowupRulesModal';
 import { usePermissions } from '../context/PermissionContext';
 import {
   formatDateForDisplay,
@@ -33,14 +34,19 @@ import {
   Activity,
   ArrowUpDown,
   Calendar,
-  FileText
+  FileText,
+  Sliders
 } from 'lucide-react';
 
 const OVERALL_REGISTRY_STATUS_OPTIONS = [
   'All (Default)',
   'Pending',
+  'Due This Month',
+  'In Grace Window',
   'Due in 7 Days',
   'Missed / Overdue',
+  'Missed (Max Attempts)',
+  'Lost to Follow-Up',
   'In Progress',
   'Completed',
   'Unable to Contact',
@@ -57,7 +63,10 @@ export default function NurseFollowUpReport() {
   const canLogHfFollowup = canAny([['FOLLOWUP_MODULE', 'create'], ['FOLLOWUP_MODULE', 'edit'], ['HF_REGISTRY', 'create'], ['HF_REGISTRY', 'edit']]);
   const canLogStemiFollowup = canAny([['FOLLOWUP_MODULE', 'create'], ['FOLLOWUP_MODULE', 'edit'], ['STEMI_REGISTRY', 'create'], ['STEMI_REGISTRY', 'edit']]);
   const canLogNstemiFollowup = canAny([['FOLLOWUP_MODULE', 'create'], ['FOLLOWUP_MODULE', 'edit'], ['NSTEMI_REGISTRY', 'create'], ['NSTEMI_REGISTRY', 'edit']]);
+  const canEditRules = canAny([['FOLLOWUP_MODULE', 'edit'], ['FOLLOWUP_MODULE', 'approve'], ['ROLE_MASTER', 'edit']]);
   const canExportFollowupExcel = can('CLINICAL_REPORT_EXPORT', 'approve');
+
+  const [isRulesModalOpen, setIsRulesModalOpen] = useState(false);
 
   const [tasks, setTasks] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -149,6 +158,12 @@ export default function NurseFollowUpReport() {
 
     if (intervalWeights[normalized] !== undefined) {
       return intervalWeights[normalized];
+    }
+
+    // Rule-engine generated sequential labels ('Month 1 (Dec 2026)', 'Visit 2 (3 months)')
+    const seqMatch = normalized.match(/^(?:month|visit)\s+(\d+)/);
+    if (seqMatch) {
+      return 10 + parseInt(seqMatch[1], 10);
     }
 
     // Fuzzy matching for spaces, alternate hyphens, or extra characters
@@ -379,6 +394,7 @@ export default function NurseFollowUpReport() {
         try {
           response = await api.post(`/nurse-dashboard/tasks/${taskIdToUse}/log`, payload);
         } catch (e1) {
+          if (e1.response?.status && e1.response.status !== 404) throw e1;
           response = await api.post(`/nurse-followup-report/tasks/${taskIdToUse}/log`, payload);
         }
       } else {
@@ -403,7 +419,8 @@ export default function NurseFollowUpReport() {
       }
     } catch (err) {
       console.error(`Error saving ${type} follow-up record:`, err);
-      alert(`Failed to save ${type} follow-up record: ${err.message}`);
+      const serverMsg = err.response?.data?.message || err.friendlyError?.message || err.message;
+      alert(`Failed to save ${type} follow-up record: ${serverMsg}`);
     } finally {
       setSubmitting(false);
     }
@@ -489,6 +506,7 @@ export default function NurseFollowUpReport() {
         try {
           response = await api.post(`/nurse-dashboard/tasks/${taskIdToUse}/log`, payload);
         } catch (e1) {
+          if (e1.response?.status && e1.response.status !== 404) throw e1;
           response = await api.post(`/nurse-followup-report/tasks/${taskIdToUse}/log`, payload);
         }
       } else {
@@ -508,7 +526,7 @@ export default function NurseFollowUpReport() {
       }
     } catch (err) {
       console.error('Error saving HF follow-up form:', err);
-      const serverMsg = err.friendlyError?.message || err.response?.data?.error || err.response?.data?.message || err.message;
+      const serverMsg = err.response?.data?.message || err.friendlyError?.message || err.response?.data?.error || err.message;
       alert(`Save Error: ${serverMsg || 'Failed to record HF follow-up.'}`);
     } finally {
       setSubmitting(false);
@@ -712,11 +730,23 @@ export default function NurseFollowUpReport() {
       if (statusFilter === 'Pending') {
         return isTaskPending(task);
       }
+      if (statusFilter === 'Due This Month') {
+        return Boolean(task.due_this_month);
+      }
+      if (statusFilter === 'In Grace Window') {
+        return Boolean(task.in_grace_window);
+      }
       if (statusFilter === 'Due in 7 Days') {
         return isTaskDueIn7Days(task);
       }
       if (statusFilter === 'Missed / Overdue') {
         return isTaskOverdue(task);
+      }
+      if (statusFilter === 'Missed (Max Attempts)') {
+        return (task.status || '').toLowerCase() === 'missed (max attempts)';
+      }
+      if (statusFilter === 'Lost to Follow-Up') {
+        return (task.status || '').toLowerCase() === 'lost to follow-up';
       }
       if (statusFilter === 'Unable to Contact') {
         return isTaskUnreachable(task);
@@ -966,6 +996,30 @@ export default function NurseFollowUpReport() {
         </span>
       );
     }
+    if (sLower === 'missed (max attempts)') {
+      return (
+        <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-orange-50 text-orange-800 font-extrabold rounded-lg text-[11px] border border-orange-300 shadow-2xs">
+          <AlertTriangle className="w-3.5 h-3.5 text-orange-600" />
+          <span>Missed (Max Attempts)</span>
+        </span>
+      );
+    }
+    if (sLower === 'lost to follow-up') {
+      return (
+        <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-rose-100 text-rose-800 font-extrabold rounded-lg text-[11px] border border-rose-300 shadow-2xs">
+          <AlertTriangle className="w-3.5 h-3.5 text-rose-700" />
+          <span>Lost to Follow-Up</span>
+        </span>
+      );
+    }
+    if (sLower === 'protocol completed') {
+      return (
+        <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-50 text-emerald-700 font-extrabold rounded-lg text-[11px] border border-emerald-200 shadow-2xs">
+          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+          <span>Protocol Completed</span>
+        </span>
+      );
+    }
     return (
       <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-50 text-slate-700 font-extrabold rounded-lg text-[11px] border border-slate-200 shadow-2xs">
         <CheckCircle2 className="w-3.5 h-3.5 text-slate-500" />
@@ -992,7 +1046,16 @@ export default function NurseFollowUpReport() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={() => setIsRulesModalOpen(true)}
+            className="px-3.5 py-2.5 bg-slate-800 hover:bg-slate-700 text-teal-300 border border-slate-700 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
+            title="Configure ACS & HF Follow-Up Schedule, Attempts, and Lost to Follow-Up Rules"
+          >
+            <Sliders className="w-4 h-4" />
+            <span>Follow-Up Rules</span>
+          </button>
           <button
             onClick={fetchTasks}
             className="p-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 rounded-xl transition-all flex items-center gap-1.5 cursor-pointer"
@@ -1415,10 +1478,33 @@ export default function NurseFollowUpReport() {
                         {/* 2. Follow-Up Status */}
                         <td className="py-4 px-4 align-top">
                           <div className="space-y-1.5">
-                            {getStatusBadge(task.overall_registry_status || task.status, task)}
+                            {getStatusBadge(task.protocol_completed ? 'Protocol Completed' : (task.overall_registry_status || task.status), task)}
                             <div className="flex items-center gap-1 text-slate-500 font-bold text-[11px]">
                               <Clock className="w-3 h-3 text-slate-400" />
                               <span>{formatFollowUpLabel(task.timeframe)}</span>
+                            </div>
+                            <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                              {typeof task.attempt_count === 'number' && (
+                                <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${
+                                  task.attempt_count >= (task.max_attempts || 3)
+                                    ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                    : task.attempt_count > 0
+                                      ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                      : 'bg-slate-50 text-slate-500 border-slate-200'
+                                }`}>
+                                  Attempts: {task.attempt_count}/{task.max_attempts || 3}
+                                </span>
+                              )}
+                              {task.in_grace_window && (
+                                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                  Grace Month
+                                </span>
+                              )}
+                              {task.can_retry_today === false && task.last_attempt_date && (
+                                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200" title="Minimum 1 day gap required between Not Answered attempts">
+                                  Retry tomorrow
+                                </span>
+                              )}
                             </div>
                           </div>
                         </td>
@@ -1564,6 +1650,54 @@ export default function NurseFollowUpReport() {
                                   Patient ID: #{task.reg_patient_id} • Latest Task ID: #{task.task_id}
                                 </span>
                               </div>
+
+                              {/* Rule-Engine Schedule Stepper / Monthly Ledger */}
+                              {Array.isArray(task.visit_schedule) && task.visit_schedule.length > 0 && (
+                                <div className="bg-slate-50/80 border border-slate-200 rounded-xl p-3.5 space-y-2.5">
+                                  <div className="flex items-center justify-between flex-wrap gap-2">
+                                    <span className="text-[10px] font-black uppercase tracking-wider text-slate-600">
+                                      Follow-Up Schedule Progress ({getTaskRegistryType(task) === 'HF' ? 'Continuous Monthly' : 'Fixed Milestone Protocol'})
+                                    </span>
+                                    <div className="flex items-center gap-3 text-[11px] text-slate-500 font-semibold">
+                                      {task.schedule_anchor_date && (
+                                        <span>Anchor Discharge: <strong className="text-slate-700">{formatDate(task.schedule_anchor_date)}</strong></span>
+                                      )}
+                                      {task.last_answered_date && (
+                                        <span>Last Answered: <strong className="text-emerald-700">{formatDate(task.last_answered_date)}</strong></span>
+                                      )}
+                                      <span>LTFU Cutoff: <strong className="text-slate-700">{task.ltfu_days || 180}d</strong></span>
+                                    </div>
+                                  </div>
+                                  <div className="flex flex-wrap gap-2">
+                                    {task.visit_schedule.map((vs) => {
+                                      const vsLower = String(vs.status || '').toLowerCase();
+                                      const chipCls =
+                                        vsLower === 'completed'
+                                          ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                          : vsLower === 'lost to follow-up' || vsLower === 'deceased'
+                                            ? 'bg-rose-50 text-rose-800 border-rose-200'
+                                            : vsLower === 'missed (max attempts)'
+                                              ? 'bg-orange-50 text-orange-800 border-orange-200'
+                                              : vsLower === 'scheduled'
+                                                ? 'bg-white text-slate-500 border-slate-200'
+                                                : 'bg-amber-50 text-amber-800 border-amber-300 ring-1 ring-amber-200';
+                                      return (
+                                        <div key={vs.task_id} className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold flex items-center gap-2 ${chipCls}`}>
+                                          <span>{vs.timeframe || `Visit ${vs.visit_no || ''}`}</span>
+                                          {vs.due_month && (
+                                            <span className="text-[10px] opacity-75 font-mono">
+                                              [{vs.due_month}{vs.window_end_month && vs.window_end_month !== vs.due_month ? `..${vs.window_end_month}` : ''}]
+                                            </span>
+                                          )}
+                                          <span className="text-[10px] uppercase tracking-wide px-1.5 py-0.2 rounded bg-white/70 border border-current/15">
+                                            {vs.status}{vs.attempt_count > 0 && vsLower !== 'completed' ? ` • ${vs.attempt_count}/${task.max_attempts || 3}` : ''}
+                                          </span>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              )}
 
                               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
                                 {/* Left Sub-Card: Clinical Assessment Audit Info */}
@@ -2255,6 +2389,14 @@ export default function NurseFollowUpReport() {
         logData={acsPdfModalLog}
         patientData={acsPdfModalTask}
         registryType={acsPdfModalType}
+      />
+
+      {/* Follow-Up Schedule & Rule Configuration Modal */}
+      <FollowupRulesModal
+        isOpen={isRulesModalOpen}
+        onClose={() => setIsRulesModalOpen(false)}
+        canEdit={canEditRules}
+        onSaved={() => fetchTasks()}
       />
     </div>
   );

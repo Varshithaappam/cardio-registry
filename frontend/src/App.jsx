@@ -30,7 +30,6 @@ import {
   Layers,
   LayoutDashboard,
   LogOut,
-  UserCheck,
   PhoneCall,
   UserCog,
   ShieldCheck,
@@ -82,12 +81,36 @@ const PATIENT_DIRECTORY_PERMS = [
   ['CABG_REGISTRY', 'view']
 ];
 
+function NavTabButton({ id, active, onClick, icon: Icon, label }) {
+  return (
+    <button
+      id={id}
+      type="button"
+      onClick={onClick}
+      className={`px-3.5 py-3 text-xs transition-all flex items-center gap-2 border-b-[3px] -mb-px whitespace-nowrap cursor-pointer ${
+        active
+          ? 'border-teal-600 text-teal-700 bg-teal-50/80 font-bold rounded-t-md'
+          : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50 font-semibold'
+      }`}
+    >
+      <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-teal-600' : 'text-slate-400'}`} />
+      <span>{label}</span>
+    </button>
+  );
+}
+
 // Main Application Layout Container
 function MainLayout({ records, nurse, onLogout }) {
   const navigate = useNavigate();
   const location = useLocation();
   const path = location.pathname;
-  const { can, canAny } = usePermissions();
+  const { user: permUser, can, canAny } = usePermissions();
+
+  const currentUser = permUser || nurse;
+  const username = currentUser?.username || currentUser?.name || currentUser?.full_name || 'User';
+  const displayName = currentUser?.full_name || currentUser?.name || currentUser?.username || 'Clinician Admin';
+  const userRole = currentUser?.role || 'USER';
+  const userInitial = username.trim().charAt(0).toUpperCase() || 'U';
 
   const canViewDashboard = canAny([
     ['EXECUTIVE_DASHBOARD', 'view'],
@@ -114,35 +137,44 @@ function MainLayout({ records, nurse, onLogout }) {
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col font-sans">
-      {/* Main Top Header */}
-      <header className="bg-slate-900 text-white border-b border-slate-800 shrink-0 shadow-sm relative z-20">
-        <div className="w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-3 flex justify-between items-center flex-wrap gap-4">
-          <div className="flex items-center gap-3 cursor-pointer" onClick={() => navigate('/dashboard')}>
-            <div className="p-2 bg-teal-600 text-white rounded-xl shadow-xs">
-              <Heart className="w-5 h-5 animate-pulse" />
+      {/* Slim Top Brand Header */}
+      <header className="bg-slate-900 text-white border-b border-slate-800 shrink-0 relative z-20">
+        <div className="w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex justify-between items-center gap-4">
+          <div className="flex items-center gap-3 cursor-pointer min-w-0" onClick={() => navigate('/dashboard')}>
+            <div className="w-8 h-8 bg-teal-600/20 border border-teal-500/40 text-teal-400 rounded-lg flex items-center justify-center shrink-0">
+              <Heart className="w-4 h-4 fill-teal-500/20" />
             </div>
-            <div>
-              <h1 className="tracking-tight flex items-center gap-1.5 text-slate-100 font-bold">
-                <span>CARE CARDIOVASCULAR REGISTRY</span>
+            <div className="flex items-center gap-3 flex-wrap min-w-0">
+              <h1 className="text-sm sm:text-[15px] tracking-tight text-white font-extrabold whitespace-nowrap">
+                CARE CARDIOVASCULAR REGISTRY
               </h1>
-              <p className="text-[10px] text-slate-400 mt-0.5">Comprehensive Longitudinal Clinical Audit Platform</p>
+              <span className="hidden md:inline-block h-4 w-px bg-slate-700" aria-hidden="true"></span>
+              <p className="hidden md:block text-xs text-slate-400 font-medium truncate">
+                Longitudinal Clinical Audit Platform
+              </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-3 flex-wrap sm:flex-nowrap">
-            <div className="flex items-center gap-2 bg-slate-800/80 border border-slate-700/60 rounded-xl px-3.5 py-1.5">
-              <UserCheck className="w-4 h-4 text-teal-400 shrink-0" />
-              <div className="text-left hidden xs:block">
-                <span className="block text-xs font-black text-slate-100 leading-none">{nurse?.name || 'Clinician Admin'}</span>
-                <span className="block text-[9px] text-slate-400 font-semibold mt-0.5">{nurse?.role || 'CLINICIAN'}</span>
+          <div className="flex items-center gap-2.5 shrink-0">
+            {/* Profile Pill with Circular Initial Avatar */}
+            <div
+              className="flex items-center gap-2.5 bg-slate-800/90 border border-slate-700/70 rounded-lg pl-2 pr-3 py-1"
+              title={`${displayName} (@${username}) • ${userRole}`}
+            >
+              <div className="relative w-7 h-7 rounded-full bg-teal-600 text-white text-xs font-black flex items-center justify-center border border-teal-400/50 shadow-2xs shrink-0">
+                <span>{userInitial}</span>
+                <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 bg-emerald-400 rounded-full ring-2 ring-slate-900"></span>
               </div>
-              <span className="w-2 h-2 bg-teal-400 rounded-full animate-pulse shrink-0 ml-1"></span>
+              <div className="text-left hidden sm:block leading-tight">
+                <span className="block text-xs font-bold text-slate-100 leading-none">{username}</span>
+                <span className="block text-[9px] text-slate-400 font-semibold mt-0.5 uppercase tracking-wide">{userRole}</span>
+              </div>
             </div>
 
             <button
               id="btn-logout"
               onClick={onLogout}
-              className="px-3 py-2 bg-slate-800 hover:bg-red-950/30 text-slate-300 hover:text-red-400 border border-slate-700/60 hover:border-red-500/30 rounded-xl transition-all flex items-center gap-1.5 cursor-pointer"
+              className="px-3 py-1.5 bg-slate-800/70 hover:bg-red-950/40 text-slate-200 hover:text-red-300 border border-slate-700 hover:border-red-500/40 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer"
               title="Secure Log Out"
             >
               <LogOut className="w-3.5 h-3.5" />
@@ -152,104 +184,81 @@ function MainLayout({ records, nurse, onLogout }) {
         </div>
       </header>
 
-      {/* Secondary Top Navigation Bar (Task 1: Relocated from sidebar to top) */}
+      {/* Crisp White Underline-Tab Navigation Bar */}
       <nav className="bg-white border-b border-slate-200 shadow-2xs sticky top-0 z-30">
-        <div className="w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-2 flex flex-wrap items-center justify-between gap-3">
-          {/* Main Navigation Items */}
-          <div className="flex items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden py-0.5">
+        <div className="w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {/* Left Group: Clinical Navigation Tabs */}
+          <div className="flex items-center gap-1.5 shrink-0">
             {canViewDashboard && (
-              <button
+              <NavTabButton
                 id="nav-dash"
+                active={path === '/dashboard' || path === '/'}
                 onClick={() => navigate('/dashboard')}
-                className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 border ${
-                  path === '/dashboard' || path === '/'
-                    ? 'bg-teal-700 text-white border-teal-700 shadow-xs'
-                    : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
-                }`}
-              >
-                <LayoutDashboard className="w-4 h-4" />
-                <span>Clinical Intelligence Dashboard</span>
-              </button>
+                icon={LayoutDashboard}
+                label="Clinical Intelligence Dashboard"
+              />
             )}
 
             {canViewPatients && (
-              <button
+              <NavTabButton
                 id="nav-patients"
+                active={path === '/patients' || path.startsWith('/patient/')}
                 onClick={() => navigate('/patients')}
-                className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 border ${
-                  path === '/patients' || path.startsWith('/patient/')
-                    ? 'bg-teal-700 text-white border-teal-700 shadow-xs'
-                    : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
-                }`}
-              >
-                <Users className="w-4 h-4" />
-                <span>Master Patient Registry</span>
-              </button>
+                icon={Users}
+                label="Master Patient Registry"
+              />
             )}
 
             {canViewFollowup && (
-              <button
+              <NavTabButton
                 id="nav-nurse-followup"
+                active={path === '/nurse-followup'}
                 onClick={() => navigate('/nurse-followup')}
-                className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 border ${
-                  path === '/nurse-followup'
-                    ? 'bg-teal-700 text-white border-teal-700 shadow-xs'
-                    : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
-                }`}
-              >
-                <PhoneCall className="w-4 h-4" />
-                <span>Nurse Follow-Up Report</span>
-              </button>
-            )}
-
-            {canViewUsers && (
-              <button
-                id="nav-users-access"
-                onClick={() => navigate('/users-access')}
-                className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 border ${
-                  path === '/users-access'
-                    ? 'bg-teal-700 text-white border-teal-700 shadow-xs'
-                    : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
-                }`}
-              >
-                <UserCog className="w-4 h-4" />
-                <span>Users & Access</span>
-              </button>
-            )}
-
-            {canViewRoles && (
-              <button
-                id="nav-role-master"
-                onClick={() => navigate('/role-master')}
-                className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 border ${
-                  path === '/role-master'
-                    ? 'bg-teal-700 text-white border-teal-700 shadow-xs'
-                    : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
-                }`}
-              >
-                <ShieldCheck className="w-4 h-4" />
-                <span>Role Master</span>
-              </button>
+                icon={PhoneCall}
+                label="Nurse Follow-Up Report"
+              />
             )}
           </div>
 
-          {/* Active Patient Scope Badge (if patient is selected) */}
-          {selectedPatientId && activePatientRecord && (
-            <div className="flex items-center gap-2.5 bg-slate-900 text-white px-3 py-1.5 rounded-lg border border-slate-800 text-xs shadow-2xs shrink-0">
-              <span className="w-2 h-2 bg-teal-400 rounded-full animate-pulse"></span>
-              <span className="font-bold text-slate-200 text-xs">{activePatientRecord.patient.name}</span>
-              <span className="text-[10px] text-slate-400 font-semibold">(MR: {activePatientRecord.patient.mrNo})</span>
-              <button
-                id="aside-view-portfolio"
-                onClick={() => navigate(`/patient/${selectedPatientId}`)}
-                className={`ml-1 px-2.5 py-1 rounded text-[11px] font-bold transition-all ${
-                  path === `/patient/${selectedPatientId}` ? 'bg-teal-600 text-white shadow-2xs' : 'bg-slate-800 text-teal-400 hover:bg-slate-700'
-                }`}
-              >
-                View Timeline
-              </button>
-            </div>
-          )}
+          {/* Right Group: Active Patient Scope & Administration Tabs */}
+          <div className="flex items-center gap-1.5 shrink-0">
+            {selectedPatientId && activePatientRecord && (
+              <div className="hidden lg:flex items-center gap-2 bg-slate-900 text-white px-2.5 py-1 rounded-md border border-slate-800 text-[11px] shadow-2xs mr-2">
+                <span className="w-1.5 h-1.5 bg-teal-400 rounded-full animate-pulse"></span>
+                <span className="font-bold text-slate-200">{activePatientRecord.patient.name}</span>
+                <span className="text-[10px] text-slate-400 font-semibold">(MR: {activePatientRecord.patient.mrNo})</span>
+                <button
+                  id="aside-view-portfolio"
+                  onClick={() => navigate(`/patient/${selectedPatientId}`)}
+                  className={`ml-1 px-2 py-0.5 rounded text-[10px] font-bold transition-all cursor-pointer ${
+                    path === `/patient/${selectedPatientId}` ? 'bg-teal-600 text-white' : 'bg-slate-800 text-teal-400 hover:bg-slate-700'
+                  }`}
+                >
+                  View Timeline
+                </button>
+              </div>
+            )}
+
+            {canViewUsers && (
+              <NavTabButton
+                id="nav-users-access"
+                active={path === '/users-access'}
+                onClick={() => navigate('/users-access')}
+                icon={UserCog}
+                label="Users & Access"
+              />
+            )}
+
+            {canViewRoles && (
+              <NavTabButton
+                id="nav-role-master"
+                active={path === '/role-master'}
+                onClick={() => navigate('/role-master')}
+                icon={ShieldCheck}
+                label="Role Master"
+              />
+            )}
+          </div>
         </div>
       </nav>
 

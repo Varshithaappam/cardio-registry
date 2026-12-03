@@ -130,26 +130,32 @@ export const formatTime = formatTimeForDisplay;
  */
 export const formatFollowUpLabel = (timeframe) => {
   if (!timeframe) return '1st Follow-Up';
-  const clean = String(timeframe).trim().toLowerCase();
-  
+  const trimmed = String(timeframe).trim();
+  const clean = trimmed.toLowerCase();
+
+  // Preserve rule-engine labels such as 'Month 1 (Dec 2026)' or 'Visit 1 (30 days)'
+  if (/^(month|visit)\s+\d+/i.test(trimmed)) {
+    return trimmed;
+  }
+
   if (clean === '1st follow-up' || clean === '1st followup') return '1st Follow-Up';
   if (clean === '2nd follow-up' || clean === '2nd followup') return '2nd Follow-Up';
   if (clean === '3rd follow-up' || clean === '3rd followup') return '3rd Follow-Up';
   if (clean === '4th follow-up' || clean === '4th followup') return '4th Follow-Up';
 
-  if (clean.includes('12') && (clean.includes('month') || clean.includes('m')) || clean.includes('1-year') || clean.includes('1 year')) {
+  if (/\b12[\s-]*(month|months|m)\b/.test(clean) || /\b1[\s-]*year\b/.test(clean)) {
     return '4th Follow-Up';
   }
-  if (clean.includes('6') && (clean.includes('month') || clean.includes('m'))) {
+  if (/\b6[\s-]*(month|months|m)\b/.test(clean)) {
     return '3rd Follow-Up';
   }
-  if (clean.includes('3') && (clean.includes('month') || clean.includes('m'))) {
+  if (/\b3[\s-]*(month|months|m)\b/.test(clean)) {
     return '2nd Follow-Up';
   }
-  if (clean.includes('1') && (clean.includes('month') || clean.includes('m'))) {
+  if (/\b1[\s-]*(month|months|m)\b/.test(clean)) {
     return '1st Follow-Up';
   }
 
-  return timeframe;
+  return trimmed;
 };
 

@@ -3,6 +3,11 @@ const hfModel = require("../models/hfModel");
 const { logAudit } = require("../utils/auditLogger");
 const { logAuditTrail, sanitizeAuditPayload } = require("../utils/logAuditTrail");
 const { materializeSingleHfGdmt } = require("./gdmtEvaluationService");
+const {
+    initializeScheduleForDischarge,
+    ensureScheduleForRecordIfEmpty,
+    supersedeOpenTasksForRegistry
+} = require("./followupRuleService");
 
 /**
  * Format an HF registry number from the database insert ID.
@@ -669,43 +674,65 @@ async function saveHfAssessment(data, userId = 1) {
             try {
                 await hfModel.insertHfFollowupAssessment(conn, followupData);
 
-                // Also sync with patient_followup_tasks table so Nurse Follow-Up Report is updated
+                // Sync rule-driven monthly schedule with patient_followup_tasks (scoped to Heart Failure)
                 const targetPatientId = data.regPatientId || data.reg_patient_id;
-                const targetDateVal = followupData.scheduled_followup_date;
                 const visitModeVal = followupData.visit_mode;
-                const timeframeVal = followupData.followup_interval;
                 const instructionsVal = followupData.special_instructions || followupData.self_care_instructions;
-                const statusVal = isYes ? 'Required' : 'No Follow-Up Needed';
 
-                // Auto-supersede previous active pending tasks for this reg_patient_id
-                await conn.query(
-                    `UPDATE patient_followup_tasks
-                     SET status = 'Superseded by new encounter'
-                     WHERE reg_patient_id = @regPatientId 
-                       AND status != 'Completed' 
-                       AND status NOT LIKE '%Superseded%';`,
-                    { regPatientId: targetPatientId }
-                );
-
-                // Insert new active task for the new admission hf_id
-                await conn.query(
-                    `INSERT INTO patient_followup_tasks (
-                        reg_patient_id, source_registry, source_record_id, status, target_date, timeframe, clinic_location, visit_mode, special_instructions, created_at, updated_at
-                     ) VALUES (
-                        @regPatientId, 'Heart Failure Registry', @hfIdVal, @statusVal, @targetDateVal, @timeframeVal, 'CARE Heart Institute', @visitModeVal, @instructionsVal, GETDATE(), GETDATE()
-                     );`,
-                    {
+                if (isYes) {
+                    const scheduleOpts = {
+                        transaction: conn,
                         regPatientId: targetPatientId,
-                        hfIdVal: hf_id,
-                        statusVal,
-                        targetDateVal,
-                        timeframeVal,
-                        visitModeVal,
-                        instructionsVal
+                        sourceRegistry: 'Heart Failure Registry',
+                        sourceRecordId: hf_id,
+                        dischargeDate: discharge_date || data.inpatientDetails?.dischargeDate,
+                        admissionDate: assessment_date,
+                        visitMode: visitModeVal || 'Telephonic Follow-Up',
+                        specialInstructions: instructionsVal
+                    };
+                    if (isEdit) {
+                        await ensureScheduleForRecordIfEmpty(scheduleOpts);
+                    } else {
+                        await initializeScheduleForDischarge(scheduleOpts);
                     }
-                );
+                } else {
+                    await supersedeOpenTasksForRegistry(conn, targetPatientId, 'Heart Failure Registry', 'Superseded by new encounter');
+                    await conn.query(
+                        `INSERT INTO patient_followup_tasks (
+                            reg_patient_id, source_registry, source_record_id, status, target_date, timeframe, clinic_location, visit_mode, special_instructions, created_at, updated_at
+                         ) VALUES (
+                            @regPatientId, 'Heart Failure Registry', @hfIdVal, 'No Follow-Up Needed', NULL, NULL, 'CARE Heart Institute', @visitModeVal, @instructionsVal, GETDATE(), GETDATE()
+                         );`,
+                        {
+                            regPatientId: targetPatientId,
+                            hfIdVal: hf_id,
+                            visitModeVal,
+                            instructionsVal
+                        }
+                    );
+                }
             } catch (faErr) {
                 console.error("Error inserting into hf_followup_assessments:", faErr);
+            }
+        } else if (!isDraft && discharge_date) {
+            // Auto-initialize HF monthly follow-up schedule when a patient is discharged even without manual interval section
+            try {
+                const targetPatientId = data.regPatientId || data.reg_patient_id;
+                const scheduleOpts = {
+                    transaction: conn,
+                    regPatientId: targetPatientId,
+                    sourceRegistry: 'Heart Failure Registry',
+                    sourceRecordId: hf_id,
+                    dischargeDate: discharge_date,
+                    admissionDate: assessment_date
+                };
+                if (isEdit) {
+                    await ensureScheduleForRecordIfEmpty(scheduleOpts);
+                } else {
+                    await initializeScheduleForDischarge(scheduleOpts);
+                }
+            } catch (faErr) {
+                console.error("Error auto-initializing HF discharge follow-up:", faErr);
             }
         }
 

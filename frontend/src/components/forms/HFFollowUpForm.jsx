@@ -122,8 +122,12 @@ export default function HFFollowUpForm({
   const [followupConducted, setFollowupConducted] = useState(
     initialForm?.followup_conducted || 'Telephonic follow-up'
   );
+  const maxAttempts = Number(taskData?.max_attempts || 3);
+  const currentAttemptCount = Number(taskData?.attempt_count || 0);
+  const canRetryToday = taskData?.can_retry_today !== false && currentAttemptCount < maxAttempts;
+
   const [attemptNumber, setAttemptNumber] = useState(
-    initialForm?.attempt_number || taskData?.current_attempt_count || 1
+    initialForm?.attempt_number || Math.min(maxAttempts, currentAttemptCount + 1)
   );
   const [answeringStatus, setAnsweringStatus] = useState(
     initialForm?.answering_status || ''
@@ -619,9 +623,9 @@ export default function HFFollowUpForm({
                 onChange={(e) => setAttemptNumber(e.target.value)}
                 className="w-full px-2 py-1.5 bg-white border border-rose-300 rounded-md focus:ring-1 focus:ring-rose-500 text-xs font-medium h-8"
               >
-                <option value={1}>1</option>
-                <option value={2}>2</option>
-                <option value={3}>3</option>
+                {Array.from({ length: maxAttempts }, (_, idx) => idx + 1).map((n) => (
+                  <option key={n} value={n}>{n} of {maxAttempts}</option>
+                ))}
               </select>
             </div>
 
@@ -636,9 +640,19 @@ export default function HFFollowUpForm({
                 className="w-full px-2 py-1.5 bg-white border border-rose-300 rounded-md focus:ring-1 focus:ring-rose-500 text-xs font-medium h-8"
               >
                 <option value="Yes">Yes</option>
-                <option value="No">No</option>
+                <option value="No" disabled={!canRetryToday}>
+                  {!canRetryToday ? 'No (Wait for next day / max attempts)' : 'No'}
+                </option>
               </select>
             </div>
+
+            {!readOnly && !canRetryToday && (
+              <div className="col-span-full px-3 py-2 bg-amber-50 border border-amber-200 rounded-lg text-[11px] font-semibold text-amber-800">
+                Retry rule active: {currentAttemptCount >= maxAttempts
+                  ? `Maximum ${maxAttempts} 'Not Answered' attempts reached for this month.`
+                  : `Last 'Not Answered' attempt logged on ${taskData?.last_attempt_date}. Minimum ${taskData?.min_days_between_attempts || 1} day gap required before logging 'No' again.`}
+              </div>
+            )}
 
             {answeringStatus === 'No' && (
               <div className="col-span-full">

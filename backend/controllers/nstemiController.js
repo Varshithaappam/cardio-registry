@@ -1,6 +1,7 @@
 const { getPool, sql } = require('../config/db');
 const { logAuditTrail } = require('../utils/logAuditTrail');
 const patientService = require('../services/patientService');
+const { initializeScheduleForDischarge, ensureScheduleForRecordIfEmpty } = require('../services/followupRuleService');
 
 async function saveAppropriatenessHelper(transaction, tableName, idField, idVal, isUpdate, getVal) {
   const colRes = await new sql.Request(transaction)
@@ -710,18 +711,6 @@ async function createNstemiRecord(req, res) {
     const regPid = parseInt(val('reg_patient_id', 1), 10);
     const baseFollowupDate = discharge_date || admission_date;
 
-    // Step 1: Auto-supersede any existing open (Required or Pending) follow-up tasks from previous admissions for this patient
-    const reqSupersede = new sql.Request(transaction);
-    reqSupersede.input('reg_patient_id', sql.Int, regPid);
-    await reqSupersede.query(`
-      UPDATE [patient_followup_tasks]
-      SET 
-        [status] = 'Superseded by new encounter',
-        [updated_at] = GETDATE()
-      WHERE [reg_patient_id] = @reg_patient_id
-        AND [status] NOT IN ('Completed', 'Superseded by new encounter', 'Superseded by new assessment', 'No Follow-Up Needed');
-    `);
-
     for (const row of rawFollowupRows) {
       if (!row || !row.followup_month) continue;
       const followupMonth = row.followup_month;
@@ -761,34 +750,11 @@ async function createNstemiRecord(req, res) {
       reqFollowup.input('followup_date', sql.Date, finalFollowupDate ? new Date(finalFollowupDate) : null);
 
       await reqFollowup.query(`
-        -- 1. UPSERT into nstemi_followup
-        IF EXISTS (
+        -- 1. INSERT into nstemi_followup (Strict protection against duplicate intervals on same admission)
+        IF NOT EXISTS (
           SELECT 1 FROM [nstemi_followup] 
           WHERE [nstemi_id] = @nstemi_id AND [followup_month] = @followup_month
         )
-        BEGIN
-          UPDATE [nstemi_followup]
-          SET
-            [followup_date] = @followup_date,
-            [angina] = @angina,
-            [functional_class] = @functional_class,
-            [number_of_antianginals] = @number_of_antianginals,
-            [dual_antiplatelets] = @dual_antiplatelets,
-            [statins] = @statins,
-            [beta_blocker] = @beta_blocker,
-            [acei_arb] = @acei_arb,
-            [aldosterone_antagonist] = @aldosterone_antagonist,
-            [acs_hospitalization] = @acs_hospitalization,
-            [ptca] = @ptca,
-            [cabg] = @cabg,
-            [death] = @death,
-            [other_event] = @other_event,
-            [visit_mode] = @visit_mode,
-            [special_instructions] = @special_instructions,
-            [updated_at] = GETDATE()
-          WHERE [nstemi_id] = @nstemi_id AND [followup_month] = @followup_month;
-        END
-        ELSE
         BEGIN
           INSERT INTO [nstemi_followup] (
             [nstemi_id], [followup_month], [followup_date], [angina], [functional_class], [number_of_antianginals],
@@ -802,25 +768,21 @@ async function createNstemiRecord(req, res) {
             @visit_mode, @special_instructions, GETDATE(), GETDATE()
           );
         END
-
-        -- 2. Insert new task into patient_followup_tasks for the new admission
-        SET IDENTITY_INSERT [patient_followup_tasks] ON;
-
-        DECLARE @nextTaskId INT;
-        SELECT @nextTaskId = ISNULL(MAX(task_id), 0) + 1 FROM [patient_followup_tasks] WITH (TABLOCKX, HOLDLOCK);
-
-        INSERT INTO [patient_followup_tasks] (
-          [task_id], [reg_patient_id], [source_registry], [source_record_id], [is_followup_required],
-          [timeframe], [target_date], [clinic_location], [visit_mode], [special_instructions],
-          [status], [created_at], [updated_at]
-        ) VALUES (
-          @nextTaskId, @reg_patient_id, 'NSTEMI Registry', @nstemi_id, 'Yes',
-          @followup_month, @followup_date, 'CARE Heart Institute', @visit_mode, @special_instructions,
-          'Required', GETDATE(), GETDATE()
-        );
-
-        SET IDENTITY_INSERT [patient_followup_tasks] OFF;
       `);
+    }
+
+    if (baseFollowupDate) {
+      const firstRow = rawFollowupRows[0] || {};
+      await initializeScheduleForDischarge({
+        transaction,
+        regPatientId: regPid,
+        sourceRegistry: 'NSTEMI Registry',
+        sourceRecordId: nstemi_id,
+        dischargeDate: discharge_date,
+        admissionDate: admission_date,
+        visitMode: firstRow.visit_mode || val('visit_mode', null) || 'In-Person / Telephonic',
+        specialInstructions: firstRow.special_instructions || val('special_instructions', null) || val('special_clinical_instructions', null) || 'Follow-up in cardiology OPD with repeat lipid profile and ECG.'
+      });
     }
 
     // Commit Transaction
@@ -1743,25 +1705,10 @@ async function updateNstemiRecord(req, res) {
           ? Object.values(req.body.followup)
           : [];
 
-      const regPid = parseInt(val('reg_patient_id', 1), 10);
-      const baseFollowupDate = discharge_date || admission_date;
-      const selectedMonths = rawFollowupRows.map(r => r.followup_month).filter(Boolean);
+      const regPid = parseInt(val('reg_patient_id', null) || oldRecord.reg_patient_id || 1, 10);
+      const baseFollowupDate = baseDate || oldRecord.discharge_date || oldRecord.admission_date;
 
-      // Clean up unselected follow-up intervals from nstemi_followup and patient_followup_tasks
-      const standardMonthNames = ['1-Month', '3-Month', '6-Month', '12-Month'];
-      const unselectedMonths = standardMonthNames.filter(m => !selectedMonths.includes(m));
-      for (const unsel of unselectedMonths) {
-        const reqDel = new sql.Request(transaction);
-        reqDel.input('nstemi_id', sql.Int, nstemi_id);
-        reqDel.input('reg_patient_id', sql.Int, regPid);
-        reqDel.input('unsel_month', sql.NVarChar(50), unsel);
-        await reqDel.query(`
-        DELETE FROM [nstemi_followup] WHERE [nstemi_id] = @nstemi_id AND [followup_month] = @unsel_month;
-        DELETE FROM [patient_followup_tasks] WHERE [reg_patient_id] = @reg_patient_id AND [source_registry] = 'NSTEMI Registry' AND [timeframe] = @unsel_month AND ([source_record_id] = @nstemi_id OR [source_record_id] IS NULL);
-      `);
-      }
-
-      // Upsert each selected interval
+      // Upsert each selected interval into nstemi_followup without deleting rule-generated tasks
       for (const row of rawFollowupRows) {
         if (!row || !row.followup_month) continue;
         const followupMonth = row.followup_month;
@@ -1801,7 +1748,6 @@ async function updateNstemiRecord(req, res) {
         reqFollowup.input('followup_date', sql.Date, finalFollowupDate ? new Date(finalFollowupDate) : null);
 
         await reqFollowup.query(`
-        -- 1. UPSERT into nstemi_followup
         IF EXISTS (
           SELECT 1 FROM [nstemi_followup] 
           WHERE [nstemi_id] = @nstemi_id AND [followup_month] = @followup_month
@@ -1842,43 +1788,24 @@ async function updateNstemiRecord(req, res) {
             @visit_mode, @special_instructions, GETDATE(), GETDATE()
           );
         END
-
-        -- 2. Synchronize into patient_followup_tasks checking both patientId and timeframe
-        IF EXISTS (
-          SELECT 1 FROM [patient_followup_tasks]
-          WHERE [reg_patient_id] = @reg_patient_id AND [timeframe] = @followup_month AND [source_registry] = 'NSTEMI Registry'
-        )
-        BEGIN
-          UPDATE [patient_followup_tasks]
-          SET
-            [target_date] = @followup_date,
-            [visit_mode] = @visit_mode,
-            [special_instructions] = @special_instructions,
-            [source_record_id] = @nstemi_id,
-            [updated_at] = GETDATE()
-          WHERE [reg_patient_id] = @reg_patient_id AND [timeframe] = @followup_month AND [source_registry] = 'NSTEMI Registry';
-        END
-        ELSE
-        BEGIN
-          SET IDENTITY_INSERT [patient_followup_tasks] ON;
-
-          DECLARE @nextTaskId INT;
-          SELECT @nextTaskId = ISNULL(MAX(task_id), 0) + 1 FROM [patient_followup_tasks] WITH (TABLOCKX, HOLDLOCK);
-
-          INSERT INTO [patient_followup_tasks] (
-            [task_id], [reg_patient_id], [source_registry], [source_record_id], [is_followup_required],
-            [timeframe], [target_date], [clinic_location], [visit_mode], [special_instructions],
-            [status], [created_at], [updated_at]
-          ) VALUES (
-            @nextTaskId, @reg_patient_id, 'NSTEMI Registry', @nstemi_id, 'Yes',
-            @followup_month, @followup_date, 'CARE Heart Institute', @visit_mode, @special_instructions,
-            'Required', GETDATE(), GETDATE()
-          );
-
-          SET IDENTITY_INSERT [patient_followup_tasks] OFF;
-        END
       `);
       }
+    }
+
+    const updateRegPid = parseInt(val('reg_patient_id', null) || oldRecord.reg_patient_id || 1, 10);
+    const updateDisDate = val('discharge_date', null) || oldRecord.discharge_date;
+    const updateAdmDate = val('admission_date', null) || oldRecord.admission_date;
+    if (updateDisDate || updateAdmDate) {
+      await ensureScheduleForRecordIfEmpty({
+        transaction,
+        regPatientId: updateRegPid,
+        sourceRegistry: 'NSTEMI Registry',
+        sourceRecordId: nstemi_id,
+        dischargeDate: updateDisDate,
+        admissionDate: updateAdmDate,
+        visitMode: val('visit_mode', null) || 'In-Person / Telephonic',
+        specialInstructions: val('special_instructions', null) || val('special_clinical_instructions', null) || 'Follow-up in cardiology OPD with repeat lipid profile and ECG.'
+      });
     }
 
     await transaction.commit();
