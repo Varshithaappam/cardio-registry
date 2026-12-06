@@ -29,6 +29,12 @@ const toSqlDate = (dateVal) => {
     }
 };
 
+const toNullableCost = (val) => {
+    if (val === undefined || val === null || val === '') return null;
+    const num = Number(val);
+    return Number.isFinite(num) ? Number(num.toFixed(2)) : null;
+};
+
 async function saveHfAssessment(data, userId = 1) {
     let previousAssessment = null;
     const rawTargetId = data.id || data.hf_id || data.hfId || data.targetHfId;
@@ -79,6 +85,7 @@ async function saveHfAssessment(data, userId = 1) {
                 'hf_medical_therapy_part2',
                 'hf_medical_therapy_part3',
                 'hf_device_therapy',
+                'hf_hospitalization',
                 'hf_patient_education',
                 'hf_recommendations',
                 'hf_lab_tests',
@@ -426,6 +433,30 @@ async function saveHfAssessment(data, userId = 1) {
         // 8. Insert deviceTherapy
         if (data.deviceTherapy) {
             await hfModel.insertHfDeviceTherapy(conn, withHfId(data.deviceTherapy));
+        }
+
+        // 8b. Insert hospitalization (Section 8: Cost of Care)
+        const costSrc = data.hospitalization || data;
+        const costFields = [
+            'bed_charges', 'drugs_disposables_cost', 'package_cost',
+            'laboratory_cost', 'non_invasive_lab_cost', 'consultation_cost',
+            'radiology_cost', 'miscellaneous_cost'
+        ];
+        const parsedCosts = {};
+        let hasAnyCost = false;
+        let computedTotal = 0;
+        for (const key of costFields) {
+            const val = toNullableCost(costSrc[key]);
+            parsedCosts[key] = val;
+            if (val !== null) {
+                hasAnyCost = true;
+                computedTotal += val;
+            }
+        }
+        const explicitTotal = toNullableCost(costSrc.total_cost);
+        if (hasAnyCost || explicitTotal !== null) {
+            parsedCosts.total_cost = hasAnyCost ? Number(computedTotal.toFixed(2)) : explicitTotal;
+            await hfModel.insertHfHospitalization(conn, withHfId(parsedCosts));
         }
 
         // 9. Insert patientEducation
@@ -836,6 +867,7 @@ async function getHfAssessment(hf_id) {
         SELECT * FROM [hf_cardiac_investigations] WITH (NOLOCK) WHERE [hf_id] = @hfId;
         SELECT * FROM [hf_advanced_investigations] WITH (NOLOCK) WHERE [hf_id] = @hfId;
         SELECT * FROM [hf_followup_assessments] WITH (NOLOCK) WHERE [hf_id] = @hfId;
+        SELECT * FROM [hf_hospitalization] WITH (NOLOCK) WHERE [hf_id] = @hfId;
     `;
 
     const { recordsets } = await db.query(batchQuery, { hfId: hf_id });
@@ -857,6 +889,7 @@ async function getHfAssessment(hf_id) {
     const cardiac = recordsets[11]?.[0] || {};
     const advanced = recordsets[12]?.[0] || {};
     const followup = recordsets[13]?.[0] || null;
+    const hospitalization = recordsets[14]?.[0] || {};
 
         // Merge medical therapy
         const medicalTherapy = { ...part1, ...part2, ...part3 };
@@ -1281,6 +1314,7 @@ async function getHfAssessment(hf_id) {
             },
             medicalTherapy,
             deviceTherapy: device,
+            hospitalization,
             patientEducation: education,
             recommendations: {
                 fluidAndDiet: recommendation.fluid_and_diet_details,

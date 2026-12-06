@@ -8,6 +8,7 @@ import NoteInput from './common/NoteInput';
 import { sanitizeDecimal, sanitizePercentage, sanitizeACSNo, handlePrefixedKeyDown, handlePrefixedFocus } from '../../utils/formSanitizers';
 import { getLocalDateString } from '../../utils/dateUtils';
 import useUniqueCheck from '../../hooks/useUniqueCheck';
+import usePrimaryConsultants from '../../hooks/usePrimaryConsultants';
 
 const proceduresList = [
   { label: 'Indication for ICCU admission', key: 'appr_iccu_admission' },
@@ -204,6 +205,7 @@ const STEMIForm = forwardRef(function STEMIForm(
     acs_no: editingRecord?.acs_no ? sanitizeACSNo(editingRecord.acs_no) : 'ACS.',
     admission_type: editingRecord?.admission_type ?? editingRecord?.admissionType ?? '',
     admission_reason: editingRecord?.admission_reason ?? editingRecord?.admissionReason ?? '',
+    insurance_mode: editingRecord?.insurance_mode ?? editingRecord?.insuranceMode ?? '',
 
     // Section 2: Clinical Information (Background & Presentation & Vitals)
     hypertension: editingRecord?.hypertension ?? editingRecord?.administrative?.hypertension ?? null,
@@ -489,6 +491,7 @@ const STEMIForm = forwardRef(function STEMIForm(
   });
 
   const [formErrors, setFormErrors] = useState({});
+  const { consultants: primaryConsultantOptions } = usePrimaryConsultants(formData.primary_consultant);
 
   const fillDummyData = () => {
     const todayStr = getLocalDateString();
@@ -507,7 +510,10 @@ const STEMIForm = forwardRef(function STEMIForm(
       acs_no: editingRecord?.acs_no ? sanitizeACSNo(editingRecord.acs_no) : 'ACS.0001',
       admission_date: todayStr,
       discharge_date: dischargeVal,
-      primary_consultant: 'Dr. K. Sridhar (Cardiologist)',
+      primary_consultant: primaryConsultantOptions[0] || '',
+      admission_type: 'Admission',
+      admission_reason: 'Acute Coronary Syndrome',
+      insurance_mode: 'Private Insurance',
       phone: patient.phone || '+91 98765 43210',
       email: patient.email || 'patient.stemi@example.com',
 
@@ -883,6 +889,7 @@ const STEMIForm = forwardRef(function STEMIForm(
       setFormData((prev) => {
         const nextType = editingRecord?.admission_type ?? editingRecord?.admissionType ?? prev.admission_type ?? '';
         const nextReason = editingRecord?.admission_reason ?? editingRecord?.admissionReason ?? prev.admission_reason ?? '';
+        const nextInsuranceMode = editingRecord?.insurance_mode ?? editingRecord?.insuranceMode ?? prev.insurance_mode ?? '';
 
         const recDeath = editingRecord?.death ?? editingRecord?.outcomes?.death;
         const nextDeath = (recDeath === 'Yes' || recDeath === '1' || recDeath === 1 || recDeath === true)
@@ -897,6 +904,7 @@ const STEMIForm = forwardRef(function STEMIForm(
         if (
           prev.admission_type === nextType &&
           prev.admission_reason === nextReason &&
+          prev.insurance_mode === nextInsuranceMode &&
           prev.death === nextDeath &&
           prev.death_date === nextDeathDate
         ) {
@@ -907,6 +915,7 @@ const STEMIForm = forwardRef(function STEMIForm(
           ...prev,
           admission_type: nextType,
           admission_reason: nextReason,
+          insurance_mode: nextInsuranceMode,
           death: nextDeath,
           death_date: nextDeathDate
         };
@@ -1052,6 +1061,7 @@ const STEMIForm = forwardRef(function STEMIForm(
       primary_consultant: formData.primary_consultant,
       admission_type: formData.admission_type || null,
       admission_reason: formData.admission_reason || null,
+      insurance_mode: formData.insurance_mode || null,
       phone: formData.phone,
       email: formData.email,
       acs_no: (formData.acs_no && String(formData.acs_no).trim() !== 'ACS.' && String(formData.acs_no).trim().length > 4) ? String(formData.acs_no).trim() : null,
@@ -1748,13 +1758,14 @@ const STEMIForm = forwardRef(function STEMIForm(
               <label className="form-field-label">Primary Consultant:</label>
               <select
                 disabled={readOnly}
-                value={formData.primary_consultant}
+                value={formData.primary_consultant || ''}
                 onChange={(e) => handleChange('primary_consultant', e.target.value)}
                 className="w-full p-2 border border-slate-300 rounded-md focus:border-red-600 focus:ring-red-600 focus:outline-none bg-white font-medium text-slate-900"
               >
-                <option value="Dr. K. Sridhar (Cardiologist)">Dr. K. Sridhar (Cardiologist)</option>
-                <option value="Dr. Ananth Rao">Dr. Ananth Rao</option>
-                <option value="Dr. M. Sharma">Dr. M. Sharma</option>
+                <option value="">-- Select Primary Consultant --</option>
+                {primaryConsultantOptions.map((doc) => (
+                  <option key={doc} value={doc}>{doc}</option>
+                ))}
               </select>
             </div>
             <div>
@@ -1870,6 +1881,38 @@ const STEMIForm = forwardRef(function STEMIForm(
                     <option value="Uncontrolled Hypertension">Uncontrolled Hypertension</option>
                   </optgroup>
                 </select>
+              </div>
+            </div>
+
+            {/* Insurance / Payment Mode (Below Admission Type) */}
+            <div className="col-span-full pt-3 mt-1 border-t border-slate-100">
+              <label className="form-field-label mb-2 block">
+                Insurance / Payment Mode
+              </label>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                {['Private Insurance', 'Government Reimbursement', 'Arogyasree', 'Direct'].map((mode) => {
+                  const isSelected = formData.insurance_mode === mode;
+                  return (
+                    <label
+                      key={mode}
+                      className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg border cursor-pointer text-xs md:text-sm font-medium transition-all ${isSelected
+                        ? 'bg-emerald-50/70 border-emerald-500 text-slate-900 ring-1 ring-emerald-500/20'
+                        : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                      } ${readOnly ? 'cursor-default opacity-90' : ''}`}
+                    >
+                      <input
+                        disabled={readOnly}
+                        type="radio"
+                        name="stemi_insurance_mode"
+                        value={mode}
+                        checked={isSelected}
+                        onChange={() => handleChange('insurance_mode', mode)}
+                        className="text-emerald-600 focus:ring-emerald-500"
+                      />
+                      <span>{mode}</span>
+                    </label>
+                  );
+                })}
               </div>
             </div>
           </div>

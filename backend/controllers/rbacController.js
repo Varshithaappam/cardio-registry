@@ -5,6 +5,7 @@ const {
   buildMergedPermissions,
   invalidateRolePermissionCache
 } = require('../services/rbacPermissionService');
+const { validatePasswordStrength } = require('../utils/passwordValidator');
 
 /**
  * Get all roles with their assigned permissions and user count
@@ -340,6 +341,38 @@ const getUsers = async (req, res) => {
 };
 
 /**
+ * Get active users with PRIMARY_CONSULTANT role for clinical form dropdowns
+ */
+const getPrimaryConsultants = async (req, res) => {
+  try {
+    const result = await db.query(`
+      SELECT
+        u.user_id,
+        u.username,
+        COALESCE(NULLIF(LTRIM(RTRIM(u.full_name)), ''), u.username) AS full_name
+      FROM dbo.users u
+      JOIN dbo.roles r ON u.role_id = r.role_id
+      WHERE (r.role_code = 'ROLE_PRIMARY_CONSULTANT' OR r.role_name = 'PRIMARY_CONSULTANT')
+        AND ISNULL(u.is_active, 1) = 1
+        AND r.status = 'Active'
+      ORDER BY u.user_id ASC;
+    `);
+
+    const consultants = (result.recordset || []).map((u) => ({
+      user_id: u.user_id,
+      username: u.username,
+      full_name: u.full_name || u.username,
+      name: u.full_name || u.username
+    }));
+
+    return res.json({ success: true, consultants });
+  } catch (error) {
+    console.error('Error fetching primary consultants:', error);
+    return res.status(500).json({ success: false, message: 'Failed to fetch primary consultants.' });
+  }
+};
+
+/**
  * Create a new user account
  */
 const createUser = async (req, res) => {
@@ -349,6 +382,14 @@ const createUser = async (req, res) => {
     return res.status(400).json({
       success: false,
       message: 'Full Name, Login ID/Email, Username, Role, and Password are required.'
+    });
+  }
+
+  const passwordCheck = validatePasswordStrength(password);
+  if (!passwordCheck.isValid) {
+    return res.status(400).json({
+      success: false,
+      message: passwordCheck.message
     });
   }
 
@@ -478,10 +519,11 @@ const resetPassword = async (req, res) => {
   const { id } = req.params;
   const { new_password } = req.body;
 
-  if (!new_password || String(new_password).length < 6) {
+  const passwordCheck = validatePasswordStrength(new_password);
+  if (!new_password || !passwordCheck.isValid) {
     return res.status(400).json({
       success: false,
-      message: 'New password must be at least 6 characters long.'
+      message: passwordCheck.message
     });
   }
 
@@ -604,6 +646,7 @@ module.exports = {
   updateRole,
   deleteRole,
   getUsers,
+  getPrimaryConsultants,
   createUser,
   updateUser,
   resetPassword,

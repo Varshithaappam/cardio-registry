@@ -64,7 +64,8 @@ import {
   isRegistryDeceased,
   isRegistryInHospitalDeceased,
   filterExecutiveRecord,
-  buildRiskFactorDistribution
+  buildRiskFactorDistribution,
+  buildHfFinancialAnalytics
 } from '../../utils/executiveAnalyticsHelpers';
 
 // Currency Formatter
@@ -744,15 +745,18 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
     ];
   }, [filteredStemiCohort, filteredNstemiCohort, filteredHfCohort]);
 
-  // 3. Dynamic Cost by Payer Distribution Chart Data (from hf_administrative payment_mode / insurance_mode)
+  // 3. Dynamic Cost by Payer Distribution Chart Data (All 3 Registries: HF, STEMI, NSTEMI)
   const costByPayerData = useMemo(() => {
     let gov = 0;
     let ins = 0;
     let aro = 0;
     let selfPay = 0;
 
-    filteredHfCohort.forEach(p => {
-      const mode = String(p.insuranceMode || p.insurance_mode || p.paymentMode || p.payment_mode || '').trim().toLowerCase();
+    [...filteredHfCohort, ...filteredStemiCohort, ...filteredNstemiCohort].forEach(p => {
+      const rawMode = p.rawInsuranceMode !== undefined
+        ? p.rawInsuranceMode
+        : (p.insuranceMode || p.insurance_mode || p.paymentMode || p.payment_mode || '');
+      const mode = String(rawMode || '').trim().toLowerCase();
       if (!mode) return;
       if (mode.includes('government') || mode.includes('cghs') || mode.includes('echs')) {
         gov++;
@@ -781,7 +785,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
       { name: 'Arogyasree', value: Number(((aro / total) * 100).toFixed(1)), count: aro, color: '#0d9488' },
       { name: 'Direct / Cash', value: Number(((selfPay / total) * 100).toFixed(1)), count: selfPay, color: '#64748b' }
     ];
-  }, [filteredHfCohort]);
+  }, [filteredHfCohort, filteredStemiCohort, filteredNstemiCohort]);
 
   // Dynamic Risk Factors: Alive vs Deceased (From Form Specifications with Registry Switcher)
   const riskFactorsChartData = useMemo(() => {
@@ -1181,7 +1185,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
     });
   }, [filteredStemiCohort, filteredNstemiCohort]);
 
-  // New Financial Graph 4: Average Cost & Revenue Realization by Payer Scheme (Insurance vs Arogyasree vs Govt vs Cash)
+  // New Financial Graph 4: Average Cost & Revenue Realization by Payer Scheme (All 3 Registries: HF, STEMI, NSTEMI)
   const costAndRevenueByPayer = useMemo(() => {
     const schemes = {
       Insurance: { sum: 0, count: 0, color: '#2563eb' },
@@ -1190,7 +1194,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
       Cash: { sum: 0, count: 0, color: '#64748b' }
     };
 
-    [...filteredStemiCohort, ...filteredNstemiCohort].forEach(p => {
+    [...filteredHfCohort, ...filteredStemiCohort, ...filteredNstemiCohort].forEach(p => {
       const cost = getAcsBilledCost(p);
       if (cost <= 0) return;
       const mode = String(p.insuranceMode || p.insurance_mode || p.paymentMode || p.payment_mode || '').trim().toLowerCase();
@@ -1215,7 +1219,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
         color: s.color
       };
     });
-  }, [filteredStemiCohort, filteredNstemiCohort]);
+  }, [filteredHfCohort, filteredStemiCohort, filteredNstemiCohort]);
 
   // Trends Over Time Data (Strict live aggregation from database cohorts)
   const monthlyTrends = useMemo(() => {
@@ -1235,7 +1239,8 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
       d2bList: [],
       d2nList: [],
       stemiCosts: [],
-      nstemiCosts: []
+      nstemiCosts: [],
+      hfCosts: []
     }));
 
     const getRecordMonth = (r) => {
@@ -1261,6 +1266,8 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
         monthStats[mIdx].totalAdmissions += 1;
         if (isRecordDead(r, 'HF')) monthStats[mIdx].allDeaths += 1;
         if (isRecordInHospDead(r, 'HF')) monthStats[mIdx].inHospDeaths += 1;
+        const cost = getRecordCost(r);
+        if (cost !== null) monthStats[mIdx].hfCosts.push(cost);
       }
     });
 
@@ -1329,6 +1336,9 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
       const avgCostNstemi = stat.nstemiCosts.length > 0
         ? Math.round(stat.nstemiCosts.reduce((a, b) => a + b, 0) / stat.nstemiCosts.length)
         : null;
+      const avgCostHf = stat.hfCosts.length > 0
+        ? Math.round(stat.hfCosts.reduce((a, b) => a + b, 0) / stat.hfCosts.length)
+        : null;
       const allMortRate = stat.totalAdmissions > 0
         ? Number(((stat.allDeaths / stat.totalAdmissions) * 100).toFixed(1))
         : null;
@@ -1350,7 +1360,8 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
         D2B: avgD2b,
         D2N: avgD2n,
         CostSTEMI: avgCostStemi,
-        CostNSTEMI: avgCostNstemi
+        CostNSTEMI: avgCostNstemi,
+        CostHF: avgCostHf
       };
     });
   }, [filteredHfCohort, filteredStemiCohort, filteredNstemiCohort, isFilterActive, backendMetrics]);
@@ -1430,8 +1441,15 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
     if (!isFilterActive && backendMetrics?.costAndRevenueByPayer?.length > 0) {
       return backendMetrics.costAndRevenueByPayer.reduce((s, x) => s + (x.count || 0), 0);
     }
-    return [...filteredStemiCohort, ...filteredNstemiCohort].filter(p => getAcsBilledCost(p) > 0).length;
-  }, [isFilterActive, backendMetrics, filteredStemiCohort, filteredNstemiCohort]);
+    return [...filteredHfCohort, ...filteredStemiCohort, ...filteredNstemiCohort].filter(p => getAcsBilledCost(p) > 0).length;
+  }, [isFilterActive, backendMetrics, filteredHfCohort, filteredStemiCohort, filteredNstemiCohort]);
+  const hfFinancialMemo = useMemo(
+    () => buildHfFinancialAnalytics(filteredHfCohort, monthlyTrends),
+    [filteredHfCohort, monthlyTrends]
+  );
+  const activeHfFinancial = (!isFilterActive && backendMetrics?.hfFinancial)
+    ? backendMetrics.hfFinancial
+    : hfFinancialMemo;
   const activeDetailedStayStats = (!isFilterActive && backendMetrics?.kpis) ? {
     iccuHours: backendMetrics.kpis.avgIccuHours,
     stepdownHours: backendMetrics.kpis.avgStepdownHours,
@@ -1507,10 +1525,13 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
             combinedDisplay: displayCombinedCost,
             stemiDisplay: displayStemiCost,
             nstemiDisplay: displayNstemiCost,
+            hfDisplay: formatLakhOrCr(activeHfFinancial.summary?.totalSpend || 0),
             combinedRaw: displayTotalCumulativeCost,
             stemiAvgCost: displayStemiAvgCost,
             nstemiAvgCost: displayNstemiAvgCost,
-            billedAcsCount: activeBilledAcsCount
+            hfAvgCost: activeHfFinancial.summary?.avgCost ?? 0,
+            billedAcsCount: activeBilledAcsCount,
+            hfBilledCount: activeHfFinancial.summary?.billedCount ?? 0
           },
           stayStats: {
             ...stayStats,
@@ -1567,7 +1588,8 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
           costByTimiTier: activeCostByTimiTier,
           costAndRevenueByPayer: activeCostAndRevenueByPayer,
           riskFactorsChartData,
-          riskFactorsByRegistry
+          riskFactorsByRegistry,
+          hfFinancial: activeHfFinancial
         }
       });
     } catch (err) {
@@ -2040,11 +2062,10 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
             <button
               onClick={canExportDashboard ? handleExportXlsx : undefined}
               disabled={!canExportDashboard || isExporting}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-2xs ${
-                !canExportDashboard
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-2xs ${!canExportDashboard
                   ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-60'
                   : 'bg-emerald-600 hover:bg-emerald-700 text-white hover:shadow-xs cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed'
-              }`}
+                }`}
               title={
                 !canExportDashboard
                   ? 'Disabled: requires Dashboard Export (Approve) permission'
@@ -3501,15 +3522,450 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
           </div>
 
           {/* =========================================================================
-              FINANCIAL TAB — 4 NEW CORE FINANCIAL INTELLIGENCE GRAPHS (100% DB DATA)
+              FINANCIAL TAB — 2. CROSS-REGISTRY PAYER REALIZATION & MONTHLY COST TRAJECTORY
              ========================================================================= */}
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-              <h2 className="text-sm font-bold text-slate-900 tracking-tight">2. Cost Structure, Clinical Acuity &amp; Payer Realization</h2>
+              <h2 className="text-sm font-bold text-slate-900 tracking-tight">2. Cross-Registry Payer Realization &amp; Monthly Cost Trajectory</h2>
+              <BasisBadge type="H" />
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 mb-5">
+              {/* Priority 1A: Average Cost & Revenue Realization by Payer Scheme (All 3 Registries) */}
+              <div className="lg:col-span-7 bg-amber-50/70 border border-amber-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-[11px] font-bold tracking-wider text-amber-900 uppercase">
+                      AVG COST &amp; REVENUE REALIZATION BY PAYER SCHEME
+                    </span>
+                    <span className="text-[10px] font-bold text-emerald-700 bg-white/85 border border-amber-200 px-2 py-0.5 rounded-md">
+                      Insurance · Arogyasree · Govt · Cash
+                    </span>
+                  </div>
+                  <p className="text-[10px] text-slate-500 mb-3">
+                    Average cost per admission (bars) vs cumulative revenue realized (line) across payer schemes
+                  </p>
+
+                  <div className="h-52 w-full bg-white/85 rounded-xl p-2 border border-amber-200/70">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <ComposedChart data={activeCostAndRevenueByPayer} margin={{ top: 18, right: 15, left: 0, bottom: 5 }}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
+                        <XAxis dataKey="scheme" stroke="#64748b" fontSize={10.5} fontWeight={600} />
+                        <YAxis yAxisId="left" stroke="#2563eb" fontSize={9.5} tickFormatter={(v) => `₹${Math.round(v / 1000)}k`} />
+                        <YAxis yAxisId="right" orientation="right" stroke="#059669" fontSize={9.5} tickFormatter={(v) => `₹${(v / 100000).toFixed(1)}L`} />
+                        <Tooltip
+                          formatter={(value, name) => [name.includes('Revenue') ? formatLakhOrCr(value) : formatINR(value), name]}
+                          labelFormatter={(label) => {
+                            const row = activeCostAndRevenueByPayer.find(p => p.scheme === label);
+                            return row ? `${label} (${row.count} billed cases · ${row.sharePct}% share)` : label;
+                          }}
+                          contentStyle={{ backgroundColor: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0', fontSize: '12px' }}
+                        />
+                        <Legend wrapperStyle={{ fontSize: '10px' }} />
+                        <Bar yAxisId="left" dataKey="avgCost" name="Avg Cost / Admission" fill="#2563eb" radius={[4, 4, 0, 0]}>
+                          <LabelList dataKey="avgCost" position="top" formatter={(v) => (v > 0 ? `₹${Math.round(v / 1000)}k` : '')} fontSize={9} fill="#1d4ed8" fontWeight={700} />
+                        </Bar>
+                        <Line yAxisId="right" type="monotone" dataKey="totalRevenue" name="Total Revenue Realized" stroke="#059669" strokeWidth={2.5} dot={{ r: 4 }} />
+                      </ComposedChart>
+                    </ResponsiveContainer>
+                  </div>
+
+                  {/* Payer Summary Strip */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3 pt-2 border-t border-amber-200/70">
+                    {activeCostAndRevenueByPayer.map((p, idx) => (
+                      <div key={idx} className="bg-white/85 rounded-xl p-2 border border-amber-200/70 text-[10.5px]">
+                        <div className="font-bold text-slate-800 flex items-center gap-1.5">
+                          <span className="w-2 h-2 rounded-full" style={{ backgroundColor: p.color }}></span>
+                          <span>{p.scheme}</span>
+                        </div>
+                        <div className="text-slate-500 mt-0.5">{p.count} pts · {formatLakhOrCr(p.totalRevenue)}</div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                <p className="text-[10px] text-slate-400 mt-2">
+                  Linked from patient demographics &amp; administrative payer scheme across HF, STEMI &amp; NSTEMI hospitalization billing
+                </p>
+              </div>
+
+              {/* Priority 1B: Payer Mix Distribution (All 3 Registries) */}
+              <div className="lg:col-span-5 bg-teal-50/70 border border-teal-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <span className="text-[11px] font-bold tracking-wider text-teal-950 uppercase">PAYER MIX DISTRIBUTION</span>
+                    <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-md bg-white/85 text-teal-800 border border-teal-200">All Registries</span>
+                  </div>
+                  <p className="text-[10px] text-slate-500 mb-3">Insurance, Arogyasree, Government, Direct/Cash distribution (HF, STEMI &amp; NSTEMI records)</p>
+
+                  <div className="flex flex-col sm:flex-row items-center gap-4 bg-white/90 rounded-xl p-4 border border-teal-200/70">
+                    <div className="h-44 w-44 shrink-0">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <PieChart>
+                          <Pie
+                            data={activeCostByPayerData}
+                            dataKey="value"
+                            nameKey="name"
+                            innerRadius={44}
+                            outerRadius={72}
+                            paddingAngle={3}
+                          >
+                            {activeCostByPayerData.map((entry, index) => (
+                              <Cell key={`cell-${index}`} fill={entry.color} />
+                            ))}
+                          </Pie>
+                          <Tooltip formatter={(val, name, entry) => [`${val}% (${entry?.payload?.count ?? 0} records)`, name]} />
+                        </PieChart>
+                      </ResponsiveContainer>
+                    </div>
+
+                    <div className="space-y-2.5 text-xs font-medium text-slate-600 flex-1 w-full">
+                      {activeCostByPayerData.map((item, idx) => (
+                        <div key={idx} className="flex items-center justify-between py-1 border-b border-slate-50 last:border-0">
+                          <span className="flex items-center gap-2">
+                            <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: item.color }}></span>
+                            <span className="text-slate-700">{item.name}</span>
+                          </span>
+                          <div className="text-right">
+                            <span className="font-bold text-slate-900">{item.value}%</span>
+                            <span className="text-slate-400 ml-1 text-[11px]">({item.count ?? 0})</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+                <p className="text-[10px] text-slate-400 mt-3 border-t border-teal-100 pt-2">
+                  Aggregated from hf_administrative, stemi_administrative &amp; nstemi_administrative insurance_mode
+                </p>
+              </div>
+            </div>
+
+            {/* Priority 1C: Monthly Cost per Admission Trend across All 3 Registries */}
+            <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-5 shadow-2xs">
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-[11px] font-bold tracking-wider text-amber-900 uppercase">COST PER ADMISSION TREND (MONTHLY STEMI, NSTEMI &amp; HF)</span>
+                <span className="text-[10px] font-bold text-slate-600 bg-white/85 border border-amber-200 px-2 py-0.5 rounded-md">
+                  Jan – Dec Trajectory
+                </span>
+              </div>
+              <p className="text-xs text-slate-600 mt-0.5 mb-2">Average billed cost per admission across months across all three registries</p>
+
+              <div className="h-52 w-full bg-white/85 rounded-xl p-2 border border-amber-200/70">
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={monthlyTrends}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                    <XAxis dataKey="month" stroke="#94a3b8" fontSize={10} />
+                    <YAxis stroke="#94a3b8" fontSize={10} tickFormatter={(v) => `₹${v / 1000}k`} />
+                    <Tooltip formatter={(value) => (value != null ? formatINR(value) : 'No data')} />
+                    <Legend wrapperStyle={{ fontSize: '10px' }} />
+                    <Line type="monotone" name="STEMI Avg Cost" dataKey="CostSTEMI" stroke="#d97706" strokeWidth={2} dot={{ r: 3 }} connectNulls />
+                    <Line type="monotone" name="NSTEMI Avg Cost" dataKey="CostNSTEMI" stroke="#7c3aed" strokeWidth={2} dot={{ r: 3 }} connectNulls />
+                    <Line type="monotone" name="HF Avg Cost" dataKey="CostHF" stroke="#0d9488" strokeWidth={2.5} dot={{ r: 3 }} connectNulls />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          </div>
+
+          {/* =========================================================================
+              FINANCIAL TAB — 3. HEART FAILURE (HF) FINANCIAL INTELLIGENCE (100% DB DATA)
+             ========================================================================= */}
+          <div>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-bold text-slate-900 tracking-tight">3. Heart Failure (HF) Financial Intelligence</h2>
+                <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-md bg-teal-50 text-teal-800 border border-teal-200">
+                  {activeHfFinancial.summary?.billedCount ?? 0} Billed HF Cases · Total {formatLakhOrCr(activeHfFinancial.summary?.totalSpend || 0)}
+                </span>
+              </div>
+              <BasisBadge type="H" />
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+              {/* HF PRIORITY 1: HF Cost Component Breakdown & Visit Type (IP vs OP) */}
+              <div className="bg-teal-50/70 border border-teal-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-[11px] font-bold tracking-wider text-teal-950 uppercase">
+                      HF COST COMPONENT BREAKDOWN &amp; VISIT TYPE
+                    </span>
+                    <span className="text-[10px] font-bold text-teal-800 bg-white/85 border border-teal-200 px-2 py-0.5 rounded-md">
+                      8 Billing Heads · IP vs OP
+                    </span>
+                  </div>
+                  <p className="text-[10px] text-slate-500 mb-3">
+                    Heart Failure spend composition from hf_hospitalization ({activeHfFinancial.summary?.billedCount ?? 0} billed of {filteredHfCohort.length} HF cases)
+                  </p>
+
+                  {/* Composition Stacked Bar */}
+                  <div className="w-full h-4 rounded-full overflow-hidden flex shadow-inner bg-white/85 mb-4 border border-teal-100">
+                    {(activeHfFinancial.costBreakdown || []).map((comp, idx) => (
+                      <div
+                        key={idx}
+                        style={{ width: `${comp.percent}%`, backgroundColor: comp.color }}
+                        title={`${comp.name}: ${comp.percent}% (${formatLakhOrCr(comp.amount)})`}
+                        className="h-4 transition-all"
+                      />
+                    ))}
+                  </div>
+
+                  {/* Donut + Breakdown List */}
+                  <div className="flex flex-col sm:flex-row items-center gap-4 bg-white/90 rounded-xl p-3 border border-teal-200/70">
+                    <div className="h-44 w-44 shrink-0">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <PieChart>
+                          <Pie
+                            data={activeHfFinancial.costBreakdown || []}
+                            dataKey="amount"
+                            nameKey="name"
+                            innerRadius={44}
+                            outerRadius={72}
+                            paddingAngle={3}
+                          >
+                            {(activeHfFinancial.costBreakdown || []).map((entry, index) => (
+                              <Cell key={`hf-comp-cell-${index}`} fill={entry.color} />
+                            ))}
+                          </Pie>
+                          <Tooltip formatter={(val, name, entry) => [`${formatLakhOrCr(val)} (${entry?.payload?.percent}%)`, name]} />
+                        </PieChart>
+                      </ResponsiveContainer>
+                    </div>
+
+                    <div className="flex-1 w-full space-y-2 text-xs">
+                      {(activeHfFinancial.costBreakdown || []).map((item, idx) => (
+                        <div key={idx} className="flex items-center justify-between py-1 border-b border-slate-50 last:border-0">
+                          <span className="flex items-center gap-2 text-slate-700 font-medium">
+                            <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: item.color }}></span>
+                            <span>{item.name}</span>
+                          </span>
+                          <div className="text-right">
+                            <span className="font-bold text-slate-900">{item.percent}%</span>
+                            <span className="text-slate-400 ml-1.5 text-[11px]">({formatLakhOrCr(item.amount)})</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* IP vs OP Comparison Strip */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-3 pt-2 border-t border-teal-200/70">
+                    <div className="bg-white/90 rounded-xl px-3 py-2 border border-teal-200/70 text-[11px] flex items-center justify-between">
+                      <span className="flex items-center gap-1.5 font-bold text-teal-900">
+                        <span className="w-2 h-2 rounded-full bg-teal-600"></span>
+                        Inpatient (IP · {activeHfFinancial.summary?.ipCount ?? 0})
+                      </span>
+                      <span className="font-bold text-slate-800">
+                        {formatINR(activeHfFinancial.summary?.ipAvgCost ?? 0)} · {activeHfFinancial.summary?.ipAvgStayDays ?? 0}d
+                      </span>
+                    </div>
+                    <div className="bg-white/90 rounded-xl px-3 py-2 border border-teal-200/70 text-[11px] flex items-center justify-between">
+                      <span className="flex items-center gap-1.5 font-bold text-blue-900">
+                        <span className="w-2 h-2 rounded-full bg-blue-600"></span>
+                        Outpatient (OP · {activeHfFinancial.summary?.opCount ?? 0})
+                      </span>
+                      <span className="font-bold text-slate-800">
+                        {formatINR(activeHfFinancial.summary?.opAvgCost ?? 0)}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <p className="text-[10px] text-slate-400 mt-3 border-t border-teal-100 pt-2">
+                  Derived directly from hf_hospitalization &amp; hf_administrative visit_type
+                </p>
+              </div>
+
+              {/* HF PRIORITY 2: Monthly HF Cost Trend & GDMT Adherence Impact (All 7 Percentages: 0.0% to 100.0%) */}
+              <div className="bg-teal-50/70 border border-teal-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-[11px] font-bold tracking-wider text-teal-950 uppercase">
+                      MONTHLY HF COST TREND &amp; GDMT ADHERENCE IMPACT
+                    </span>
+                  </div>
+                  <p className="text-[10px] text-slate-500 mb-3">
+                    Monthly average HF admission spend and hospitalization cost across all 7 GDMT adherence brackets
+                  </p>
+
+                  <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
+                    {/* Left: Monthly Avg HF Cost Trend */}
+                    <div className="bg-white/90 rounded-xl p-2.5 border border-teal-200/70">
+                      <div className="text-[10.5px] font-bold text-slate-700 mb-1.5 px-1">Monthly Avg HF Cost (Jan–Dec)</div>
+                      <div className="h-48 w-full">
+                        <ResponsiveContainer width="100%" height="100%">
+                          <LineChart data={activeHfFinancial.monthlyCostTrend || monthlyTrends} margin={{ top: 10, right: 12, left: -5, bottom: 5 }}>
+                            <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                            <XAxis dataKey="month" stroke="#94a3b8" fontSize={9.5} />
+                            <YAxis stroke="#94a3b8" fontSize={9.5} tickFormatter={(v) => `₹${Math.round(v / 1000)}k`} />
+                            <Tooltip formatter={(value) => (value != null ? formatINR(value) : 'No HF cost data')} />
+                            <Line type="monotone" name="HF Avg Cost" dataKey="CostHF" stroke="#0d9488" strokeWidth={2.5} dot={{ r: 3 }} connectNulls />
+                          </LineChart>
+                        </ResponsiveContainer>
+                      </div>
+                    </div>
+
+                    {/* Right: Avg Spend across ALL 7 GDMT Adherence Percentages */}
+                    <div className="bg-white/90 rounded-xl p-2.5 border border-teal-200/70">
+                      <div className="text-[10.5px] font-bold text-slate-700 mb-1.5 px-1">Avg Spend by GDMT Adherence (%)</div>
+                      <div className="h-48 w-full">
+                        <ResponsiveContainer width="100%" height="100%">
+                          <BarChart data={activeHfFinancial.costByGdmtAdherence || []} margin={{ top: 18, right: 8, left: -5, bottom: 5 }}>
+                            <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
+                            <XAxis dataKey="bracket" stroke="#64748b" fontSize={9} fontWeight={600} interval={0} />
+                            <YAxis stroke="#94a3b8" fontSize={9.5} tickFormatter={(v) => `₹${Math.round(v / 1000)}k`} />
+                            <Tooltip
+                              formatter={(value, _name, entry) => [`${formatINR(value)} (${entry?.payload?.count ?? 0} cases · Total ${formatLakhOrCr(entry?.payload?.totalCost || 0)})`, 'Avg Spend']}
+                              contentStyle={{ backgroundColor: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0', fontSize: '12px' }}
+                            />
+                            <Bar dataKey="avgCost" name="Avg Spend" radius={[4, 4, 0, 0]}>
+                              {(activeHfFinancial.costByGdmtAdherence || []).map((entry, idx) => (
+                                <Cell key={`gdmt-cost-cell-${idx}`} fill={entry.color} />
+                              ))}
+                              <LabelList dataKey="avgCost" position="top" formatter={(v) => (v > 0 ? `₹${Math.round(v / 1000)}k` : '')} fontSize={8.5} fill="#0f172a" fontWeight={700} />
+                            </Bar>
+                          </BarChart>
+                        </ResponsiveContainer>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <p className="text-[10px] text-slate-400 mt-3 border-t border-teal-100 pt-2">
+                  Linked from hf_gdmt_evaluation (0.0%–100.0% 6-pillar adherence brackets) and hf_hospitalization
+                </p>
+              </div>
+
+              {/* HF PRIORITY 3: HF Cost by Device Therapy & MACE Acuity */}
+              <div className="bg-teal-50/70 border border-teal-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-[11px] font-bold tracking-wider text-teal-950 uppercase">
+                      HF COST BY DEVICE THERAPY &amp; MACE ACUITY
+                    </span>
+                    <span className="text-[10px] font-bold text-indigo-700 bg-white/85 border border-teal-200 px-2 py-0.5 rounded-md">
+                      CRT-D · ICD · Medical Only
+                    </span>
+                  </div>
+                  <p className="text-[10px] text-slate-500 mb-3">
+                    Average HF hospitalization cost stratified by implantable device therapy and MACE events
+                  </p>
+
+                  <div className="h-56 w-full bg-white/90 rounded-xl p-2 border border-teal-200/70">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart
+                        layout="vertical"
+                        data={activeHfFinancial.costByDeviceAndMace?.bars || []}
+                        margin={{ top: 8, right: 42, left: 10, bottom: 5 }}
+                      >
+                        <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" horizontal={false} />
+                        <XAxis type="number" stroke="#94a3b8" fontSize={9.5} tickFormatter={(v) => `₹${Math.round(v / 1000)}k`} />
+                        <YAxis type="category" dataKey="category" stroke="#475569" fontSize={10} fontWeight={600} width={125} />
+                        <Tooltip
+                          formatter={(value, _name, entry) => [`${formatINR(value)} (${entry?.payload?.count ?? 0} cases)`, 'Avg Cost']}
+                          contentStyle={{ backgroundColor: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0', fontSize: '12px' }}
+                        />
+                        <Bar dataKey="avgCost" name="Avg Cost" radius={[0, 4, 4, 0]}>
+                          {(activeHfFinancial.costByDeviceAndMace?.bars || []).map((entry, idx) => (
+                            <Cell key={`dev-cell-${idx}`} fill={entry.color} />
+                          ))}
+                          <LabelList dataKey="avgCost" position="right" formatter={(v) => (v > 0 ? `₹${Math.round(v / 1000)}k` : '₹0')} fontSize={9.5} fill="#0f172a" fontWeight={700} />
+                        </Bar>
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+
+                  {/* Summary Multipliers */}
+                  <div className="grid grid-cols-3 gap-2 mt-3 pt-2 border-t border-teal-200/70">
+                    <div className="bg-white/90 rounded-xl p-2 border border-teal-200/70 text-[10.5px]">
+                      <div className="text-slate-500">Device Cohort Avg</div>
+                      <div className="font-bold text-indigo-700 mt-0.5">
+                        {formatINR(activeHfFinancial.costByDeviceAndMace?.deviceCohortAvg ?? 0)}
+                      </div>
+                    </div>
+                    <div className="bg-white/90 rounded-xl p-2 border border-teal-200/70 text-[10.5px]">
+                      <div className="text-slate-500">Non-Device Avg</div>
+                      <div className="font-bold text-teal-700 mt-0.5">
+                        {formatINR(activeHfFinancial.costByDeviceAndMace?.nonDeviceAvg ?? 0)}
+                      </div>
+                    </div>
+                    <div className="bg-white/90 rounded-xl p-2 border border-teal-200/70 text-[10.5px]">
+                      <div className="text-slate-500">MACE Cost Multiplier</div>
+                      <div className="font-bold text-rose-600 mt-0.5">
+                        {activeHfFinancial.costByDeviceAndMace?.maceMultiplier ?? 0}x
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <p className="text-[10px] text-slate-400 mt-2">
+                  Joined from hf_device_therapy, hf_final_clinical_assessment (MACE flags), and hf_hospitalization
+                </p>
+              </div>
+
+              {/* HF PRIORITY 4: HF Cost by Phenotype (HFrEF vs HFpEF) & NYHA Class */}
+              <div className="bg-teal-50/70 border border-teal-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-[11px] font-bold tracking-wider text-teal-950 uppercase">
+                      HF COST BY PHENOTYPE &amp; NYHA CLASS
+                    </span>
+                    <span className="text-[10px] font-bold text-teal-800 bg-white/85 border border-teal-200 px-2 py-0.5 rounded-md">
+                      HFrEF · HFpEF · NYHA I–IV
+                    </span>
+                  </div>
+                  <p className="text-[10px] text-slate-500 mb-3">
+                    Average hospitalization spend across Heart Failure phenotypes and NYHA severity classes
+                  </p>
+
+                  <div className="h-52 w-full bg-white/90 rounded-xl p-2 border border-teal-200/70">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={activeHfFinancial.costByNyhaAndPhenotype || []} margin={{ top: 18, right: 15, left: 0, bottom: 5 }}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
+                        <XAxis dataKey="tier" stroke="#64748b" fontSize={10.5} fontWeight={600} interval={0} />
+                        <YAxis stroke="#94a3b8" fontSize={9.5} tickFormatter={(v) => `₹${Math.round(v / 1000)}k`} />
+                        <Tooltip
+                          formatter={(value, name) => [formatINR(value), name]}
+                          labelFormatter={(label) => {
+                            const row = (activeHfFinancial.costByNyhaAndPhenotype || []).find(t => t.tier === label);
+                            return row ? `${label} (${row.count} billed · Avg ${formatINR(row.avgCost)})` : label;
+                          }}
+                          contentStyle={{ backgroundColor: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0', fontSize: '12px' }}
+                        />
+                        <Legend wrapperStyle={{ fontSize: '10px' }} />
+                        <Bar dataKey="hfrefAvgCost" name="HFrEF Avg Cost" fill="#0d9488" radius={[4, 4, 0, 0]}>
+                          <LabelList dataKey="hfrefAvgCost" position="top" formatter={(v) => (v > 0 ? `₹${Math.round(v / 1000)}k` : '')} fontSize={9} fill="#0f766e" fontWeight={700} />
+                        </Bar>
+                        <Bar dataKey="hfpefAvgCost" name="HFpEF Avg Cost" fill="#2563eb" radius={[4, 4, 0, 0]}>
+                          <LabelList dataKey="hfpefAvgCost" position="top" formatter={(v) => (v > 0 ? `₹${Math.round(v / 1000)}k` : '')} fontSize={9} fill="#1d4ed8" fontWeight={700} />
+                        </Bar>
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+
+                  {/* NYHA Summary Strip */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3 pt-2 border-t border-teal-200/70">
+                    {(activeHfFinancial.costByNyhaAndPhenotype || []).map((t, idx) => (
+                      <div key={idx} className="bg-white/90 rounded-xl p-2 border border-teal-200/70 text-[10.5px]">
+                        <div className="font-bold text-slate-800">{t.tier}</div>
+                        <div className="text-slate-500 mt-0.5">n={t.count} · {t.avgCost > 0 ? `₹${Math.round(t.avgCost / 1000)}k` : '₹0'}</div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                <p className="text-[10px] text-slate-400 mt-2">
+                  Joined from hf_final_clinical_assessment (HFrEF/HFpEF &amp; NYHA I–IV) and hf_hospitalization
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* =========================================================================
+              FINANCIAL TAB — 4. ACS (STEMI & NSTEMI) PROCEDURAL & RISK-ADJUSTED COST DRIVERS
+             ========================================================================= */}
+          <div>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <h2 className="text-sm font-bold text-slate-900 tracking-tight">4. ACS (STEMI &amp; NSTEMI) Procedural &amp; Risk-Adjusted Cost Drivers</h2>
               <BasisBadge type="H" />
             </div>
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-              {/* NEW GRAPH 1: Visual Cost Component Donut / Composition Bar (Cath Lab vs Drugs vs Beds vs Labs) */}
+              {/* ACS PRIORITY 1: Visual Cost Component Donut / Composition Bar (Cath Lab vs Drugs vs Beds vs Labs) */}
               <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between mb-1">
@@ -3521,7 +3977,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                     </span>
                   </div>
                   <p className="text-[10px] text-slate-500 mb-3">
-                    Hospitalization billing breakdown across {activeBilledAcsCount} billed ACS admissions
+                    Hospitalization billing breakdown across {activeBilledAcsCount} billed admissions
                   </p>
 
                   {/* Composition Stacked Bar */}
@@ -3575,11 +4031,42 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                   </div>
                 </div>
                 <p className="text-[10px] text-slate-400 mt-3 border-t border-slate-100 pt-2">
-                  Derived directly from stemi_hospitalization and nstemi_hospitalization component billing columns
+                  Derived directly from stemi_hospitalization, nstemi_hospitalization &amp; hf_hospitalization billing columns
                 </p>
               </div>
 
-              {/* NEW GRAPH 2: Cost by Culprit Vessel & Procedural Acuity (LAD vs RCA vs LCx vs Multivessel) */}
+              {/* ACS PRIORITY 2: Average Cost per Admission by Reperfusion Strategy */}
+              <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-[11px] font-bold tracking-wider text-amber-900 uppercase">AVERAGE COST PER ADMISSION (ACS)</span>
+                    <span className="text-[10px] font-bold text-amber-800 bg-white/85 border border-amber-200 px-2 py-0.5 rounded-md">
+                      PAMI · Thrombolysis · Conservative
+                    </span>
+                  </div>
+                  <p className="text-[10px] text-slate-500 mb-3">STEMI vs NSTEMI by reperfusion strategy (STEMI {displayStemiCost} · NSTEMI {displayNstemiCost})</p>
+
+                  <div className="h-56 w-full bg-white/85 rounded-xl p-2 border border-amber-200/70">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={activeAverageCostData} margin={{ top: 14, right: 15, left: 0, bottom: 20 }}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                        <XAxis dataKey="registry" stroke="#64748b" fontSize={10.5} fontWeight={600} height={25} dy={5} />
+                        <YAxis stroke="#94a3b8" fontSize={9.5} tickFormatter={(v) => `₹${v / 1000}k`} />
+                        <Tooltip formatter={(value) => formatINR(value)} />
+                        <Legend wrapperStyle={{ fontSize: '10px' }} />
+                        <Bar dataKey="PAMI" fill="#d97706" radius={[4, 4, 0, 0]} />
+                        <Bar dataKey="Thrombolysis" fill="#f59e0b" radius={[4, 4, 0, 0]} />
+                        <Bar dataKey="Conservative" fill="#0284c7" radius={[4, 4, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+                <p className="text-[10px] text-slate-400 mt-3 border-t border-slate-100 pt-2">
+                  Stratified by PAMI, Thrombolysis &amp; Conservative management across active ACS hospitalizations
+                </p>
+              </div>
+
+              {/* ACS PRIORITY 3: Cost by Culprit Vessel & Procedural Acuity (LAD vs RCA vs LCx vs Multivessel) */}
               <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between mb-1">
@@ -3633,7 +4120,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                 </p>
               </div>
 
-              {/* NEW GRAPH 3: Risk-Adjusted Cost by TIMI Risk Tier (Low vs Medium vs High Risk) */}
+              {/* ACS PRIORITY 4: Risk-Adjusted Cost by TIMI Risk Tier (Low vs Medium vs High Risk) */}
               <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between mb-1">
@@ -3686,105 +4173,28 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                   STEMI tiers: Low (0–3), Med (4–7), High (8–16) · NSTEMI tiers: Low (0–4), Med (5–10), High (11–21)
                 </p>
               </div>
-
-              {/* NEW GRAPH 4: Average Cost & Revenue Realization by Payer Scheme (Insurance vs Arogyasree vs Govt vs Cash) */}
-              <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="text-[11px] font-bold tracking-wider text-amber-900 uppercase">
-                      AVG COST &amp; REVENUE REALIZATION BY PAYER SCHEME
-                    </span>
-                    <span className="text-[10px] font-bold text-emerald-700 bg-white/85 border border-amber-200 px-2 py-0.5 rounded-md">
-                      Insurance · Arogyasree · Govt · Cash
-                    </span>
-                  </div>
-                  <p className="text-[10px] text-slate-500 mb-3">
-                    Average cost per admission (bars) vs cumulative revenue realized (line) across payer schemes
-                  </p>
-
-                  <div className="h-52 w-full bg-white/85 rounded-xl p-2 border border-amber-200/70">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <ComposedChart data={activeCostAndRevenueByPayer} margin={{ top: 18, right: 15, left: 0, bottom: 5 }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-                        <XAxis dataKey="scheme" stroke="#64748b" fontSize={10.5} fontWeight={600} />
-                        <YAxis yAxisId="left" stroke="#2563eb" fontSize={9.5} tickFormatter={(v) => `₹${Math.round(v / 1000)}k`} />
-                        <YAxis yAxisId="right" orientation="right" stroke="#059669" fontSize={9.5} tickFormatter={(v) => `₹${(v / 100000).toFixed(1)}L`} />
-                        <Tooltip
-                          formatter={(value, name) => [name.includes('Revenue') ? formatLakhOrCr(value) : formatINR(value), name]}
-                          labelFormatter={(label) => {
-                            const row = activeCostAndRevenueByPayer.find(p => p.scheme === label);
-                            return row ? `${label} (${row.count} billed cases · ${row.sharePct}% share)` : label;
-                          }}
-                          contentStyle={{ backgroundColor: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0', fontSize: '12px' }}
-                        />
-                        <Legend wrapperStyle={{ fontSize: '10px' }} />
-                        <Bar yAxisId="left" dataKey="avgCost" name="Avg Cost / Admission" fill="#2563eb" radius={[4, 4, 0, 0]}>
-                          <LabelList dataKey="avgCost" position="top" formatter={(v) => (v > 0 ? `₹${Math.round(v / 1000)}k` : '')} fontSize={9} fill="#1d4ed8" fontWeight={700} />
-                        </Bar>
-                        <Line yAxisId="right" type="monotone" dataKey="totalRevenue" name="Total Revenue Realized" stroke="#059669" strokeWidth={2.5} dot={{ r: 4 }} />
-                      </ComposedChart>
-                    </ResponsiveContainer>
-                  </div>
-
-                  {/* Payer Summary Strip */}
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3 pt-2 border-t border-amber-200/70">
-                    {activeCostAndRevenueByPayer.map((p, idx) => (
-                      <div key={idx} className="bg-white/85 rounded-xl p-2 border border-amber-200/70 text-[10.5px]">
-                        <div className="font-bold text-slate-800 flex items-center gap-1.5">
-                          <span className="w-2 h-2 rounded-full" style={{ backgroundColor: p.color }}></span>
-                          <span>{p.scheme}</span>
-                        </div>
-                        <div className="text-slate-500 mt-0.5">{p.count} pts · {formatLakhOrCr(p.totalRevenue)}</div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-                <p className="text-[10px] text-slate-400 mt-2">
-                  Linked from patient demographics &amp; administrative payer scheme with ACS hospitalization billing
-                </p>
-              </div>
             </div>
           </div>
 
           {/* =========================================================================
-              FINANCIAL TAB — MONTHLY COST TREND & DETAILED BILLING RECONCILIATION
+              FINANCIAL TAB — 5. DETAILED BILLING RECONCILIATION, STAY UTILIZATION & READMISSIONS
              ========================================================================= */}
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-              <h2 className="text-sm font-bold text-slate-900 tracking-tight">3. Monthly Cost Trends &amp; Detailed Billing Reconciliation</h2>
+              <h2 className="text-sm font-bold text-slate-900 tracking-tight">5. Detailed Billing Reconciliation, Stay Utilization &amp; Readmissions</h2>
               <BasisBadge type="H" />
             </div>
 
-            {/* Cost per admission trend bar (COMPLETE WORKING LINE CHART) */}
-            <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-5 shadow-2xs mb-5">
-              <span className="text-[11px] font-bold tracking-wider text-amber-900 uppercase">COST PER ADMISSION TREND (MONTHLY STEMI VS NSTEMI)</span>
-              <p className="text-xs text-slate-600 mt-0.5 mb-2">Average billed cost per admission across months</p>
-
-              <div className="h-48 w-full bg-white/85 rounded-xl p-2 border border-amber-200/70">
-                <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={monthlyTrends}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                    <XAxis dataKey="month" stroke="#94a3b8" fontSize={10} />
-                    <YAxis stroke="#94a3b8" fontSize={10} tickFormatter={(v) => `₹${v / 1000}k`} />
-                    <Tooltip formatter={(value) => (value != null ? formatINR(value) : 'No data')} />
-                    <Legend wrapperStyle={{ fontSize: '10px' }} />
-                    <Line type="monotone" name="STEMI Avg Cost" dataKey="CostSTEMI" stroke="#d97706" strokeWidth={2} dot={{ r: 3 }} connectNulls />
-                    <Line type="monotone" name="NSTEMI Avg Cost" dataKey="CostNSTEMI" stroke="#7c3aed" strokeWidth={2} dot={{ r: 3 }} connectNulls />
-                  </LineChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-              {/* Panel 1: Cost of Care Breakdown (ACS) */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+              {/* Panel 1: Cost of Care Breakdown Reconciliation Table */}
               <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-5 shadow-2xs">
                 <div className="flex justify-between items-center mb-1">
-                  <span className="text-[11px] font-bold tracking-wider text-amber-900 uppercase">COST OF CARE BREAKDOWN (ACS)</span>
+                  <span className="text-[11px] font-bold tracking-wider text-amber-900 uppercase">COST OF CARE BREAKDOWN (COMBINED BILLING AUDIT)</span>
                   <span className="text-[10px] font-bold text-blue-700 bg-white/85 border border-amber-200 px-2 py-0.5 rounded-md">
                     Cumulative {displayCombinedCost}
                   </span>
                 </div>
-                <p className="text-[10px] text-slate-500 mb-3">Reconciliation across {activeBilledAcsCount} billed ACS admissions (of {filteredStemiCohort.length + filteredNstemiCohort.length} total ACS)</p>
+                <p className="text-[10px] text-slate-500 mb-3">Component reconciliation across billed admissions (HF, STEMI &amp; NSTEMI)</p>
 
                 <div className="overflow-x-auto bg-white/85 rounded-xl p-2.5 border border-amber-200/70">
                   <table className="w-full text-xs">
@@ -3810,7 +4220,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                     </tbody>
                     <tfoot>
                       <tr className="border-t-2 border-slate-200 font-bold text-slate-900 text-xs">
-                        <td className="pt-2 text-slate-900 font-extrabold">Total ACS Cost</td>
+                        <td className="pt-2 text-slate-900 font-extrabold">Total Combined Cost</td>
                         <td className="pt-2 text-right font-extrabold text-blue-700">
                           {formatLakhOrCr(displayTotalCumulativeCost)}
                         </td>
@@ -3823,76 +4233,10 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                 </div>
               </div>
 
-              {/* Panel 2: Average Cost per Admission (ACS) & Payer (HF) */}
-              <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between gap-4">
-                <div>
-                  <span className="text-[11px] font-bold tracking-wider text-amber-900 uppercase">AVERAGE COST PER ADMISSION (ACS)</span>
-                  <p className="text-[10px] text-slate-500 mb-2">STEMI vs NSTEMI by reperfusion strategy (STEMI {displayStemiCost} · NSTEMI {displayNstemiCost})</p>
-
-                  {/* Actual Recharts Bar Chart */}
-                  <div className="h-44 w-full bg-white/85 rounded-xl p-2 border border-amber-200/70">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={activeAverageCostData} margin={{ top: 12, right: 15, left: -5, bottom: 20 }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                        <XAxis dataKey="registry" stroke="#94a3b8" fontSize={10} height={25} dy={5} />
-                        <YAxis stroke="#94a3b8" fontSize={9} tickFormatter={(v) => `₹${v / 1000}k`} />
-                        <Tooltip formatter={(value) => formatINR(value)} />
-                        <Legend wrapperStyle={{ fontSize: '10px' }} />
-                        <Bar dataKey="PAMI" fill="#d97706" radius={[4, 4, 0, 0]} />
-                        <Bar dataKey="Thrombolysis" fill="#f59e0b" radius={[4, 4, 0, 0]} />
-                        <Bar dataKey="Conservative" fill="#0284c7" radius={[4, 4, 0, 0]} />
-                      </BarChart>
-                    </ResponsiveContainer>
-                  </div>
-                </div>
-
-                <div className="bg-teal-50/90 border border-teal-200 rounded-xl p-3.5">
-                  <div className="flex items-center justify-between gap-2 mb-0.5">
-                    <span className="text-[11px] font-bold tracking-wider text-teal-900 uppercase">PAYER MIX DISTRIBUTION (HF)</span>
-                    <span className="text-[9.5px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-white/85 text-teal-800 border border-teal-200">HF Cohort</span>
-                  </div>
-                  <p className="text-[10px] text-slate-500 mb-2">Insurance, Arogyasri, Government, Self-Pay distribution (HF administrative records)</p>
-
-                  <div className="flex items-center gap-3 bg-white/85 rounded-lg p-2 border border-teal-200/60">
-                    <div className="h-28 w-28 shrink-0">
-                      <ResponsiveContainer width="100%" height="100%">
-                        <PieChart>
-                          <Pie
-                            data={activeCostByPayerData}
-                            dataKey="value"
-                            nameKey="name"
-                            innerRadius={28}
-                            outerRadius={48}
-                            paddingAngle={3}
-                          >
-                            {activeCostByPayerData.map((entry, index) => (
-                              <Cell key={`cell-${index}`} fill={entry.color} />
-                            ))}
-                          </Pie>
-                          <Tooltip formatter={(val) => `${val}%`} />
-                        </PieChart>
-                      </ResponsiveContainer>
-                    </div>
-
-                    <div className="space-y-1 text-[11px] font-medium text-slate-600 flex-1">
-                      {activeCostByPayerData.map((item, idx) => (
-                        <div key={idx} className="flex items-center justify-between">
-                          <span className="flex items-center gap-1.5">
-                            <span className="w-2 h-2 rounded-full" style={{ backgroundColor: item.color }}></span>
-                            <span>{item.name}</span>
-                          </span>
-                          <span className="font-bold text-slate-800">{item.value}%</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Panel 3: Length of Stay & Readmission Summary */}
+              {/* Panel 2: Length of Stay & Readmission Summary */}
               <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
                 <div>
-                  <span className="text-[11px] font-bold tracking-wider text-amber-900 uppercase">LENGTH OF STAY (ACS)</span>
+                  <span className="text-[11px] font-bold tracking-wider text-amber-900 uppercase">LENGTH OF STAY (ACS) &amp; 30-DAY READMISSIONS</span>
                   <div className="space-y-2 text-xs mt-3 text-slate-700 font-medium bg-white/85 rounded-xl p-3 border border-amber-200/70">
                     <div className="flex justify-between py-1 border-b border-slate-100">
                       <span className="text-slate-500">ICCU stay</span>

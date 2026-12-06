@@ -223,3 +223,196 @@ export function buildRiskFactorDistribution(riskRegistry, cohort = []) {
     items
   };
 }
+
+const isYesFlag = (v) => v === 'Yes' || v === '1' || v === 1 || v === true;
+
+/**
+ * Pure aggregator computing the 4 Heart Failure (HF) Financial Intelligence datasets
+ * from filtered HF cohort records (mirrors backendMetrics.hfFinancial in filtered mode).
+ */
+export function buildHfFinancialAnalytics(hfRows = [], monthlyTrends = []) {
+  const rows = (hfRows || []).filter(r => getAcsBilledCost(r) > 0);
+  const billedCount = rows.length;
+  const totalSpend = rows.reduce((s, r) => s + getAcsBilledCost(r), 0);
+  const avgCost = billedCount > 0 ? Math.round(totalSpend / billedCount) : 0;
+
+  let drugsSum = 0, bedsSum = 0, labsSum = 0, pkgSum = 0, otherSum = 0;
+  let ipSum = 0, ipCount = 0, ipDaysSum = 0, ipDaysCount = 0;
+  let opSum = 0, opCount = 0;
+
+  const nyhaMap = {
+    'NYHA I': { hfrefSum: 0, hfrefCount: 0, hfpefSum: 0, hfpefCount: 0, sum: 0, count: 0 },
+    'NYHA II': { hfrefSum: 0, hfrefCount: 0, hfpefSum: 0, hfpefCount: 0, sum: 0, count: 0 },
+    'NYHA III': { hfrefSum: 0, hfrefCount: 0, hfpefSum: 0, hfpefCount: 0, sum: 0, count: 0 },
+    'NYHA IV': { hfrefSum: 0, hfrefCount: 0, hfpefSum: 0, hfpefCount: 0, sum: 0, count: 0 }
+  };
+
+  const deviceBuckets = {
+    'Medical Therapy Only': { sum: 0, count: 0, color: '#0d9488' },
+    'Pacemaker (Single/Dual)': { sum: 0, count: 0, color: '#0284c7' },
+    'ICD (Single/Dual)': { sum: 0, count: 0, color: '#4f46e5' },
+    'CRT-P / CRT-D': { sum: 0, count: 0, color: '#6366f1' },
+    'MACE Complicated Stay': { sum: 0, count: 0, color: '#e11d48' }
+  };
+  let anyDeviceSum = 0, anyDeviceCount = 0, nonMaceSum = 0, nonMaceCount = 0;
+
+  const gdmtBrackets = [
+    { bracket: '0.0%', color: '#e11d48' },
+    { bracket: '16.7%', color: '#f43f5e' },
+    { bracket: '33.3%', color: '#ea580c' },
+    { bracket: '50.0%', color: '#d97706' },
+    { bracket: '66.7%', color: '#ca8a04' },
+    { bracket: '83.3%', color: '#0d9488' },
+    { bracket: '100.0%', color: '#059669' }
+  ];
+  const gdmtMap = Object.fromEntries(gdmtBrackets.map(b => [b.bracket, { sum: 0, count: 0, color: b.color }]));
+
+  rows.forEach(r => {
+    const cost = getAcsBilledCost(r);
+    const dCost = Number(r.drugs_disposables_cost || 0);
+    const bCost = Number(r.bed_charges || 0);
+    const lCost = Number(r.laboratory_cost || 0) + Number(r.non_invasive_lab_cost || 0);
+    const pCost = Number(r.package_cost || 0);
+    const oCost = Number(r.consultation_cost || 0) + Number(r.radiology_cost || 0) + Number(r.miscellaneous_cost || 0);
+    const itemSum = dCost + bCost + lCost + pCost + oCost;
+    drugsSum += dCost;
+    bedsSum += bCost;
+    labsSum += lCost;
+    pkgSum += pCost;
+    otherSum += itemSum > 0 ? oCost : cost;
+
+    const vt = String(r.visitType || r.visit_type || '').trim().toUpperCase();
+    if (vt === 'OP' || vt === 'OUTPATIENT') {
+      opSum += cost;
+      opCount++;
+    } else {
+      ipSum += cost;
+      ipCount++;
+      let stay = r.hospitalizationDays ?? r.hospitalization_days;
+      stay = stay != null ? Number(stay) : null;
+      if ((stay === null || isNaN(stay) || stay <= 0) && (r.visitDate || r.admissionDate) && r.dischargeDate) {
+        const diff = (new Date(r.dischargeDate) - new Date(r.visitDate || r.admissionDate)) / (1000 * 60 * 60 * 24);
+        if (diff >= 0 && Number.isFinite(diff)) stay = Math.max(1, Math.round(diff));
+      }
+      if (stay !== null && !isNaN(stay) && stay > 0) {
+        ipDaysSum += stay;
+        ipDaysCount++;
+      }
+    }
+
+    let nyhaKey = null;
+    if (isYesFlag(r.nyha_class_4)) nyhaKey = 'NYHA IV';
+    else if (isYesFlag(r.nyha_class_3)) nyhaKey = 'NYHA III';
+    else if (isYesFlag(r.nyha_class_2)) nyhaKey = 'NYHA II';
+    else if (isYesFlag(r.nyha_class_1)) nyhaKey = 'NYHA I';
+    else if (r.functionalStatus || r.nyhaClass || r.nyha_class) {
+      const nc = String(r.functionalStatus || r.nyhaClass || r.nyha_class).toUpperCase();
+      if (nc.includes('IV') || nc.includes('4')) nyhaKey = 'NYHA IV';
+      else if (nc.includes('III') || nc.includes('3')) nyhaKey = 'NYHA III';
+      else if (nc.includes('II') || nc.includes('2')) nyhaKey = 'NYHA II';
+      else if (nc.includes('I') || nc.includes('1')) nyhaKey = 'NYHA I';
+    }
+    if (nyhaKey && nyhaMap[nyhaKey]) {
+      const nB = nyhaMap[nyhaKey];
+      nB.sum += cost;
+      nB.count++;
+      const ef = r.efPercent ?? r.ef_percent;
+      const isHfref = isYesFlag(r.hfref) || r.hfType === 'HFrEF' || (ef != null && Number(ef) < 40);
+      const isHfpef = !isHfref && (isYesFlag(r.hfpef) || r.hfType === 'HFpEF' || (ef != null && Number(ef) >= 50));
+      if (isHfref) {
+        nB.hfrefSum += cost;
+        nB.hfrefCount++;
+      } else if (isHfpef) {
+        nB.hfpefSum += cost;
+        nB.hfpefCount++;
+      }
+    }
+
+    const devCat = r.deviceCategory || 'Medical Therapy Only';
+    if (deviceBuckets[devCat]) {
+      deviceBuckets[devCat].sum += cost;
+      deviceBuckets[devCat].count++;
+      if (devCat !== 'Medical Therapy Only') {
+        anyDeviceSum += cost;
+        anyDeviceCount++;
+      }
+    }
+
+    if (r.hasMace) {
+      deviceBuckets['MACE Complicated Stay'].sum += cost;
+      deviceBuckets['MACE Complicated Stay'].count++;
+    } else {
+      nonMaceSum += cost;
+      nonMaceCount++;
+    }
+
+    const gKey = String(r.adherenceBracket || '').trim();
+    if (gdmtMap[gKey]) {
+      gdmtMap[gKey].sum += cost;
+      gdmtMap[gKey].count++;
+    }
+  });
+
+  const compTotal = (drugsSum + bedsSum + labsSum + pkgSum + otherSum) || 1;
+  return {
+    summary: {
+      billedCount,
+      totalSpend,
+      avgCost,
+      ipCount,
+      ipAvgCost: ipCount > 0 ? Math.round(ipSum / ipCount) : 0,
+      ipAvgStayDays: ipDaysCount > 0 ? Number((ipDaysSum / ipDaysCount).toFixed(1)) : 0,
+      opCount,
+      opAvgCost: opCount > 0 ? Math.round(opSum / opCount) : 0
+    },
+    costBreakdown: [
+      { name: 'Drugs & Disposables', amount: drugsSum, percent: Number(((drugsSum / compTotal) * 100).toFixed(1)), color: '#2563eb' },
+      { name: 'Bed Charges', amount: bedsSum, percent: Number(((bedsSum / compTotal) * 100).toFixed(1)), color: '#0d9488' },
+      { name: 'Labs & Non-Invasive Echo', amount: labsSum, percent: Number(((labsSum / compTotal) * 100).toFixed(1)), color: '#7c3aed' },
+      { name: 'Packages / Device Prep', amount: pkgSum, percent: Number(((pkgSum / compTotal) * 100).toFixed(1)), color: '#d97706' },
+      { name: 'Consults / Radiology / Misc', amount: otherSum, percent: Number(((otherSum / compTotal) * 100).toFixed(1)), color: '#64748b' }
+    ],
+    costByNyhaAndPhenotype: Object.entries(nyhaMap).map(([tier, b]) => ({
+      tier,
+      count: b.count,
+      avgCost: b.count > 0 ? Math.round(b.sum / b.count) : 0,
+      hfrefAvgCost: b.hfrefCount > 0 ? Math.round(b.hfrefSum / b.hfrefCount) : 0,
+      hfrefCount: b.hfrefCount,
+      hfpefAvgCost: b.hfpefCount > 0 ? Math.round(b.hfpefSum / b.hfpefCount) : 0,
+      hfpefCount: b.hfpefCount,
+      totalCost: b.sum
+    })),
+    costByDeviceAndMace: {
+      bars: Object.entries(deviceBuckets).map(([category, b]) => ({
+        category,
+        avgCost: b.count > 0 ? Math.round(b.sum / b.count) : 0,
+        count: b.count,
+        totalCost: b.sum,
+        color: b.color
+      })),
+      deviceCohortAvg: anyDeviceCount > 0 ? Math.round(anyDeviceSum / anyDeviceCount) : 0,
+      deviceCohortCount: anyDeviceCount,
+      nonDeviceAvg: deviceBuckets['Medical Therapy Only'].count > 0
+        ? Math.round(deviceBuckets['Medical Therapy Only'].sum / deviceBuckets['Medical Therapy Only'].count)
+        : 0,
+      nonDeviceCount: deviceBuckets['Medical Therapy Only'].count,
+      maceAvgCost: deviceBuckets['MACE Complicated Stay'].count > 0
+        ? Math.round(deviceBuckets['MACE Complicated Stay'].sum / deviceBuckets['MACE Complicated Stay'].count)
+        : 0,
+      maceMultiplier: (nonMaceCount > 0 && deviceBuckets['MACE Complicated Stay'].count > 0 && (nonMaceSum / nonMaceCount) > 0)
+        ? Number(((deviceBuckets['MACE Complicated Stay'].sum / deviceBuckets['MACE Complicated Stay'].count) / (nonMaceSum / nonMaceCount)).toFixed(1))
+        : 0
+    },
+    costByGdmtAdherence: gdmtBrackets.map(b => {
+      const item = gdmtMap[b.bracket];
+      return {
+        bracket: b.bracket,
+        avgCost: item.count > 0 ? Math.round(item.sum / item.count) : 0,
+        count: item.count,
+        totalCost: item.sum,
+        color: b.color
+      };
+    }),
+    monthlyCostTrend: (monthlyTrends || []).map(m => ({ month: m.month, CostHF: m.CostHF ?? null }))
+  };
+}

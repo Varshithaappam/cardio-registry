@@ -11,7 +11,9 @@ async function getStemiCohortFromDb(includeDeleted = false) {
       s.stemi_id, s.reg_patient_id, s.acs_no, s.ip_no, s.admission_date, s.discharge_date, s.primary_consultant, s.is_deleted,
       p.patient_name, p.gender, p.date_of_birth, p.mr_no, p.uhid, p.phone_no, p.ip_no AS patient_ip_no,
       p.hypertension AS p_hypertension, p.diabetes AS p_diabetes, p.smoking AS p_smoking, p.renal_failure AS p_renal_failure,
+      adm.insurance_mode AS adm_insurance_mode,
       COALESCE(
+        NULLIF(NULLIF(LTRIM(RTRIM(adm.insurance_mode)), ''), 'Unknown'),
         NULLIF(NULLIF(LTRIM(RTRIM(p.insurance_mode)), ''), 'Unknown'),
         (SELECT TOP 1 ha.insurance_mode FROM dbo.hf_registry hr JOIN dbo.hf_administrative ha ON hr.hf_id = ha.hf_id WHERE hr.reg_patient_id = s.reg_patient_id AND (hr.is_deleted = 0 OR hr.is_deleted IS NULL) AND ha.insurance_mode IS NOT NULL AND LTRIM(RTRIM(ha.insurance_mode)) <> '' ORDER BY hr.hf_id DESC)
       ) AS resolved_insurance_mode,
@@ -181,6 +183,7 @@ async function getStemiCohortFromDb(includeDeleted = false) {
       renal_failure: isRf,
       insuranceMode: p.resolved_insurance_mode || 'Direct / Cash',
       insurance_mode: p.resolved_insurance_mode || 'Direct / Cash',
+      rawInsuranceMode: p.adm_insurance_mode || null,
       paymentMode: p.resolved_insurance_mode || 'Direct / Cash',
       payment_mode: p.resolved_insurance_mode || 'Direct / Cash',
       copd: p.copd === 'Yes',
@@ -298,7 +301,9 @@ async function getNstemiCohortFromDb() {
       n.nstemi_id, n.reg_patient_id, n.acs_no, n.ip_no, n.admission_date, n.discharge_date, n.primary_consultant,
       p.patient_name, p.gender, p.date_of_birth, p.mr_no, p.uhid, p.phone_no, p.ip_no AS patient_ip_no,
       p.hypertension AS p_hypertension, p.diabetes AS p_diabetes, p.smoking AS p_smoking, p.renal_failure AS p_renal_failure,
+      adm.insurance_mode AS adm_insurance_mode,
       COALESCE(
+        NULLIF(NULLIF(LTRIM(RTRIM(adm.insurance_mode)), ''), 'Unknown'),
         NULLIF(NULLIF(LTRIM(RTRIM(p.insurance_mode)), ''), 'Unknown'),
         (SELECT TOP 1 ha.insurance_mode FROM dbo.hf_registry hr JOIN dbo.hf_administrative ha ON hr.hf_id = ha.hf_id WHERE hr.reg_patient_id = n.reg_patient_id AND (hr.is_deleted = 0 OR hr.is_deleted IS NULL) AND ha.insurance_mode IS NOT NULL AND LTRIM(RTRIM(ha.insurance_mode)) <> '' ORDER BY hr.hf_id DESC)
       ) AS resolved_insurance_mode,
@@ -475,6 +480,7 @@ async function getNstemiCohortFromDb() {
       renal_failure: isRf,
       insuranceMode: p.resolved_insurance_mode || 'Direct / Cash',
       insurance_mode: p.resolved_insurance_mode || 'Direct / Cash',
+      rawInsuranceMode: p.adm_insurance_mode || null,
       paymentMode: p.resolved_insurance_mode || 'Direct / Cash',
       payment_mode: p.resolved_insurance_mode || 'Direct / Cash',
       copd: p.copd === 'Yes',

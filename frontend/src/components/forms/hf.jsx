@@ -2,6 +2,7 @@ import React, { useState, forwardRef, useImperativeHandle, useMemo, useEffect } 
 import { AlertCircle, ChevronLeft, ChevronRight, Check, Sparkles, Loader2 } from 'lucide-react';
 import api from '../../../api/axios';
 import useUniqueCheck from '../../hooks/useUniqueCheck';
+import usePrimaryConsultants from '../../hooks/usePrimaryConsultants';
 import { useAlert } from '../../context/AlertContext';
 import { calculateAge } from '../../utils/calculateAge';
 import SectionCard from './common/SectionCard';
@@ -208,15 +209,6 @@ function HFFormWizard({ activeSection, onSectionChange, sectionErrors, viewMode,
     </div>
   );
 }
-
-const CARDIOLOGISTS = [
-  'Dr. K. Sridhar (Cardiologist)',
-  'Dr. G. Sundararaman',
-  'Dr. Ananth Rao',
-  'Dr. Lalitha S.',
-  'Dr. Priya Menon',
-  'Dr. Rajesh Iyer'
-];
 
 const REFERRING_DOCTORS = [
   'Dr. Ananth Rao',
@@ -1094,6 +1086,7 @@ const hf = forwardRef(function hf(
   const [treatingCardiologist, setTreatingCardiologist] = useState(
     editingRecord?.inpatientDetails?.treatingCardiologist ?? patient.primaryConsultant ?? null
   );
+  const { consultants: cardiologistOptions } = usePrimaryConsultants(treatingCardiologist);
   const [referringDoctor, setReferringDoctor] = useState(
     editingRecord?.inpatientDetails?.referringDoctor ?? patient.referringDoctor ?? null
   );
@@ -2006,7 +1999,40 @@ const hf = forwardRef(function hf(
   const [deviceVolumeAlert, setDeviceVolumeAlert] = useState(editingRecord?.deviceTherapy?.device_volume_alert ?? '');
   const [deviceNotes, setDeviceNotes] = useState(editingRecord?.deviceTherapy?.notes ?? '');
 
-  // 8. Patient Education States
+  // 8. Cost of Care States
+  const HF_COST_FIELDS = [
+    { key: 'bed_charges', label: 'Bed charges' },
+    { key: 'drugs_disposables_cost', label: 'Drugs & Disposables' },
+    { key: 'package_cost', label: 'Packages' },
+    { key: 'laboratory_cost', label: 'Lab Investigations' },
+    { key: 'non_invasive_lab_cost', label: 'Non-invasive labs' },
+    { key: 'consultation_cost', label: 'Consults' },
+    { key: 'radiology_cost', label: 'Radiology' },
+    { key: 'miscellaneous_cost', label: 'Miscellaneous' }
+  ];
+
+  const [costOfCare, setCostOfCare] = useState(() => {
+    const src = editingRecord?.hospitalization || editingRecord || {};
+    const initial = {};
+    HF_COST_FIELDS.forEach(({ key }) => {
+      const val = src[key];
+      initial[key] = (val !== undefined && val !== null && val !== '') ? String(val) : '';
+    });
+    return initial;
+  });
+
+  const handleCostFieldChange = (key, rawVal) => {
+    setCostOfCare(prev => ({ ...prev, [key]: rawVal }));
+  };
+
+  const autoSumCost = useMemo(() => {
+    return HF_COST_FIELDS.reduce((sum, { key }) => {
+      const num = parseFloat(costOfCare[key]);
+      return sum + (Number.isFinite(num) && num >= 0 ? num : 0);
+    }, 0);
+  }, [costOfCare]);
+
+  // 9. Patient Education States
   const [eduDiet, setEduDiet] = useState(() => {
     if (editingRecord?.patientEducation?.diet_2000mg_salt_restriction) return editingRecord.patientEducation.diet_2000mg_salt_restriction;
     if (editingRecord?.educationRecommended) return editingRecord.educationRecommended.includes('Diet: 2000-mg salt restriction') ? 'Yes' : 'No';
@@ -2063,7 +2089,7 @@ const hf = forwardRef(function hf(
     return otherItem ? otherItem.substring(6).trim() : '';
   });
 
-  // 9. Recommendations States
+  // 10. Recommendations States
   const [recFluidDietDetails, setRecFluidDietDetails] = useState(() => {
     const recs = editingRecord?.recommendations;
     const details = recs?.fluid_and_diet_details ?? recs?.fluidAndDiet ?? editingRecord?.fluid_and_diet_details ?? editingRecord?.fluidAndDiet ?? '';
@@ -3025,6 +3051,18 @@ const hf = forwardRef(function hf(
         device_volume_alert: deviceVolumeAlert || null,
         notes: deviceNotes || null
       },
+      hospitalization: (() => {
+        const vals = Object.entries(costOfCare).reduce((acc, [k, v]) => {
+          const parsed = v !== '' && v !== null && v !== undefined && !isNaN(parseFloat(v)) ? Number(parseFloat(v).toFixed(2)) : null;
+          acc[k] = parsed;
+          return acc;
+        }, {});
+        const hasAny = Object.values(vals).some(v => v !== null);
+        const total = hasAny
+          ? Number(Object.values(vals).reduce((sum, v) => sum + (v || 0), 0).toFixed(2))
+          : null;
+        return { ...vals, total_cost: total };
+      })(),
       patientEducation: {
         diet_2000mg_salt_restriction: toNullableYesNo(eduDiet),
         exercise_activity_promoted: toNullableYesNo(eduExercise),
@@ -3093,7 +3131,8 @@ const hf = forwardRef(function hf(
         maceEvents, finalClinicalNotes, selectedInvestigations,
         eligibleDeviceBrand,
         echoOtherValves, echoRvSystolicPressure, echoRwmi, ecgRhythm, ecgQrsDuration,
-        labTests
+        labTests,
+        costOfCare
       ];
       return !userStateValues.some(isValFilled);
     } catch (e) {
@@ -3488,7 +3527,19 @@ const hf = forwardRef(function hf(
     setIcdShock('No');
     setAtp('No');
 
-    // Section 8
+    // Section 8: Cost of Care
+    setCostOfCare({
+      bed_charges: '15000',
+      drugs_disposables_cost: '8500',
+      package_cost: '0',
+      laboratory_cost: '4200',
+      non_invasive_lab_cost: '3500',
+      consultation_cost: '2500',
+      radiology_cost: '1800',
+      miscellaneous_cost: '500'
+    });
+
+    // Section 9
     setEduDiet('Yes');
     setEduExercise('Yes');
     setEduWeight('Yes');
@@ -3500,7 +3551,7 @@ const hf = forwardRef(function hf(
     setEduDevice('No');
     setEduOther('No');
 
-    // Section 9
+    // Section 10
     setRecFluidDiet('Yes');
     setRecFluidDietDetails('Low salt, 1.5L fluid limit per day');
     setRecExercise('Yes');
@@ -3520,7 +3571,7 @@ const hf = forwardRef(function hf(
     setRecOther('No');
     setRecOtherDetails('');
 
-    // Section 11: Follow-up Assessment
+    // Section 12: Follow-up Assessment
     setFollowupAssessment({
       is_followup_required: 1,
       isFollowupRequired: 'Yes',
@@ -3542,9 +3593,9 @@ const hf = forwardRef(function hf(
     });
   };
   const isSectionComplete = (sectionIndex, customFormData, customVisitedSteps, currentStepIndex) => {
-    // Standardize to 1-indexed step ID (Step 1 to Step 11)
-    const stepId = typeof sectionIndex === 'number' ? (sectionIndex < 11 ? sectionIndex + 1 : sectionIndex) : 1;
-    const currentStep = currentStepIndex !== undefined ? (currentStepIndex < 11 ? currentStepIndex + 1 : currentStepIndex) : (activeSection + 1);
+    // Standardize to 1-indexed step ID (Step 1 to Step 12)
+    const stepId = typeof sectionIndex === 'number' ? (sectionIndex < 12 ? sectionIndex + 1 : sectionIndex) : 1;
+    const currentStep = currentStepIndex !== undefined ? (currentStepIndex < 12 ? currentStepIndex + 1 : currentStepIndex) : (activeSection + 1);
     const stepsVisited = customVisitedSteps || visitedSteps;
 
     const isVisited = Array.isArray(stepsVisited)
@@ -3597,7 +3648,13 @@ const hf = forwardRef(function hf(
         return device !== undefined && device !== null && String(device).trim() !== '';
       }
 
-      case 8: { // Section 8: Patient Education - Return true ONLY IF at least one topic is checked Yes
+      case 8: { // Section 8: Cost of Care - Return true if any cost entered OR visited and navigated away
+        const hosp = customFormData?.hospitalization || costOfCare;
+        const hasCost = hosp && Object.values(hosp).some(v => v !== '' && v !== null && v !== undefined);
+        return hasCost || (isVisited && isNavigatedAway);
+      }
+
+      case 9: { // Section 9: Patient Education - Return true ONLY IF at least one topic is checked Yes
         const eduObj = customFormData?.patientEducation || customFormData;
         if (typeof eduObj === 'object' && eduObj !== null) {
           const hasChecked = Object.values(eduObj).some(v => v === 'Yes' || v === true || v === '1');
@@ -3606,7 +3663,7 @@ const hf = forwardRef(function hf(
         return [eduDiet, eduExercise, eduWeight, eduDisease, eduSmoking, eduAlcohol, eduCompliance, eduWorsened, eduDevice, eduOther].some(e => e === 'Yes');
       }
 
-      case 9: { // Section 9: Recommendations - Return true ONLY IF at least one recommendation is selected or detailed
+      case 10: { // Section 10: Recommendations - Return true ONLY IF at least one recommendation is selected or detailed
         const recObj = customFormData?.recommendations || customFormData;
         if (typeof recObj === 'object' && recObj !== null) {
           const hasRec = Object.values(recObj).some(v => (v === 'Yes' || v === true || v === '1') || (typeof v === 'string' && v.trim() !== '' && v !== 'No'));
@@ -3616,12 +3673,12 @@ const hf = forwardRef(function hf(
           !!(recFluidDietDetails || recExerciseDetails || recYogaDetails || recSmokingCessationDetails || recStressManagementDetails || recDrugsDetails || recInvestigationsDetails || recProceduresDetails || recOtherDetails);
       }
 
-      case 10: { // Section 10: Imaging & Document Upload - Return true ONLY IF files are uploaded
+      case 11: { // Section 11: Imaging & Document Upload - Return true ONLY IF files are uploaded
         const docs = customFormData?.uploadedDocs || uploadedDocs;
         return Array.isArray(docs) && docs.length > 0;
       }
 
-      case 11: { // Section 11: Follow-up Assessment - Return true ONLY IF mandatory branch fields filled
+      case 12: { // Section 12: Follow-up Assessment - Return true ONLY IF mandatory branch fields filled
         const fa = customFormData?.followupAssessment || followupAssessment;
         if (!fa) return false;
         const req = fa.is_followup_required === 1 || fa.is_followup_required === true || fa.isFollowupRequired === 'Yes' || fa.is_followup_required === '1';
@@ -3987,7 +4044,7 @@ const hf = forwardRef(function hf(
                 label="Treating Cardiologist"
                 value={treatingCardiologist}
                 onChange={setTreatingCardiologist}
-                options={CARDIOLOGISTS}
+                options={cardiologistOptions}
                 error={formErrors.treatingCardiologist}
               />
               {/* Referring Doctor - Temporarily hidden
@@ -7490,8 +7547,38 @@ const hf = forwardRef(function hf(
             </div>
           </SectionCard>
 
-          {/* 8. Patient Education */}
-          <SectionCard title="8. Patient Education">
+          {/* 8. Cost of Care */}
+          <SectionCard title="8. Cost of Care">
+            <div className="space-y-3 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+                {HF_COST_FIELDS.map(({ key, label }) => (
+                  <div key={key} className="space-y-1">
+                    <label htmlFor={`hf-${key}`} className="block text-[11px] font-semibold text-slate-700">
+                      {label}
+                    </label>
+                    <input
+                      id={`hf-${key}`}
+                      disabled={readOnly}
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={costOfCare[key] ?? ''}
+                      onChange={(e) => handleCostFieldChange(key, e.target.value)}
+                      placeholder=""
+                      className="w-full px-2.5 py-2 border border-slate-300 rounded-md text-xs text-slate-900 bg-white focus:border-teal-600 focus:ring-1 focus:ring-teal-600 focus:outline-none disabled:bg-slate-50 disabled:text-slate-900"
+                    />
+                  </div>
+                ))}
+                <div className="sm:col-span-2 lg:col-span-2 bg-teal-50/70 border border-teal-200 rounded-lg px-4 py-2 flex flex-col items-center justify-center min-h-[54px]">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-teal-800">TOTAL:</span>
+                  <span className="text-base font-extrabold text-teal-700">₹ {autoSumCost.toFixed(2)}</span>
+                </div>
+              </div>
+            </div>
+          </SectionCard>
+
+          {/* 9. Patient Education */}
+          <SectionCard title="9. Patient Education">
             <div className={`border rounded-lg overflow-hidden text-xs bg-white ${formErrors.patientEducation ? 'border-red-500 bg-red-50/20' : 'border-slate-300'}`} id="patientEducationBlock">
               <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-200">
                 <div className="lg:col-span-3 bg-slate-50/70 p-3 flex flex-col justify-center">
@@ -7547,8 +7634,8 @@ const hf = forwardRef(function hf(
             </div>
           </SectionCard>
 
-          {/* 9. Recommendations */}
-          <SectionCard title="9. Recommendations">
+          {/* 10. Recommendations */}
+          <SectionCard title="10. Recommendations">
             <div className={`border rounded-lg overflow-hidden text-xs bg-white divide-y divide-slate-300 ${formErrors.recommendations ? 'border-red-500 bg-red-50/20' : 'border-slate-300'}`} id="recommendationsBlock">
               {formErrors.recommendations && (
                 <div className="p-2.5 bg-red-50 text-red-700 font-bold text-xs border-b border-red-200">
@@ -7587,8 +7674,8 @@ const hf = forwardRef(function hf(
               ))}
             </div>
           </SectionCard>
-          {/* 10. Imaging & Document Upload */}
-          <SectionCard title="10. Imaging & Document Upload">
+          {/* 11. Imaging & Document Upload */}
+          <SectionCard title="11. Imaging & Document Upload">
             <div className="space-y-4">
               {uploadedDocs.length > 0 ? (
                 <div className="space-y-2">
@@ -7693,9 +7780,9 @@ const hf = forwardRef(function hf(
             </div>
           </SectionCard>
 
-          {/* 11. Follow-up Assessment Section */}
+          {/* 12. Follow-up Assessment Section */}
           <FollowupAssessmentForm
-            title="11. Follow-up Assessment"
+            title="12. Follow-up Assessment"
             ref={followupAssessmentRef}
             initialData={followupAssessment}
             onChange={(data) => setFollowupAssessment(data)}

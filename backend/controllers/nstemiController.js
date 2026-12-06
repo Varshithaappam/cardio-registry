@@ -293,14 +293,15 @@ async function createNstemiRecord(req, res) {
     reqAdmin.input('prior_ptca', sql.NVarChar(7), strVal('prior_ptca'));
     reqAdmin.input('prior_cabg', sql.NVarChar(7), strVal('prior_cabg'));
     reqAdmin.input('other_background', sql.VarChar(255), val('other_background'));
+    reqAdmin.input('insurance_mode', sql.NVarChar(50), val('insurance_mode'));
 
     await reqAdmin.query(`
       INSERT INTO [nstemi_administrative] (
         [nstemi_id], [hypertension], [diabetes], [smoking], [renal_failure], [copd], [cva],
-        [prior_acs], [prior_ptca], [prior_cabg], [other_background]
+        [prior_acs], [prior_ptca], [prior_cabg], [other_background], [insurance_mode]
       ) VALUES (
         @nstemi_id, @hypertension, @diabetes, @smoking, @renal_failure, @copd, @cva,
-        @prior_acs, @prior_ptca, @prior_cabg, @other_background
+        @prior_acs, @prior_ptca, @prior_cabg, @other_background, @insurance_mode
       );
     `);
 
@@ -1316,6 +1317,7 @@ async function updateNstemiRecord(req, res) {
     reqAdmin.input('prior_ptca', sql.NVarChar(7), strVal('prior_ptca'));
     reqAdmin.input('prior_cabg', sql.NVarChar(7), strVal('prior_cabg'));
     reqAdmin.input('other_background', sql.VarChar(255), val('other_background'));
+    reqAdmin.input('insurance_mode', sql.NVarChar(50), val('insurance_mode'));
     await reqAdmin.query(`
       UPDATE [nstemi_administrative]
       SET [hypertension] = @hypertension,
@@ -1328,6 +1330,7 @@ async function updateNstemiRecord(req, res) {
           [prior_ptca] = @prior_ptca,
           [prior_cabg] = @prior_cabg,
           [other_background] = @other_background,
+          [insurance_mode] = @insurance_mode,
           [updated_at] = GETDATE()
       WHERE [nstemi_id] = @nstemi_id;
     `);

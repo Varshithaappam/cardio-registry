@@ -329,14 +329,15 @@ async function createStemiRecord(req, res) {
     reqAdmin.input('prior_ptca', sql.NVarChar(7), getStr('prior_ptca'));
     reqAdmin.input('prior_cabg', sql.NVarChar(7), getStr('prior_cabg'));
     reqAdmin.input('other_background', sql.VarChar(255), getVal('other_background'));
+    reqAdmin.input('insurance_mode', sql.NVarChar(50), getVal('insurance_mode'));
 
     await reqAdmin.query(`
       INSERT INTO [stemi_administrative] (
         [stemi_id], [hypertension], [diabetes], [smoking], [renal_failure], [copd], [cva],
-        [prior_acs], [prior_ptca], [prior_cabg], [other_background], [created_at], [updated_at]
+        [prior_acs], [prior_ptca], [prior_cabg], [other_background], [insurance_mode], [created_at], [updated_at]
       ) VALUES (
         @stemi_id, @hypertension, @diabetes, @smoking, @renal_failure, @copd, @cva,
-        @prior_acs, @prior_ptca, @prior_cabg, @other_background, GETDATE(), GETDATE()
+        @prior_acs, @prior_ptca, @prior_cabg, @other_background, @insurance_mode, GETDATE(), GETDATE()
       );
     `);
 
@@ -1286,13 +1287,14 @@ async function updateStemiRecord(req, res) {
     reqAdmin.input('prior_ptca', sql.NVarChar(7), getStr('prior_ptca'));
     reqAdmin.input('prior_cabg', sql.NVarChar(7), getStr('prior_cabg'));
     reqAdmin.input('other_background', sql.VarChar(255), getVal('other_background'));
+    reqAdmin.input('insurance_mode', sql.NVarChar(50), getVal('insurance_mode'));
 
     await reqAdmin.query(`
       UPDATE [stemi_administrative]
       SET [hypertension] = @hypertension, [diabetes] = @diabetes, [smoking] = @smoking,
           [renal_failure] = @renal_failure, [copd] = @copd, [cva] = @cva,
           [prior_acs] = @prior_acs, [prior_ptca] = @prior_ptca, [prior_cabg] = @prior_cabg,
-          [other_background] = @other_background, [updated_at] = GETDATE()
+          [other_background] = @other_background, [insurance_mode] = @insurance_mode, [updated_at] = GETDATE()
       WHERE [stemi_id] = @stemi_id;
     `);
 

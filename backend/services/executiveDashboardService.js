@@ -68,7 +68,7 @@ async function getExecutiveMetrics() {
   const nstemiTotalDeaths = nstemiInHosp;
   const totalAllCauseDeaths = hfTotalDeaths + stemiTotalDeaths + nstemiTotalDeaths;
 
-  // 2. Cost of Care (STEMI & NSTEMI Hospitalization - active non-deleted records only)
+  // 2. Cost of Care (STEMI, NSTEMI & HF Hospitalization - active non-deleted records only)
   const costQuery = `
     WITH StemiCost AS (
       SELECT 
@@ -109,32 +109,56 @@ async function getExecutiveMetrics() {
       FROM dbo.nstemi_hospitalization h
       JOIN dbo.nstemi_registry n ON n.nstemi_id = h.nstemi_id
       WHERE n.is_deleted = 0 OR n.is_deleted IS NULL
+    ),
+    HfCost AS (
+      SELECT 
+        SUM(COALESCE(h.total_cost, 
+          COALESCE(h.bed_charges, 0) + COALESCE(h.drugs_disposables_cost, 0) + COALESCE(h.package_cost, 0) +
+          COALESCE(h.laboratory_cost, 0) + COALESCE(h.non_invasive_lab_cost, 0) + COALESCE(h.consultation_cost, 0) +
+          COALESCE(h.radiology_cost, 0) + COALESCE(h.miscellaneous_cost, 0)
+        )) AS hf_cost_raw,
+        SUM(COALESCE(h.bed_charges, 0)) as bed_charges,
+        SUM(COALESCE(h.drugs_disposables_cost, 0)) as drugs_disposables_cost,
+        SUM(COALESCE(h.package_cost, 0)) as package_cost,
+        SUM(COALESCE(h.laboratory_cost, 0)) as laboratory_cost,
+        SUM(COALESCE(h.non_invasive_lab_cost, 0)) as non_invasive_lab_cost,
+        SUM(COALESCE(h.consultation_cost, 0)) as consultation_cost,
+        SUM(COALESCE(h.radiology_cost, 0)) as radiology_cost,
+        SUM(COALESCE(h.miscellaneous_cost, 0)) as miscellaneous_cost,
+        COUNT(CASE WHEN h.total_cost > 0 OR h.bed_charges > 0 OR h.drugs_disposables_cost > 0 OR h.package_cost > 0 OR h.laboratory_cost > 0 OR h.non_invasive_lab_cost > 0 OR h.consultation_cost > 0 OR h.radiology_cost > 0 OR h.miscellaneous_cost > 0 THEN 1 END) as patients_with_cost
+      FROM dbo.hf_hospitalization h
+      JOIN dbo.hf_registry hf ON hf.hf_id = h.hf_id
+      WHERE hf.is_deleted = 0 OR hf.is_deleted IS NULL
     )
     SELECT 
       COALESCE(s.stemi_cost_raw, 0) AS stemi_cost_raw,
       COALESCE(n.nstemi_cost_raw, 0) AS nstemi_cost_raw,
-      (COALESCE(s.stemi_cost_raw, 0) + COALESCE(n.nstemi_cost_raw, 0)) AS combined_cost_raw,
-      (COALESCE(s.bed_charges, 0) + COALESCE(n.bed_charges, 0)) AS total_bed_charges,
-      (COALESCE(s.drugs_disposables_cost, 0) + COALESCE(n.drugs_disposables_cost, 0)) AS total_drugs_cost,
-      (COALESCE(s.package_cost, 0) + COALESCE(n.package_cost, 0)) AS total_package_cost,
-      (COALESCE(s.laboratory_cost, 0) + COALESCE(n.laboratory_cost, 0)) AS total_lab_cost,
-      (COALESCE(s.non_invasive_lab_cost, 0) + COALESCE(n.non_invasive_lab_cost, 0)) AS total_non_invasive_cost,
-      (COALESCE(s.consultation_cost, 0) + COALESCE(n.consultation_cost, 0)) AS total_consult_cost,
-      (COALESCE(s.radiology_cost, 0) + COALESCE(n.radiology_cost, 0)) AS total_radiology_cost,
-      (COALESCE(s.miscellaneous_cost, 0) + COALESCE(n.miscellaneous_cost, 0)) AS total_misc_cost,
+      COALESCE(hf.hf_cost_raw, 0) AS hf_cost_raw,
+      (COALESCE(s.stemi_cost_raw, 0) + COALESCE(n.nstemi_cost_raw, 0) + COALESCE(hf.hf_cost_raw, 0)) AS combined_cost_raw,
+      (COALESCE(s.bed_charges, 0) + COALESCE(n.bed_charges, 0) + COALESCE(hf.bed_charges, 0)) AS total_bed_charges,
+      (COALESCE(s.drugs_disposables_cost, 0) + COALESCE(n.drugs_disposables_cost, 0) + COALESCE(hf.drugs_disposables_cost, 0)) AS total_drugs_cost,
+      (COALESCE(s.package_cost, 0) + COALESCE(n.package_cost, 0) + COALESCE(hf.package_cost, 0)) AS total_package_cost,
+      (COALESCE(s.laboratory_cost, 0) + COALESCE(n.laboratory_cost, 0) + COALESCE(hf.laboratory_cost, 0)) AS total_lab_cost,
+      (COALESCE(s.non_invasive_lab_cost, 0) + COALESCE(n.non_invasive_lab_cost, 0) + COALESCE(hf.non_invasive_lab_cost, 0)) AS total_non_invasive_cost,
+      (COALESCE(s.consultation_cost, 0) + COALESCE(n.consultation_cost, 0) + COALESCE(hf.consultation_cost, 0)) AS total_consult_cost,
+      (COALESCE(s.radiology_cost, 0) + COALESCE(n.radiology_cost, 0) + COALESCE(hf.radiology_cost, 0)) AS total_radiology_cost,
+      (COALESCE(s.miscellaneous_cost, 0) + COALESCE(n.miscellaneous_cost, 0) + COALESCE(hf.miscellaneous_cost, 0)) AS total_misc_cost,
       s.patients_with_cost AS stemi_patients_with_cost,
       n.patients_with_cost AS nstemi_patients_with_cost,
-      (COALESCE(s.patients_with_cost, 0) + COALESCE(n.patients_with_cost, 0)) AS total_patients_with_cost
-    FROM StemiCost s, NstemiCost n;
+      hf.patients_with_cost AS hf_patients_with_cost,
+      (COALESCE(s.patients_with_cost, 0) + COALESCE(n.patients_with_cost, 0) + COALESCE(hf.patients_with_cost, 0)) AS total_patients_with_cost
+    FROM StemiCost s, NstemiCost n, HfCost hf;
   `;
   const costRes = await pool.request().query(costQuery);
   const costRow = costRes.recordset[0] || {};
 
   const stemiCostRaw = Number(costRow.stemi_cost_raw || 0);
   const nstemiCostRaw = Number(costRow.nstemi_cost_raw || 0);
+  const hfCostRaw = Number(costRow.hf_cost_raw || 0);
   const combinedCostRaw = Number(costRow.combined_cost_raw || 0);
   const stemiCostCount = Number(costRow.stemi_patients_with_cost || 0);
   const nstemiCostCount = Number(costRow.nstemi_patients_with_cost || 0);
+  const hfCostCount = Number(costRow.hf_patients_with_cost || 0);
   const costDenom = Number(costRow.total_patients_with_cost || 1) || 1;
 
   const formatCr = (val) => {
@@ -215,14 +239,29 @@ async function getExecutiveMetrics() {
   const timeRes = await pool.request().query(timelinessQuery);
   const timeRow = timeRes.recordset[0] || {};
 
-  // 5. Cost by Payer from hf_administrative.insurance_mode
+  // 5. Cost by Payer across HF, STEMI & NSTEMI administrative insurance_mode (active records)
   const payerQuery = `
-    SELECT 
-      COALESCE(NULLIF(LTRIM(RTRIM(insurance_mode)), ''), 'Direct / Cash') AS mode,
-      COUNT(*) AS cnt
-    FROM dbo.hf_administrative
-    WHERE insurance_mode IS NOT NULL AND LTRIM(RTRIM(insurance_mode)) <> ''
-    GROUP BY COALESCE(NULLIF(LTRIM(RTRIM(insurance_mode)), ''), 'Direct / Cash');
+    SELECT mode, COUNT(*) AS cnt
+    FROM (
+      SELECT COALESCE(NULLIF(LTRIM(RTRIM(ha.insurance_mode)), ''), 'Direct / Cash') AS mode
+      FROM dbo.hf_administrative ha
+      JOIN dbo.hf_registry hr ON hr.hf_id = ha.hf_id
+      WHERE (hr.is_deleted = 0 OR hr.is_deleted IS NULL)
+        AND ha.insurance_mode IS NOT NULL AND LTRIM(RTRIM(ha.insurance_mode)) <> ''
+      UNION ALL
+      SELECT COALESCE(NULLIF(LTRIM(RTRIM(sa.insurance_mode)), ''), 'Direct / Cash') AS mode
+      FROM dbo.stemi_administrative sa
+      JOIN dbo.stemi_registry sr ON sr.stemi_id = sa.stemi_id
+      WHERE (sr.is_deleted = 0 OR sr.is_deleted IS NULL)
+        AND sa.insurance_mode IS NOT NULL AND LTRIM(RTRIM(sa.insurance_mode)) <> ''
+      UNION ALL
+      SELECT COALESCE(NULLIF(LTRIM(RTRIM(na.insurance_mode)), ''), 'Direct / Cash') AS mode
+      FROM dbo.nstemi_administrative na
+      JOIN dbo.nstemi_registry nr ON nr.nstemi_id = na.nstemi_id
+      WHERE (nr.is_deleted = 0 OR nr.is_deleted IS NULL)
+        AND na.insurance_mode IS NOT NULL AND LTRIM(RTRIM(na.insurance_mode)) <> ''
+    ) all_payers
+    GROUP BY mode;
   `;
   const payerRes = await pool.request().query(payerQuery);
   let govCnt = 0, insCnt = 0, aroCnt = 0, directCnt = 0;
@@ -260,6 +299,7 @@ async function getExecutiveMetrics() {
   const totalCumulativeCost = costBreakdown.reduce((s, item) => s + item.totalAmount, 0);
   const stemiAvgCost = stemiCostCount > 0 ? Math.round(stemiCostRaw / stemiCostCount) : 0;
   const nstemiAvgCost = nstemiCostCount > 0 ? Math.round(nstemiCostRaw / nstemiCostCount) : 0;
+  const hfAvgCost = hfCostCount > 0 ? Math.round(hfCostRaw / hfCostCount) : 0;
 
   // 6b. Visual Cost Component Composition (Cath Lab vs Drugs vs Beds vs Labs vs Other)
   const cathLabTotal = Number(costRow.total_package_cost || 0);
@@ -323,12 +363,14 @@ async function getExecutiveMetrics() {
       t.vessel_lad, t.vessel_rca, t.vessel_lcx, t.vessel_lmca,
       ca.timi_total_score,
       COALESCE(
+        NULLIF(NULLIF(LTRIM(RTRIM(sa.insurance_mode)), ''), 'Unknown'),
         NULLIF(NULLIF(LTRIM(RTRIM(p.insurance_mode)), ''), 'Unknown'),
         (SELECT TOP 1 ha.insurance_mode FROM dbo.hf_registry hr JOIN dbo.hf_administrative ha ON hr.hf_id = ha.hf_id WHERE hr.reg_patient_id = s.reg_patient_id AND (hr.is_deleted = 0 OR hr.is_deleted IS NULL) AND ha.insurance_mode IS NOT NULL AND LTRIM(RTRIM(ha.insurance_mode)) <> '' ORDER BY hr.hf_id DESC),
         'Direct / Cash'
       ) AS payer_mode
     FROM dbo.stemi_registry s
     JOIN dbo.stemi_hospitalization h ON s.stemi_id = h.stemi_id
+    LEFT JOIN dbo.stemi_administrative sa ON s.stemi_id = sa.stemi_id
     LEFT JOIN dbo.stemi_treatment_strategy t ON s.stemi_id = t.stemi_id
     LEFT JOIN dbo.stemi_clinical_assessment ca ON s.stemi_id = ca.stemi_id
     LEFT JOIN dbo.patient_demographics p ON s.reg_patient_id = p.reg_patient_id
@@ -350,12 +392,14 @@ async function getExecutiveMetrics() {
       t.vessel_lad, t.vessel_rca, t.vessel_lcx, t.vessel_lmca,
       ca.timi_total_score,
       COALESCE(
+        NULLIF(NULLIF(LTRIM(RTRIM(na.insurance_mode)), ''), 'Unknown'),
         NULLIF(NULLIF(LTRIM(RTRIM(p.insurance_mode)), ''), 'Unknown'),
         (SELECT TOP 1 ha.insurance_mode FROM dbo.hf_registry hr JOIN dbo.hf_administrative ha ON hr.hf_id = ha.hf_id WHERE hr.reg_patient_id = n.reg_patient_id AND (hr.is_deleted = 0 OR hr.is_deleted IS NULL) AND ha.insurance_mode IS NOT NULL AND LTRIM(RTRIM(ha.insurance_mode)) <> '' ORDER BY hr.hf_id DESC),
         'Direct / Cash'
       ) AS payer_mode
     FROM dbo.nstemi_registry n
     JOIN dbo.nstemi_hospitalization h ON n.nstemi_id = h.nstemi_id
+    LEFT JOIN dbo.nstemi_administrative na ON n.nstemi_id = na.nstemi_id
     LEFT JOIN dbo.nstemi_treatment_strategy t ON n.nstemi_id = t.nstemi_id
     LEFT JOIN dbo.nstemi_clinical_assessment ca ON n.nstemi_id = ca.nstemi_id
     LEFT JOIN dbo.patient_demographics p ON n.reg_patient_id = p.reg_patient_id
@@ -364,6 +408,272 @@ async function getExecutiveMetrics() {
   `;
   const acsFinRes = await pool.request().query(acsFinancialQuery);
   const acsFinRows = acsFinRes.recordset || [];
+
+  const hfFinancialQuery = `
+    SELECT
+      'HF' AS registry,
+      hr.hf_id AS record_id,
+      hr.reg_patient_id,
+      COALESCE(h.total_cost,
+        COALESCE(h.bed_charges, 0) + COALESCE(h.drugs_disposables_cost, 0) + COALESCE(h.package_cost, 0) +
+        COALESCE(h.laboratory_cost, 0) + COALESCE(h.non_invasive_lab_cost, 0) + COALESCE(h.consultation_cost, 0) +
+        COALESCE(h.radiology_cost, 0) + COALESCE(h.miscellaneous_cost, 0)
+      ) AS total_cost,
+      COALESCE(h.bed_charges, 0) AS bed_charges,
+      COALESCE(h.drugs_disposables_cost, 0) AS drugs_disposables_cost,
+      COALESCE(h.package_cost, 0) AS package_cost,
+      COALESCE(h.laboratory_cost, 0) AS laboratory_cost,
+      COALESCE(h.non_invasive_lab_cost, 0) AS non_invasive_lab_cost,
+      COALESCE(h.consultation_cost, 0) AS consultation_cost,
+      COALESCE(h.radiology_cost, 0) AS radiology_cost,
+      COALESCE(h.miscellaneous_cost, 0) AS miscellaneous_cost,
+      ha.visit_type,
+      ha.hospitalization_days,
+      ha.visit_date,
+      ha.discharge_date,
+      fa.hfref,
+      fa.hfpef,
+      fa.nyha_class_1,
+      fa.nyha_class_2,
+      fa.nyha_class_3,
+      fa.nyha_class_4,
+      fa.mace_hospitalization,
+      fa.mace_stroke,
+      fa.mace_major_bleed,
+      fa.mace_severe_arrhythmia,
+      fa.mace_major_procedure,
+      fa.mace_death,
+      dt.current_device_none,
+      dt.current_crt_p,
+      dt.current_crt_d,
+      dt.current_icd_sc,
+      dt.current_icd_dc,
+      dt.current_dual_chamber_pacemaker,
+      dt.current_single_chamber_pacemaker,
+      dt.current_device_other,
+      e.hf_type AS eval_hf_type,
+      e.nyha_class AS eval_nyha_class,
+      e.ef_percent AS eval_ef_percent,
+      e.adherence_bracket,
+      COALESCE(
+        NULLIF(NULLIF(LTRIM(RTRIM(ha.insurance_mode)), ''), 'Unknown'),
+        NULLIF(NULLIF(LTRIM(RTRIM(p.insurance_mode)), ''), 'Unknown'),
+        'Direct / Cash'
+      ) AS payer_mode
+    FROM dbo.hf_registry hr
+    JOIN dbo.hf_hospitalization h ON hr.hf_id = h.hf_id
+    LEFT JOIN dbo.hf_administrative ha ON hr.hf_id = ha.hf_id
+    LEFT JOIN dbo.hf_final_clinical_assessment fa ON hr.hf_id = fa.hf_id
+    LEFT JOIN dbo.hf_device_therapy dt ON hr.hf_id = dt.hf_id
+    LEFT JOIN dbo.hf_gdmt_evaluation e ON hr.hf_id = e.hf_id
+    LEFT JOIN dbo.patient_demographics p ON hr.reg_patient_id = p.reg_patient_id
+    WHERE (hr.is_deleted = 0 OR hr.is_deleted IS NULL)
+      AND COALESCE(h.total_cost,
+        COALESCE(h.bed_charges, 0) + COALESCE(h.drugs_disposables_cost, 0) + COALESCE(h.package_cost, 0) +
+        COALESCE(h.laboratory_cost, 0) + COALESCE(h.non_invasive_lab_cost, 0) + COALESCE(h.consultation_cost, 0) +
+        COALESCE(h.radiology_cost, 0) + COALESCE(h.miscellaneous_cost, 0)
+      ) > 0;
+  `;
+  const hfFinRes = await pool.request().query(hfFinancialQuery);
+  const hfFinRows = hfFinRes.recordset || [];
+
+  // HF Financial Intelligence Aggregations (4 HF-Specific Graphs)
+  const hfTotalSpend = hfFinRows.reduce((s, r) => s + Number(r.total_cost || 0), 0);
+  const hfBilledCount = hfFinRows.length;
+  const hfAvgSpend = hfBilledCount > 0 ? Math.round(hfTotalSpend / hfBilledCount) : 0;
+
+  let hfDrugsSum = 0, hfBedsSum = 0, hfLabsSum = 0, hfPkgSum = 0, hfOtherSum = 0;
+  let hfIpSum = 0, hfIpCount = 0, hfIpDaysSum = 0, hfIpDaysCount = 0;
+  let hfOpSum = 0, hfOpCount = 0;
+
+  const nyhaMap = {
+    'NYHA I': { hfrefSum: 0, hfrefCount: 0, hfpefSum: 0, hfpefCount: 0, sum: 0, count: 0 },
+    'NYHA II': { hfrefSum: 0, hfrefCount: 0, hfpefSum: 0, hfpefCount: 0, sum: 0, count: 0 },
+    'NYHA III': { hfrefSum: 0, hfrefCount: 0, hfpefSum: 0, hfpefCount: 0, sum: 0, count: 0 },
+    'NYHA IV': { hfrefSum: 0, hfrefCount: 0, hfpefSum: 0, hfpefCount: 0, sum: 0, count: 0 }
+  };
+
+  const deviceBuckets = {
+    'Medical Therapy Only': { sum: 0, count: 0, color: '#0d9488' },
+    'Pacemaker (Single/Dual)': { sum: 0, count: 0, color: '#0284c7' },
+    'ICD (Single/Dual)': { sum: 0, count: 0, color: '#4f46e5' },
+    'CRT-P / CRT-D': { sum: 0, count: 0, color: '#6366f1' },
+    'MACE Complicated Stay': { sum: 0, count: 0, color: '#e11d48' }
+  };
+  let hfAnyDeviceSum = 0, hfAnyDeviceCount = 0, hfNonMaceSum = 0, hfNonMaceCount = 0;
+
+  const gdmtBrackets = [
+    { bracket: '0.0%', color: '#e11d48' },
+    { bracket: '16.7%', color: '#f43f5e' },
+    { bracket: '33.3%', color: '#ea580c' },
+    { bracket: '50.0%', color: '#d97706' },
+    { bracket: '66.7%', color: '#ca8a04' },
+    { bracket: '83.3%', color: '#0d9488' },
+    { bracket: '100.0%', color: '#059669' }
+  ];
+  const gdmtMap = Object.fromEntries(gdmtBrackets.map(b => [b.bracket, { sum: 0, count: 0, color: b.color }]));
+
+  const isFlagYes = (v) => v === 'Yes' || v === '1' || v === 1 || v === true;
+
+  hfFinRows.forEach(r => {
+    const cost = Number(r.total_cost || 0);
+    if (cost <= 0) return;
+
+    hfDrugsSum += Number(r.drugs_disposables_cost || 0);
+    hfBedsSum += Number(r.bed_charges || 0);
+    hfLabsSum += Number(r.laboratory_cost || 0) + Number(r.non_invasive_lab_cost || 0);
+    hfPkgSum += Number(r.package_cost || 0);
+    hfOtherSum += Number(r.consultation_cost || 0) + Number(r.radiology_cost || 0) + Number(r.miscellaneous_cost || 0);
+
+    const vt = String(r.visit_type || '').trim().toUpperCase();
+    if (vt === 'OP' || vt === 'OUTPATIENT') {
+      hfOpSum += cost;
+      hfOpCount++;
+    } else {
+      hfIpSum += cost;
+      hfIpCount++;
+      let stayDays = r.hospitalization_days != null ? Number(r.hospitalization_days) : null;
+      if ((stayDays === null || isNaN(stayDays) || stayDays <= 0) && r.visit_date && r.discharge_date) {
+        const diff = (new Date(r.discharge_date) - new Date(r.visit_date)) / (1000 * 60 * 60 * 24);
+        if (diff >= 0 && Number.isFinite(diff)) stayDays = Math.max(1, Math.round(diff));
+      }
+      if (stayDays !== null && !isNaN(stayDays) && stayDays > 0) {
+        hfIpDaysSum += stayDays;
+        hfIpDaysCount++;
+      }
+    }
+
+    // NYHA & Phenotype stratification
+    let nyhaKey = null;
+    if (isFlagYes(r.nyha_class_4)) nyhaKey = 'NYHA IV';
+    else if (isFlagYes(r.nyha_class_3)) nyhaKey = 'NYHA III';
+    else if (isFlagYes(r.nyha_class_2)) nyhaKey = 'NYHA II';
+    else if (isFlagYes(r.nyha_class_1)) nyhaKey = 'NYHA I';
+    else if (r.eval_nyha_class) {
+      const nc = String(r.eval_nyha_class).toUpperCase();
+      if (nc.includes('IV') || nc.includes('4')) nyhaKey = 'NYHA IV';
+      else if (nc.includes('III') || nc.includes('3')) nyhaKey = 'NYHA III';
+      else if (nc.includes('II') || nc.includes('2')) nyhaKey = 'NYHA II';
+      else if (nc.includes('I') || nc.includes('1')) nyhaKey = 'NYHA I';
+    }
+
+    if (nyhaKey && nyhaMap[nyhaKey]) {
+      const nB = nyhaMap[nyhaKey];
+      nB.sum += cost;
+      nB.count++;
+      const isHfref = isFlagYes(r.hfref) || r.eval_hf_type === 'HFrEF' || (r.eval_ef_percent != null && Number(r.eval_ef_percent) < 40);
+      const isHfpef = !isHfref && (isFlagYes(r.hfpef) || r.eval_hf_type === 'HFpEF' || (r.eval_ef_percent != null && Number(r.eval_ef_percent) >= 50));
+      if (isHfref) {
+        nB.hfrefSum += cost;
+        nB.hfrefCount++;
+      } else if (isHfpef) {
+        nB.hfpefSum += cost;
+        nB.hfpefCount++;
+      }
+    }
+
+    // Device & MACE stratification
+    const hasCrt = isFlagYes(r.current_crt_d) || isFlagYes(r.current_crt_p);
+    const hasIcd = isFlagYes(r.current_icd_dc) || isFlagYes(r.current_icd_sc);
+    const hasPace = isFlagYes(r.current_dual_chamber_pacemaker) || isFlagYes(r.current_single_chamber_pacemaker);
+    if (hasCrt) {
+      deviceBuckets['CRT-P / CRT-D'].sum += cost;
+      deviceBuckets['CRT-P / CRT-D'].count++;
+      hfAnyDeviceSum += cost;
+      hfAnyDeviceCount++;
+    } else if (hasIcd) {
+      deviceBuckets['ICD (Single/Dual)'].sum += cost;
+      deviceBuckets['ICD (Single/Dual)'].count++;
+      hfAnyDeviceSum += cost;
+      hfAnyDeviceCount++;
+    } else if (hasPace) {
+      deviceBuckets['Pacemaker (Single/Dual)'].sum += cost;
+      deviceBuckets['Pacemaker (Single/Dual)'].count++;
+      hfAnyDeviceSum += cost;
+      hfAnyDeviceCount++;
+    } else {
+      deviceBuckets['Medical Therapy Only'].sum += cost;
+      deviceBuckets['Medical Therapy Only'].count++;
+    }
+
+    const hasMace = isFlagYes(r.mace_hospitalization) || isFlagYes(r.mace_stroke) || isFlagYes(r.mace_major_bleed) ||
+      isFlagYes(r.mace_severe_arrhythmia) || isFlagYes(r.mace_major_procedure) || isFlagYes(r.mace_death);
+    if (hasMace) {
+      deviceBuckets['MACE Complicated Stay'].sum += cost;
+      deviceBuckets['MACE Complicated Stay'].count++;
+    } else {
+      hfNonMaceSum += cost;
+      hfNonMaceCount++;
+    }
+
+    const gKey = String(r.adherence_bracket || '').trim();
+    if (gdmtMap[gKey]) {
+      gdmtMap[gKey].sum += cost;
+      gdmtMap[gKey].count++;
+    }
+  });
+
+  const hfCompSum = (hfDrugsSum + hfBedsSum + hfLabsSum + hfPkgSum + hfOtherSum) || 1;
+  const hfFinancial = {
+    summary: {
+      billedCount: hfBilledCount,
+      totalSpend: hfTotalSpend,
+      avgCost: hfAvgSpend,
+      ipCount: hfIpCount,
+      ipAvgCost: hfIpCount > 0 ? Math.round(hfIpSum / hfIpCount) : 0,
+      ipAvgStayDays: hfIpDaysCount > 0 ? Number((hfIpDaysSum / hfIpDaysCount).toFixed(1)) : 0,
+      opCount: hfOpCount,
+      opAvgCost: hfOpCount > 0 ? Math.round(hfOpSum / hfOpCount) : 0
+    },
+    costBreakdown: [
+      { name: 'Drugs & Disposables', amount: hfDrugsSum, percent: Number(((hfDrugsSum / hfCompSum) * 100).toFixed(1)), color: '#2563eb' },
+      { name: 'Bed Charges', amount: hfBedsSum, percent: Number(((hfBedsSum / hfCompSum) * 100).toFixed(1)), color: '#0d9488' },
+      { name: 'Labs & Non-Invasive Echo', amount: hfLabsSum, percent: Number(((hfLabsSum / hfCompSum) * 100).toFixed(1)), color: '#7c3aed' },
+      { name: 'Packages / Device Prep', amount: hfPkgSum, percent: Number(((hfPkgSum / hfCompSum) * 100).toFixed(1)), color: '#d97706' },
+      { name: 'Consults / Radiology / Misc', amount: hfOtherSum, percent: Number(((hfOtherSum / hfCompSum) * 100).toFixed(1)), color: '#64748b' }
+    ],
+    costByNyhaAndPhenotype: Object.entries(nyhaMap).map(([tier, b]) => ({
+      tier,
+      count: b.count,
+      avgCost: b.count > 0 ? Math.round(b.sum / b.count) : 0,
+      hfrefAvgCost: b.hfrefCount > 0 ? Math.round(b.hfrefSum / b.hfrefCount) : 0,
+      hfrefCount: b.hfrefCount,
+      hfpefAvgCost: b.hfpefCount > 0 ? Math.round(b.hfpefSum / b.hfpefCount) : 0,
+      hfpefCount: b.hfpefCount,
+      totalCost: b.sum
+    })),
+    costByDeviceAndMace: {
+      bars: Object.entries(deviceBuckets).map(([category, b]) => ({
+        category,
+        avgCost: b.count > 0 ? Math.round(b.sum / b.count) : 0,
+        count: b.count,
+        totalCost: b.sum,
+        color: b.color
+      })),
+      deviceCohortAvg: hfAnyDeviceCount > 0 ? Math.round(hfAnyDeviceSum / hfAnyDeviceCount) : 0,
+      deviceCohortCount: hfAnyDeviceCount,
+      nonDeviceAvg: deviceBuckets['Medical Therapy Only'].count > 0
+        ? Math.round(deviceBuckets['Medical Therapy Only'].sum / deviceBuckets['Medical Therapy Only'].count)
+        : 0,
+      nonDeviceCount: deviceBuckets['Medical Therapy Only'].count,
+      maceAvgCost: deviceBuckets['MACE Complicated Stay'].count > 0
+        ? Math.round(deviceBuckets['MACE Complicated Stay'].sum / deviceBuckets['MACE Complicated Stay'].count)
+        : 0,
+      maceMultiplier: (hfNonMaceCount > 0 && deviceBuckets['MACE Complicated Stay'].count > 0 && (hfNonMaceSum / hfNonMaceCount) > 0)
+        ? Number(((deviceBuckets['MACE Complicated Stay'].sum / deviceBuckets['MACE Complicated Stay'].count) / (hfNonMaceSum / hfNonMaceCount)).toFixed(1))
+        : 0
+    },
+    costByGdmtAdherence: gdmtBrackets.map(b => {
+      const item = gdmtMap[b.bracket];
+      return {
+        bracket: b.bracket,
+        avgCost: item.count > 0 ? Math.round(item.sum / item.count) : 0,
+        count: item.count,
+        totalCost: item.sum,
+        color: b.color
+      };
+    })
+  };
 
   const isYesVal = v => v === 'Yes' || v === '1' || v === 1 || v === true;
 
@@ -459,7 +769,7 @@ async function getExecutiveMetrics() {
     };
   });
 
-  // Graph 4: Average Cost & Revenue Realization by Payer Scheme (Insurance vs Arogyasree vs Govt vs Cash)
+  // Graph 4: Average Cost & Revenue Realization by Payer Scheme (All 3 Registries: HF, STEMI, NSTEMI)
   const payerSchemeBuckets = {
     Insurance: { sum: 0, count: 0, color: '#2563eb' },
     Arogyasree: { sum: 0, count: 0, color: '#0d9488' },
@@ -467,7 +777,7 @@ async function getExecutiveMetrics() {
     Cash: { sum: 0, count: 0, color: '#64748b' }
   };
 
-  acsFinRows.forEach(r => {
+  [...acsFinRows, ...hfFinRows].forEach(r => {
     const cost = Number(r.total_cost || 0);
     if (cost <= 0) return;
     const m = String(r.payer_mode || '').trim().toLowerCase();
@@ -1125,11 +1435,12 @@ async function getExecutiveMetrics() {
       SELECT 'HF' as reg, MONTH(ha.visit_date) as m, 
              CASE WHEN e.is_death = 1 OR fa.mace_death IN ('Yes', '1') THEN 1 ELSE 0 END as death_any,
              CASE WHEN fa.death_hospital IN ('Yes', '1') THEN 1 ELSE 0 END as death_hosp,
-             NULL as d2b, NULL as d2n, NULL as cost
+             NULL as d2b, NULL as d2n, hh.total_cost as cost
       FROM dbo.hf_registry hr
       JOIN dbo.hf_administrative ha ON ha.hf_id = hr.hf_id
       LEFT JOIN dbo.hf_gdmt_evaluation e ON e.hf_id = hr.hf_id
       LEFT JOIN dbo.hf_final_clinical_assessment fa ON fa.hf_id = hr.hf_id
+      LEFT JOIN dbo.hf_hospitalization hh ON hh.hf_id = hr.hf_id
       WHERE ha.visit_date IS NOT NULL AND (hr.is_deleted = 0 OR hr.is_deleted IS NULL)
       UNION ALL
       SELECT 'STEMI' as reg, MONTH(s.admission_date) as m,
@@ -1162,7 +1473,8 @@ async function getExecutiveMetrics() {
       ROUND(AVG(CASE WHEN d2b > 0 THEN CAST(d2b AS FLOAT) END), 0) as D2B,
       ROUND(AVG(CASE WHEN d2n > 0 THEN CAST(d2n AS FLOAT) END), 0) as D2N,
       ROUND(AVG(CASE WHEN reg = 'STEMI' AND cost > 0 THEN CAST(cost AS FLOAT) END), 0) as CostSTEMI,
-      ROUND(AVG(CASE WHEN reg = 'NSTEMI' AND cost > 0 THEN CAST(cost AS FLOAT) END), 0) as CostNSTEMI
+      ROUND(AVG(CASE WHEN reg = 'NSTEMI' AND cost > 0 THEN CAST(cost AS FLOAT) END), 0) as CostNSTEMI,
+      ROUND(AVG(CASE WHEN reg = 'HF' AND cost > 0 THEN CAST(cost AS FLOAT) END), 0) as CostHF
     FROM AllAdmissions
     GROUP BY m;
   `;
@@ -1187,7 +1499,8 @@ async function getExecutiveMetrics() {
         D2B: null,
         D2N: null,
         CostSTEMI: null,
-        CostNSTEMI: null
+        CostNSTEMI: null,
+        CostHF: null
       };
     }
     return {
@@ -1200,7 +1513,8 @@ async function getExecutiveMetrics() {
       D2B: r.D2B !== null ? Number(r.D2B) : null,
       D2N: r.D2N !== null ? Number(r.D2N) : null,
       CostSTEMI: r.CostSTEMI !== null ? Number(r.CostSTEMI) : null,
-      CostNSTEMI: r.CostNSTEMI !== null ? Number(r.CostNSTEMI) : null
+      CostNSTEMI: r.CostNSTEMI !== null ? Number(r.CostNSTEMI) : null,
+      CostHF: r.CostHF !== null ? Number(r.CostHF) : null
     };
   });
 
@@ -1321,13 +1635,16 @@ async function getExecutiveMetrics() {
       combinedCostDisplay: formatCr(combinedCostRaw),
       stemiCostDisplay: formatCr(stemiCostRaw),
       nstemiCostDisplay: formatCr(nstemiCostRaw),
+      hfCostDisplay: formatCr(hfCostRaw),
       combinedCostRaw,
       stemiCostRaw,
       nstemiCostRaw,
+      hfCostRaw,
       totalCumulativeCost,
       totalCostPerAdmission,
       stemiAvgCost,
       nstemiAvgCost,
+      hfAvgCost,
 
       // Stay
       combinedStayAvg: stayRow.combined_alos !== null ? `${Number(stayRow.combined_alos).toFixed(1)} days` : '6.8 days',
@@ -1367,6 +1684,10 @@ async function getExecutiveMetrics() {
     totalCumulativeCost,
     averageCostByStrategy,
     costByPayer,
+    hfFinancial: {
+      ...hfFinancial,
+      monthlyCostTrend: monthlyTrends.map(m => ({ month: m.month, CostHF: m.CostHF }))
+    },
     detailedStayStats: {
       iccuHours: stayRow.avg_iccu_hours !== null ? `${Number(stayRow.avg_iccu_hours)} hours` : '38 hours',
       stepdownHours: stayRow.avg_stepdown_hours !== null ? `${Number(stayRow.avg_stepdown_hours)} hours` : '24 hours',

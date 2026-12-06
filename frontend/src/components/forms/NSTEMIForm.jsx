@@ -8,6 +8,7 @@ import NoteInput from './common/NoteInput';
 import { sanitizeDecimal, sanitizePercentage, sanitizeACSNo, handlePrefixedKeyDown, handlePrefixedFocus } from '../../utils/formSanitizers';
 import { getLocalDateString } from '../../utils/dateUtils';
 import useUniqueCheck from '../../hooks/useUniqueCheck';
+import usePrimaryConsultants from '../../hooks/usePrimaryConsultants';
 
 const proceduresList = [
   { label: 'Indication for ICCU admission', key: 'appr_iccu_admission' },
@@ -189,6 +190,7 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
     primary_consultant: editingRecord?.primary_consultant || patient.primaryConsultant || '',
     admission_type: editingRecord?.admission_type ?? editingRecord?.admissionType ?? '',
     admission_reason: editingRecord?.admission_reason ?? editingRecord?.admissionReason ?? '',
+    insurance_mode: editingRecord?.insurance_mode ?? editingRecord?.insuranceMode ?? '',
 
     // Background: Yes/No/Unknown (using 'Yes' / 'No' / 'Unknown' strings)
     hypertension: editingRecord?.hypertension ?? editingRecord?.administrative?.hypertension ?? null,
@@ -479,6 +481,7 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
   });
 
   const [formErrors, setFormErrors] = useState({});
+  const { consultants: primaryConsultantOptions } = usePrimaryConsultants(formData.primary_consultant);
 
   // Calculate dynamic TIMI Score points exactly based on PDF Page 1 & 2
   const calculateTimiScore = (data) => {
@@ -616,6 +619,7 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
       setFormData((prev) => {
         const nextType = editingRecord?.admission_type ?? editingRecord?.admissionType ?? prev.admission_type ?? '';
         const nextReason = editingRecord?.admission_reason ?? editingRecord?.admissionReason ?? prev.admission_reason ?? '';
+        const nextInsuranceMode = editingRecord?.insurance_mode ?? editingRecord?.insuranceMode ?? prev.insurance_mode ?? '';
 
         const recDeath = editingRecord?.death ?? editingRecord?.outcomes?.death;
         const nextDeath = (recDeath === 'Yes' || recDeath === '1' || recDeath === 1 || recDeath === true)
@@ -630,6 +634,7 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
         if (
           prev.admission_type === nextType &&
           prev.admission_reason === nextReason &&
+          prev.insurance_mode === nextInsuranceMode &&
           prev.death === nextDeath &&
           prev.death_date === nextDeathDate
         ) {
@@ -640,6 +645,7 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
           ...prev,
           admission_type: nextType,
           admission_reason: nextReason,
+          insurance_mode: nextInsuranceMode,
           death: nextDeath,
           death_date: nextDeathDate
         };
@@ -660,6 +666,7 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
     const payload = { ...formData };
     payload.admission_type = formData.admission_type || null;
     payload.admission_reason = formData.admission_reason || null;
+    payload.insurance_mode = formData.insurance_mode || null;
     payload.death = formData.death || null;
     payload.death_date = formData.death === 'Yes' ? (formData.death_date || null) : null;
     if (!payload.acs_no || String(payload.acs_no).trim() === 'ACS.' || String(payload.acs_no).trim().length <= 4) {
@@ -851,7 +858,10 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
       ip_no: formData.ip_no,
       admission_date: getLocalDateString(),
       discharge_date: getLocalDateString(new Date(Date.now() + 5 * 24 * 3600 * 1000)),
-      primary_consultant: 'Dr. K. Sridhar (Cardiologist)',
+      primary_consultant: primaryConsultantOptions[0] || '',
+      admission_type: 'Admission',
+      admission_reason: 'Acute Coronary Syndrome',
+      insurance_mode: 'Private Insurance',
 
       hypertension: 'Yes',
       diabetes: 'Yes',
@@ -1508,13 +1518,15 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
           <div>
             <label className="form-field-label">Primary Consultant:</label>
             <select
-              value={formData.primary_consultant}
+              disabled={readOnly}
+              value={formData.primary_consultant || ''}
               onChange={(e) => handleChange('primary_consultant', e.target.value)}
               className="w-full p-2 border border-slate-300 rounded-md focus:border-orange-500 focus:ring-orange-500 focus:outline-none bg-white font-medium text-slate-900"
             >
-              <option value="Dr. K. Sridhar (Cardiologist)">Dr. K. Sridhar (Cardiologist)</option>
-              <option value="Dr. Ananth Rao">Dr. Ananth Rao</option>
-              <option value="Dr. M. Sharma">Dr. M. Sharma</option>
+              <option value="">-- Select Primary Consultant --</option>
+              {primaryConsultantOptions.map((doc) => (
+                <option key={doc} value={doc}>{doc}</option>
+              ))}
             </select>
           </div>
           <div>
@@ -1630,6 +1642,38 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                   <option value="Uncontrolled Hypertension">Uncontrolled Hypertension</option>
                 </optgroup>
               </select>
+            </div>
+          </div>
+
+          {/* Insurance / Payment Mode (Below Admission Type) */}
+          <div className="col-span-full pt-3 mt-1 border-t border-slate-100">
+            <label className="form-field-label mb-2 block">
+              Insurance / Payment Mode
+            </label>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              {['Private Insurance', 'Government Reimbursement', 'Arogyasree', 'Direct'].map((mode) => {
+                const isSelected = formData.insurance_mode === mode;
+                return (
+                  <label
+                    key={mode}
+                    className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg border cursor-pointer text-xs md:text-sm font-medium transition-all ${isSelected
+                      ? 'bg-orange-50/70 border-orange-500 text-slate-900 ring-1 ring-orange-500/20'
+                      : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                    } ${readOnly ? 'cursor-default opacity-90' : ''}`}
+                  >
+                    <input
+                      disabled={readOnly}
+                      type="radio"
+                      name="nstemi_insurance_mode"
+                      value={mode}
+                      checked={isSelected}
+                      onChange={() => handleChange('insurance_mode', mode)}
+                      className="text-orange-600 focus:ring-orange-500"
+                    />
+                    <span>{mode}</span>
+                  </label>
+                );
+              })}
             </div>
           </div>
         </div>

@@ -84,6 +84,42 @@ function processPatientAdherence(patient) {
   };
 }
 
+function extractHfFinancialFields(row) {
+  const isYes = (v) => v === 'Yes' || v === '1' || v === 1 || v === true;
+  let deviceCategory = 'Medical Therapy Only';
+  if (isYes(row.current_crt_d) || isYes(row.current_crt_p)) deviceCategory = 'CRT-P / CRT-D';
+  else if (isYes(row.current_icd_dc) || isYes(row.current_icd_sc)) deviceCategory = 'ICD (Single/Dual)';
+  else if (isYes(row.current_dual_chamber_pacemaker) || isYes(row.current_single_chamber_pacemaker)) deviceCategory = 'Pacemaker (Single/Dual)';
+
+  const hasMace = isYes(row.mace_hospitalization) || isYes(row.mace_stroke) || isYes(row.mace_major_bleed) ||
+    isYes(row.mace_severe_arrhythmia) || isYes(row.mace_major_procedure) || isYes(row.mace_death);
+
+  return {
+    visitType: row.visit_type || null,
+    visit_type: row.visit_type || null,
+    hospitalizationDays: row.hospitalization_days != null ? Number(row.hospitalization_days) : null,
+    hospitalization_days: row.hospitalization_days != null ? Number(row.hospitalization_days) : null,
+    hfref: row.hfref || null,
+    hfpef: row.hfpef || null,
+    nyha_class_1: row.nyha_class_1 || null,
+    nyha_class_2: row.nyha_class_2 || null,
+    nyha_class_3: row.nyha_class_3 || null,
+    nyha_class_4: row.nyha_class_4 || null,
+    deviceCategory,
+    hasMace,
+    bed_charges: row.bed_charges ?? null,
+    drugs_disposables_cost: row.drugs_disposables_cost ?? null,
+    package_cost: row.package_cost ?? null,
+    laboratory_cost: row.laboratory_cost ?? null,
+    non_invasive_lab_cost: row.non_invasive_lab_cost ?? null,
+    consultation_cost: row.consultation_cost ?? null,
+    radiology_cost: row.radiology_cost ?? null,
+    miscellaneous_cost: row.miscellaneous_cost ?? null,
+    total_cost: row.total_cost ?? null,
+    totalCost: row.total_cost ?? null
+  };
+}
+
 /**
  * Maps live MSSQL row to PatientRecord contract with deterministic clinical derivation
  */
@@ -327,8 +363,10 @@ function mapDbRowToPatient(row) {
     visitDate: row.visit_date,
     insuranceMode: row.insurance_mode || 'Direct',
     insurance_mode: row.insurance_mode || 'Direct',
+    rawInsuranceMode: row.insurance_mode || null,
     paymentMode: row.insurance_mode || 'Direct',
     payment_mode: row.insurance_mode || 'Direct',
+    ...extractHfFinancialFields(row),
     bloodPressureSitting: `${sbp}/${dbp}`,
     heartRate: hr,
     potassium: k,
@@ -387,6 +425,9 @@ async function getPatientsCohort(options = {}) {
           ia.history_stroke,
           ha.visit_id,
           ha.visit_date,
+          ha.discharge_date,
+          ha.visit_type,
+          ha.hospitalization_days,
           ha.insurance_mode,
           ha.treating_cardiologist,
           COALESCE(ha.treating_cardiologist, 'Dr. K. Sridhar') AS consultant_name,
@@ -395,13 +436,26 @@ async function getPatientsCohort(options = {}) {
           ha.other_admission_reason,
           ha.renal_failure AS admin_renal_failure,
           fa.renal_failure AS clinical_renal_failure,
+          fa.hfref, fa.hfpef, fa.nyha_class_1, fa.nyha_class_2, fa.nyha_class_3, fa.nyha_class_4,
+          fa.mace_hospitalization, fa.mace_stroke, fa.mace_major_bleed, fa.mace_severe_arrhythmia, fa.mace_major_procedure, fa.mace_death,
+          dt.current_device_none, dt.current_crt_p, dt.current_crt_d, dt.current_icd_sc, dt.current_icd_dc,
+          dt.current_dual_chamber_pacemaker, dt.current_single_chamber_pacemaker, dt.current_device_other,
           ia.previous_diagnosis,
           ia.systolic_bp_sitting,
           ia.diastolic_bp_sitting,
           ia.heart_rate,
           lt.potassium_result,
           lt.creatinine_result,
-          lt.hb_result
+          lt.hb_result,
+          hh.bed_charges,
+          hh.drugs_disposables_cost,
+          hh.package_cost,
+          hh.laboratory_cost,
+          hh.non_invasive_lab_cost,
+          hh.consultation_cost,
+          hh.radiology_cost,
+          hh.miscellaneous_cost,
+          hh.total_cost
         FROM dbo.hf_gdmt_evaluation e
         LEFT JOIN dbo.hf_registry hr ON hr.hf_id = e.hf_id
         LEFT JOIN dbo.patient_demographics p ON p.reg_patient_id = e.reg_patient_id
@@ -409,6 +463,8 @@ async function getPatientsCohort(options = {}) {
         LEFT JOIN dbo.hf_administrative ha ON ha.hf_id = e.hf_id
         LEFT JOIN dbo.hf_initial_assessment ia ON ia.hf_id = e.hf_id
         LEFT JOIN dbo.hf_lab_tests lt ON lt.hf_id = e.hf_id
+        LEFT JOIN dbo.hf_device_therapy dt ON dt.hf_id = e.hf_id
+        LEFT JOIN dbo.hf_hospitalization hh ON hh.hf_id = e.hf_id
         WHERE e.is_deleted = 0
         ORDER BY e.hf_id ASC
       `;
@@ -550,8 +606,10 @@ async function getPatientsCohort(options = {}) {
             pincode: row.pincode || '',
             insuranceMode: row.insurance_mode || 'Direct',
             insurance_mode: row.insurance_mode || 'Direct',
+            rawInsuranceMode: row.insurance_mode || null,
             paymentMode: row.insurance_mode || 'Direct',
             payment_mode: row.insurance_mode || 'Direct',
+            ...extractHfFinancialFields(row),
             prescribedDrugsSummary: activeDrugs.join(', ') || 'No GDMT Recorded on Ingest',
 
             // 6 Drug Prescribed flags (1 or 0)
@@ -645,7 +703,11 @@ async function getPatientsCohort(options = {}) {
         t1.arb_not_used_elevated_creatinine, t1.arb_not_used_hyperkalemia, t1.arb_not_used_hypotension,
         t1.spironolactone, t1.eplerenone,
         t1.aldosterone_not_used_hyperkalemia, t1.aldosterone_not_used_elevated_creatinine,
-        ha.insurance_mode
+        ha.insurance_mode, ha.visit_type, ha.hospitalization_days,
+        dt.current_device_none, dt.current_crt_p, dt.current_crt_d, dt.current_icd_sc, dt.current_icd_dc,
+        dt.current_dual_chamber_pacemaker, dt.current_single_chamber_pacemaker, dt.current_device_other,
+        hh.bed_charges, hh.drugs_disposables_cost, hh.package_cost, hh.laboratory_cost,
+        hh.non_invasive_lab_cost, hh.consultation_cost, hh.radiology_cost, hh.miscellaneous_cost, hh.total_cost
       FROM hf_registry hr
       LEFT JOIN patient_demographics p ON p.reg_patient_id = hr.reg_patient_id
       LEFT JOIN hf_administrative ha ON ha.hf_id = hr.hf_id
@@ -654,6 +716,8 @@ async function getPatientsCohort(options = {}) {
       LEFT JOIN hf_lab_tests lt ON lt.hf_id = hr.hf_id
       LEFT JOIN hf_final_clinical_assessment fa ON fa.hf_id = hr.hf_id
       LEFT JOIN hf_medical_therapy_part1 t1 ON t1.hf_id = hr.hf_id
+      LEFT JOIN dbo.hf_device_therapy dt ON dt.hf_id = hr.hf_id
+      LEFT JOIN dbo.hf_hospitalization hh ON hh.hf_id = hr.hf_id
       WHERE hr.is_deleted = 0 OR hr.is_deleted IS NULL
       ORDER BY hr.hf_id ASC
     `;

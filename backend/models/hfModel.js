@@ -212,6 +212,15 @@ async function insertHfFollowupAssessment(conn, data) {
     return insertRow(conn, 'hf_followup_assessments', data, keys);
 }
 
+async function insertHfHospitalization(conn, data) {
+    const keys = [
+        'hf_id', 'bed_charges', 'drugs_disposables_cost', 'package_cost',
+        'laboratory_cost', 'non_invasive_lab_cost', 'consultation_cost',
+        'radiology_cost', 'miscellaneous_cost', 'total_cost'
+    ];
+    return insertRow(conn, 'hf_hospitalization', data, keys);
+}
+
 module.exports = {
     insertHfRegistry,
     insertHfAdministrative,
@@ -221,6 +230,7 @@ module.exports = {
     insertHfMedicalTherapyPart2,
     insertHfMedicalTherapyPart3,
     insertHfDeviceTherapy,
+    insertHfHospitalization,
     insertHfPatientEducation,
     insertHfRecommendations,
     insertHfLabTests,

@@ -594,7 +594,7 @@ function buildFinancialAnalysisSheet(ws, metrics, cohortsSummary, filterSummary)
   addBanner(
     ws,
     'CARE HOSPITALS — FINANCIAL & RESOURCE UTILIZATION AUDIT',
-    'Hospital Billing Reconciliation, Component Cost Structure, Procedural Acuity, TIMI Risk Tier & Payer Realization',
+    'Cross-Registry Payer Realization, Heart Failure Cost Intelligence, ACS Cost Drivers & Billing Reconciliation',
     totalRecords,
     hfCount,
     stemiCount,
@@ -609,71 +609,213 @@ function buildFinancialAnalysisSheet(ws, metrics, cohortsSummary, filterSummary)
   const staySummary = metrics.stayStats || {};
   const compList = metrics.costComponentComposition || [];
   const cathShare = compList[0] || { percent: 0, amount: 0, avgAmount: 0 };
+  const hfFin = metrics.hfFinancial || null;
+  const hfSummary = hfFin?.summary || {};
 
-  // 1. FINANCIAL HEADLINE KPIS
+  // 1. FINANCIAL & RESOURCE HEADLINE KPIS
   addSectionHeader(ws, '1. FINANCIAL & RESOURCE HEADLINE KPIS', COLOR_AMBER_DARK);
   addTableHeader(ws, [
     'Financial KPI Metric',
     'Consolidated Value',
     'STEMI Breakdown',
     'NSTEMI Breakdown',
+    'Heart Failure (HF)',
     'Evaluated / Billed Scope',
     'Clinical / Revenue Interpretation',
-    '', ''
+    ''
   ], COLOR_SLATE_HEADER);
 
   const finKpis = [
     [
-      'Total Revenue / In-Hospital Spend (ACS)',
+      'Total Revenue / In-Hospital Spend',
       costStats.combinedDisplay || '₹ 0.00 Cr',
       costStats.stemiDisplay || '₹ 0.00 Cr',
       costStats.nstemiDisplay || '₹ 0.00 Cr',
-      `${costStats.billedAcsCount ?? 0} Billed of ${stemiCount + nstemiCount} ACS`,
+      costStats.hfDisplay || formatLakhOrCr(hfSummary.totalSpend || 0),
+      `${costStats.billedAcsCount ?? 0} Billed of ${totalRecords} Total`,
       'Actual billed charges from hospitalization tables',
-      '', ''
+      ''
     ],
     [
-      'Average Cost per Billed ACS Admission',
+      'Average Cost per Billed Admission',
       formatCurrency(metrics.totalCostPerAdmission ?? 0),
       formatCurrency(costStats.stemiAvgCost ?? 0),
       formatCurrency(costStats.nstemiAvgCost ?? 0),
+      formatCurrency(costStats.hfAvgCost ?? hfSummary.avgCost ?? 0),
       'Billed Admissions Only',
       'Mean hospital realization per billed encounter',
-      '', ''
+      ''
     ],
     [
       'Cath Lab & Stent Share',
       `${cathShare.percent ?? 0}%`,
       `Packages Total: ${formatLakhOrCr(cathShare.amount || 0)}`,
       `Avg / Case: ${formatCurrency(cathShare.avgAmount || 0)}`,
+      hfSummary.ipAvgCost ? `HF IP Avg: ${formatCurrency(hfSummary.ipAvgCost)}` : '—',
       `${costStats.billedAcsCount ?? 0} Billed Cases`,
       'Largest primary procedural cost driver',
-      '', ''
+      ''
     ],
     [
       'Average Length of Stay (ALOS)',
       staySummary.combinedAvg || '0.0 days',
       staySummary.stemiAvg || '0.0 d',
       staySummary.nstemiAvg || '0.0 d',
+      hfSummary.ipAvgStayDays ? `HF IP: ${hfSummary.ipAvgStayDays} d` : '—',
       `${staySummary.combinedCount ?? 0} Evaluated Stays`,
       'ICCU + Stepdown ICU + General Floor',
-      '', ''
+      ''
     ],
     [
-      'Billed vs Total ACS Admissions',
+      'Billed Coverage & Cumulative Spend',
       `${costStats.billedAcsCount ?? 0} Billed`,
-      `Total ACS Cohort: ${stemiCount + nstemiCount}`,
-      `Cumulative Spend: ${formatLakhOrCr(costStats.combinedRaw ?? 0)}`,
+      `ACS Cohort: ${stemiCount + nstemiCount}`,
+      `HF Billed: ${costStats.hfBilledCount ?? hfSummary.billedCount ?? 0} / ${hfCount}`,
+      `Combined: ${formatLakhOrCr(costStats.combinedRaw ?? 0)}`,
       filterSummary,
-      'Real-time filtered billing coverage',
-      '', ''
+      'Real-time filtered multi-registry billing coverage',
+      ''
     ]
   ];
   finKpis.forEach((r, idx) => addDataRow(ws, r, idx % 2 === 1, [1]));
   ws.addRow([]);
 
-  // 2. VISUAL COST COMPONENT COMPOSITION
-  addSectionHeader(ws, '2. COST COMPONENT COMPOSITION (CATH LAB VS LABS VS DRUGS VS BEDS)', COLOR_NAVY_DARK);
+  // 2. CROSS-REGISTRY PAYER REALIZATION & MONTHLY COST TRAJECTORY (ALL 3 REGISTRIES)
+  addSectionHeader(ws, '2. CROSS-REGISTRY PAYER REALIZATION & MONTHLY COST TRAJECTORY (HF, STEMI & NSTEMI)', COLOR_TEAL_PRIMARY);
+  addTableHeader(ws, [
+    'Payer Scheme (All 3 Registries)',
+    'Billed Cases',
+    'Average Cost / Admission (₹)',
+    'Total Revenue Realized (₹)',
+    'Total Revenue (Compact)',
+    'Revenue Share (%)',
+    'Payer Note',
+    ''
+  ], COLOR_SLATE_HEADER);
+
+  const payerSchemeRows = metrics.costAndRevenueByPayer || [];
+  payerSchemeRows.forEach((p, idx) => {
+    addDataRow(ws, [
+      p.scheme,
+      p.count ?? 0,
+      formatCurrency(p.avgCost ?? 0),
+      formatCurrency(p.totalRevenue ?? 0),
+      formatLakhOrCr(p.totalRevenue ?? 0),
+      `${p.sharePct ?? 0}%`,
+      p.scheme === 'Insurance' ? 'Private / TPA settlement' : (p.scheme === 'Arogyasree' ? 'State scheme package tariff' : (p.scheme === 'Govt' ? 'Government / CGHS / ECHS' : 'Direct / Cash self-pay')),
+      ''
+    ], idx % 2 === 1, [1]);
+  });
+  ws.addRow([]);
+
+  addTableHeader(ws, ['Payer Mix Distribution (All Registries)', 'Proportion (%)', 'Record Count', 'Reimbursement Scope', '', '', '', ''], COLOR_SLATE_HEADER);
+  const allPayerMixRows = metrics.costByPayerData || [];
+  allPayerMixRows.forEach((p, idx) => {
+    addDataRow(ws, [
+      p.name,
+      `${p.value ?? 0}%`,
+      p.count ?? 0,
+      'Combined HF, STEMI & NSTEMI administrative insurance_mode records',
+      '', '', '', ''
+    ], idx % 2 === 1, [1]);
+  });
+  ws.addRow([]);
+
+  addTableHeader(ws, ['Calendar Month', 'STEMI Avg Cost (₹)', 'NSTEMI Avg Cost (₹)', 'HF Avg Cost (₹)', 'STEMI Cases', 'NSTEMI Cases', 'HF Cases', 'Trajectory Note'], COLOR_SLATE_HEADER);
+  const months = metrics.monthlyTrends || [];
+  months.forEach((m, idx) => {
+    addDataRow(ws, [
+      m.month,
+      m.CostSTEMI != null ? formatCurrency(m.CostSTEMI) : '—',
+      m.CostNSTEMI != null ? formatCurrency(m.CostNSTEMI) : '—',
+      m.CostHF != null ? formatCurrency(m.CostHF) : '—',
+      m.STEMI ?? 0,
+      m.NSTEMI ?? 0,
+      m.HF ?? 0,
+      'Monthly average billed cost across HF, STEMI & NSTEMI'
+    ], idx % 2 === 1, [1]);
+  });
+  ws.addRow([]);
+
+  // 3. HEART FAILURE (HF) FINANCIAL INTELLIGENCE (hf_hospitalization)
+  addSectionHeader(ws, '3. HEART FAILURE (HF) FINANCIAL INTELLIGENCE (hf_hospitalization)', COLOR_TEAL_PRIMARY);
+  addTableHeader(ws, ['HF Cost Component Group', 'Total Spend (₹)', 'Total Spend (Compact)', 'Share (%)', 'Visit Type / Billing Scope', '', '', ''], COLOR_SLATE_HEADER);
+  const hfCompRows = hfFin?.costBreakdown || [];
+  hfCompRows.forEach((c, idx) => {
+    addDataRow(ws, [
+      c.name,
+      formatCurrency(c.amount ?? 0),
+      formatLakhOrCr(c.amount ?? 0),
+      `${c.percent ?? 0}%`,
+      'Heart Failure Cost of Care (hf_hospitalization)',
+      '', '', ''
+    ], idx % 2 === 1, [1]);
+  });
+  addHighlightRow(ws, [
+    'Total HF Spend & Visit Type Comparison',
+    formatCurrency(hfSummary.totalSpend ?? 0),
+    formatLakhOrCr(hfSummary.totalSpend ?? 0),
+    `${hfSummary.billedCount ?? 0} Billed Cases`,
+    `IP: ${hfSummary.ipCount ?? 0} cases (Avg ${formatCurrency(hfSummary.ipAvgCost ?? 0)}, ${hfSummary.ipAvgStayDays ?? 0}d) · OP: ${hfSummary.opCount ?? 0} cases (Avg ${formatCurrency(hfSummary.opAvgCost ?? 0)})`,
+    '', '', ''
+  ]);
+  ws.addRow([]);
+
+  addTableHeader(ws, ['GDMT Adherence Bracket (6 Pillars)', 'Billed Cases', 'Avg Spend (₹)', 'Total Spend (₹)', 'Total Spend (Compact)', 'Clinical Value Tier', '', ''], COLOR_SLATE_HEADER);
+  (hfFin?.costByGdmtAdherence || []).forEach((g, idx) => {
+    addDataRow(ws, [
+      g.bracket,
+      g.count ?? 0,
+      formatCurrency(g.avgCost ?? 0),
+      formatCurrency(g.totalCost ?? 0),
+      formatLakhOrCr(g.totalCost ?? 0),
+      '6-pillar GDMT adherence vs HF hospitalization spend',
+      '', ''
+    ], idx % 2 === 1, [1]);
+  });
+  ws.addRow([]);
+
+  addTableHeader(ws, ['HF Device Therapy & MACE Category', 'Billed Cases', 'Avg Cost (₹)', 'Total Spend (₹)', 'Total Spend (Compact)', 'Clinical Acuity Note', '', ''], COLOR_SLATE_HEADER);
+  const hfDev = hfFin?.costByDeviceAndMace || {};
+  (hfDev.bars || []).forEach((d, idx) => {
+    addDataRow(ws, [
+      d.category,
+      d.count ?? 0,
+      formatCurrency(d.avgCost ?? 0),
+      formatCurrency(d.totalCost ?? 0),
+      formatLakhOrCr(d.totalCost ?? 0),
+      d.category.includes('MACE') ? `MACE Cost Multiplier: ${hfDev.maceMultiplier ?? 0}x` : 'Device vs medical-only stratification',
+      '', ''
+    ], idx % 2 === 1, [1]);
+  });
+  addHighlightRow(ws, [
+    'HF Device & MACE Multipliers',
+    `Device Cases: ${hfDev.deviceCohortCount ?? 0}`,
+    `Device Avg: ${formatCurrency(hfDev.deviceCohortAvg ?? 0)}`,
+    `Non-Device Avg: ${formatCurrency(hfDev.nonDeviceAvg ?? 0)}`,
+    `MACE Avg: ${formatCurrency(hfDev.maceAvgCost ?? 0)}`,
+    `MACE Multiplier: ${hfDev.maceMultiplier ?? 0}x`,
+    '', ''
+  ]);
+  ws.addRow([]);
+
+  addTableHeader(ws, ['HF NYHA Severity Class', 'Billed Cases', 'Combined Avg (₹)', 'HFrEF Avg (₹)', 'HFpEF Avg (₹)', 'Total Spend (₹)', 'Total Spend (Compact)', ''], COLOR_SLATE_HEADER);
+  (hfFin?.costByNyhaAndPhenotype || []).forEach((t, idx) => {
+    addDataRow(ws, [
+      t.tier,
+      t.count ?? 0,
+      formatCurrency(t.avgCost ?? 0),
+      formatCurrency(t.hfrefAvgCost ?? 0),
+      formatCurrency(t.hfpefAvgCost ?? 0),
+      formatCurrency(t.totalCost ?? 0),
+      formatLakhOrCr(t.totalCost ?? 0),
+      ''
+    ], idx % 2 === 1, [1]);
+  });
+  ws.addRow([]);
+
+  // 4. ACS (STEMI & NSTEMI) PROCEDURAL & RISK-ADJUSTED COST DRIVERS
+  addSectionHeader(ws, '4. ACS (STEMI & NSTEMI) PROCEDURAL & RISK-ADJUSTED COST DRIVERS', COLOR_NAVY_DARK);
   addTableHeader(ws, [
     'Cost Category Group',
     'Total Amount (₹)',
@@ -702,50 +844,22 @@ function buildFinancialAnalysisSheet(ws, metrics, cohortsSummary, filterSummary)
     formatLakhOrCr(compTotal),
     formatCurrency(metrics.totalCostPerAdmission ?? 0),
     compTotal > 0 ? '100.0%' : '0.0%',
-    `${costStats.billedAcsCount ?? 0} billed ACS admissions`,
+    `${costStats.billedAcsCount ?? 0} billed admissions`,
     '', ''
   ]);
   ws.addRow([]);
 
-  // 3. DETAILED BILLING RECONCILIATION (8 COMPONENTS)
-  addSectionHeader(ws, '3. COST OF CARE BREAKDOWN (8-COMPONENT HOSPITAL BILLING RECONCILIATION)', COLOR_TEAL_PRIMARY);
-  addTableHeader(ws, [
-    'In-Hospital Cost Component',
-    'Average Cost / Billed Admission (₹)',
-    'Realized Total Spend (₹)',
-    'Total Spend (Compact)',
-    'Proportion of Total Cost (%)',
-    'Optimization Focus',
-    '', ''
-  ], COLOR_SLATE_HEADER);
+  addTableHeader(ws, ['Treatment / Reperfusion Strategy', 'STEMI Avg Cost (₹)', 'NSTEMI Avg Cost (₹)', 'Heart Failure Avg Cost (₹)', 'Economic Profile', '', '', ''], COLOR_SLATE_HEADER);
+  const stratCost = metrics.averageCostData || [];
+  const stemiC = stratCost.find(s => s.registry === 'STEMI') || { PAMI: 0, Thrombolysis: 0, Conservative: 0 };
+  const nstemiC = stratCost.find(s => s.registry === 'NSTEMI') || { PAMI: 0, Thrombolysis: 0, Conservative: 0 };
+  const hfC = stratCost.find(s => s.registry === 'HF') || { Conservative: 0 };
 
-  const costItems = metrics.costBreakdown || [];
-  const totalCostSum = costItems.reduce((acc, it) => acc + (it.totalAmount || 0), 0);
-  costItems.forEach((c, idx) => {
-    const pct = totalCostSum > 0 ? ((c.totalAmount / totalCostSum) * 100).toFixed(1) : '0.0';
-    addDataRow(ws, [
-      c.label,
-      formatCurrency(c.amount ?? 0),
-      formatCurrency(c.totalAmount ?? 0),
-      formatLakhOrCr(c.totalAmount ?? 0),
-      `${pct}%`,
-      c.label.includes('Packages') ? 'Cath-Lab stent package standardization' : (c.label.includes('Drugs') ? 'Formulary antiplatelet & inotrope protocol' : 'Standard in-patient utilization'),
-      '', ''
-    ], idx % 2 === 1, [1]);
-  });
-  addHighlightRow(ws, [
-    'Total ACS Cost',
-    formatCurrency(metrics.totalCostPerAdmission ?? 0),
-    formatCurrency(totalCostSum),
-    formatLakhOrCr(totalCostSum),
-    totalCostSum > 0 ? '100.0%' : '0.0%',
-    'Reconciled across billed ACS cases',
-    '', ''
-  ]);
+  addDataRow(ws, ['Primary PCI (PAMI)', formatCurrency(stemiC.PAMI ?? 0), formatCurrency(nstemiC.PAMI ?? 0), 'N/A', 'Cath lab interventional package + stent cost', '', '', ''], false, [1]);
+  addDataRow(ws, ['Thrombolysis Therapy', formatCurrency(stemiC.Thrombolysis ?? 0), 'N/A', 'N/A', 'Lytic drug administration & ICU monitoring', '', '', ''], true, [1]);
+  addDataRow(ws, ['Conservative Medical Care', formatCurrency(stemiC.Conservative ?? 0), formatCurrency(nstemiC.Conservative ?? 0), formatCurrency(hfC.Conservative ?? 0), 'In-patient medical stabilization & ward stay', '', '', ''], false, [1]);
   ws.addRow([]);
 
-  // 4. COST BY CULPRIT VESSEL & PROCEDURAL ACUITY
-  addSectionHeader(ws, '4. COST BY CULPRIT VESSEL & PROCEDURAL ACUITY (LAD / RCA / LCX / MULTIVESSEL)', COLOR_AMBER_DARK);
   addTableHeader(ws, [
     'Culprit Vessel / Pathway',
     'Billed Cases',
@@ -772,8 +886,6 @@ function buildFinancialAnalysisSheet(ws, metrics, cohortsSummary, filterSummary)
   });
   ws.addRow([]);
 
-  // 5. RISK-ADJUSTED COST BY TIMI RISK TIER
-  addSectionHeader(ws, '5. RISK-ADJUSTED COST BY TIMI RISK TIER (LOW VS MEDIUM VS HIGH)', COLOR_NAVY_DARK);
   addTableHeader(ws, [
     'TIMI Risk Tier',
     'Total Billed Cases',
@@ -800,80 +912,50 @@ function buildFinancialAnalysisSheet(ws, metrics, cohortsSummary, filterSummary)
   });
   ws.addRow([]);
 
-  // 6. AVERAGE COST & REVENUE REALIZATION BY PAYER SCHEME + HF PAYER MIX
-  addSectionHeader(ws, '6. PAYER SCHEME REVENUE REALIZATION (ACS BILLED) & PAYER MIX (HF)', COLOR_TEAL_PRIMARY);
+  // 5. DETAILED BILLING RECONCILIATION, STAY UTILIZATION & READMISSIONS
+  addSectionHeader(ws, '5. DETAILED BILLING RECONCILIATION, STAY UTILIZATION & READMISSIONS', COLOR_AMBER_DARK);
   addTableHeader(ws, [
-    'ACS Payer Scheme',
-    'Billed Cases',
-    'Average Cost / Admission (₹)',
-    'Total Revenue Realized (₹)',
-    'Total Revenue (Compact)',
-    'Revenue Share (%)',
-    'Payer Note',
-    ''
+    'In-Hospital Cost Component (Combined)',
+    'Average Cost / Billed Admission (₹)',
+    'Realized Total Spend (₹)',
+    'Total Spend (Compact)',
+    'Proportion of Total Cost (%)',
+    'Optimization Focus',
+    '', ''
   ], COLOR_SLATE_HEADER);
 
-  const payerSchemeRows = metrics.costAndRevenueByPayer || [];
-  payerSchemeRows.forEach((p, idx) => {
+  const costItems = metrics.costBreakdown || [];
+  const totalCostSum = costItems.reduce((acc, it) => acc + (it.totalAmount || 0), 0);
+  costItems.forEach((c, idx) => {
+    const pct = totalCostSum > 0 ? ((c.totalAmount / totalCostSum) * 100).toFixed(1) : '0.0';
     addDataRow(ws, [
-      p.scheme,
-      p.count ?? 0,
-      formatCurrency(p.avgCost ?? 0),
-      formatCurrency(p.totalRevenue ?? 0),
-      formatLakhOrCr(p.totalRevenue ?? 0),
-      `${p.sharePct ?? 0}%`,
-      p.scheme === 'Insurance' ? 'Private / TPA settlement' : (p.scheme === 'Arogyasree' ? 'State scheme package tariff' : (p.scheme === 'Govt' ? 'Government / CGHS / ECHS' : 'Direct / Cash self-pay')),
-      ''
-    ], idx % 2 === 1, [1]);
-  });
-  ws.addRow([]);
-
-  addTableHeader(ws, ['HF Administrative Payer Mix', 'HF Proportion (%)', 'HF Record Count', 'Reimbursement Note', '', '', '', ''], COLOR_SLATE_HEADER);
-  const hfPayerRows = metrics.costByPayerData || [];
-  hfPayerRows.forEach((p, idx) => {
-    addDataRow(ws, [
-      p.name,
-      `${p.value ?? 0}%`,
-      p.count ?? 0,
-      'Heart Failure administrative coverage breakdown',
-      '', '', '', ''
-    ], idx % 2 === 1, [1]);
-  });
-  ws.addRow([]);
-
-  // 7. STRATEGY COSTS, MONTHLY COST TREND & LENGTH OF STAY BREAKDOWN
-  addSectionHeader(ws, '7. STRATEGY AVG COST, MONTHLY COST TREND & LENGTH OF STAY', COLOR_AMBER_DARK);
-  addTableHeader(ws, ['Treatment / Reperfusion Strategy', 'STEMI Avg Cost (₹)', 'NSTEMI Avg Cost (₹)', 'Heart Failure Avg Cost (₹)', 'Economic Profile', '', '', ''], COLOR_SLATE_HEADER);
-  const stratCost = metrics.averageCostData || [];
-  const stemiC = stratCost.find(s => s.registry === 'STEMI') || { PAMI: 0, Thrombolysis: 0, Conservative: 0 };
-  const nstemiC = stratCost.find(s => s.registry === 'NSTEMI') || { PAMI: 0, Thrombolysis: 0, Conservative: 0 };
-  const hfC = stratCost.find(s => s.registry === 'HF') || { Conservative: 0 };
-
-  addDataRow(ws, ['Primary PCI (PAMI)', formatCurrency(stemiC.PAMI ?? 0), formatCurrency(nstemiC.PAMI ?? 0), 'N/A', 'Cath lab interventional package + stent cost', '', '', ''], false, [1]);
-  addDataRow(ws, ['Thrombolysis Therapy', formatCurrency(stemiC.Thrombolysis ?? 0), 'N/A', 'N/A', 'Lytic drug administration & ICU monitoring', '', '', ''], true, [1]);
-  addDataRow(ws, ['Conservative Medical Care', formatCurrency(stemiC.Conservative ?? 0), formatCurrency(nstemiC.Conservative ?? 0), formatCurrency(hfC.Conservative ?? 0), 'In-patient medical stabilization & ward stay', '', '', ''], false, [1]);
-  ws.addRow([]);
-
-  addTableHeader(ws, ['Calendar Month', 'STEMI Avg Cost (₹)', 'NSTEMI Avg Cost (₹)', 'STEMI Cases', 'NSTEMI Cases', 'Monthly Cost Note', '', ''], COLOR_SLATE_HEADER);
-  const months = metrics.monthlyTrends || [];
-  months.forEach((m, idx) => {
-    addDataRow(ws, [
-      m.month,
-      m.CostSTEMI != null ? formatCurrency(m.CostSTEMI) : '—',
-      m.CostNSTEMI != null ? formatCurrency(m.CostNSTEMI) : '—',
-      m.STEMI ?? 0,
-      m.NSTEMI ?? 0,
-      'Monthly average billed cost across admissions',
+      c.label,
+      formatCurrency(c.amount ?? 0),
+      formatCurrency(c.totalAmount ?? 0),
+      formatLakhOrCr(c.totalAmount ?? 0),
+      `${pct}%`,
+      c.label.includes('Packages') ? 'Cath-Lab & procedure package standardization' : (c.label.includes('Drugs') ? 'Formulary antiplatelet, GDMT & inotrope protocol' : 'Standard in-patient utilization'),
       '', ''
     ], idx % 2 === 1, [1]);
   });
+  addHighlightRow(ws, [
+    'Total Combined Cost',
+    formatCurrency(metrics.totalCostPerAdmission ?? 0),
+    formatCurrency(totalCostSum),
+    formatLakhOrCr(totalCostSum),
+    totalCostSum > 0 ? '100.0%' : '0.0%',
+    'Reconciled across billed HF, STEMI & NSTEMI admissions',
+    '', ''
+  ]);
   ws.addRow([]);
 
-  addTableHeader(ws, ['Clinical Care Unit', 'Average Stay Duration', 'Bed Utilization Role', '', '', '', '', ''], COLOR_SLATE_HEADER);
+  addTableHeader(ws, ['Clinical Care Unit / Readmission Metric', 'Duration / Rate', 'Utilization & Continuity Role', '', '', '', '', ''], COLOR_SLATE_HEADER);
   addDataRow(ws, ['Total Hospital Stay (ALOS)', stay.totalStayDays || staySummary.combinedAvg || '0.0 days', 'Combined in-patient stay across ACS admissions', '', '', '', '', ''], false, [1]);
   addDataRow(ws, ['Intensive Coronary Care Unit (ICCU)', stay.iccuHours || '0 hrs', 'Acute post-infarct intensive hemodynamic monitoring', '', '', '', '', ''], true, [1]);
   addDataRow(ws, ['Stepdown ICU / HDU', stay.stepdownHours || '0 hrs', 'Intermediate telemetry cardiac care', '', '', '', '', ''], false, [1]);
   addDataRow(ws, ['General Floor / Ward', stay.floorDays || '0.0 days', 'Ambulation, counseling & discharge optimization', '', '', '', '', ''], true, [1]);
+  addDataRow(ws, ['Overall 30-Day Readmissions', `${metrics.displayTotalReadmissions ?? 0} (${metrics.displayOverallReadmissionRate ?? '0.0'}%)`, 'All-registry 30-day readmission volume & rate', '', '', '', '', ''], false, [1]);
+  addDataRow(ws, ['HF 30-Day Readmission Rate', `${metrics.displayHfReadmissionRate ?? '0.0'}%`, 'Heart Failure 30-day readmission continuity metric', '', '', '', '', ''], true, [1]);
 }
 
 /**

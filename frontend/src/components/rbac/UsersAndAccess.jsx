@@ -8,7 +8,11 @@ import {
   UserCheck, 
   UserX, 
   RefreshCw, 
-  X
+  X,
+  Eye,
+  EyeOff,
+  CheckCircle2,
+  Circle
 } from 'lucide-react';
 import { 
   getUsers, 
@@ -20,6 +24,36 @@ import {
 } from '../../api/rbacApi';
 import { useAlert } from '../../context/AlertContext';
 import { usePermissions } from '../../context/PermissionContext';
+import { PASSWORD_RULES, validatePasswordStrength } from '../../utils/passwordValidator';
+
+function PasswordRequirementsChecklist({ password }) {
+  const { checks } = validatePasswordStrength(password || '');
+  return (
+    <div className="mt-2 p-2.5 bg-slate-50 border border-slate-200 rounded-xl space-y-1">
+      <p className="text-[11px] font-bold text-slate-600 uppercase tracking-wide">Password Rules</p>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
+        {PASSWORD_RULES.map((rule) => {
+          const passed = Boolean(checks[rule.key]);
+          return (
+            <div
+              key={rule.key}
+              className={`flex items-center gap-1.5 text-[11px] font-medium ${
+                passed ? 'text-teal-700' : 'text-slate-500'
+              }`}
+            >
+              {passed ? (
+                <CheckCircle2 className="w-3.5 h-3.5 text-teal-600 shrink-0" />
+              ) : (
+                <Circle className="w-3.5 h-3.5 text-slate-300 shrink-0" />
+              )}
+              <span>{rule.label}</span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 export default function UsersAndAccess() {
   const { showAlert, showConfirm } = useAlert();
@@ -68,6 +102,9 @@ export default function UsersAndAccess() {
 
   const [actionLoading, setActionLoading] = useState(false);
   const [autofillGuard, setAutofillGuard] = useState(false);
+  const [showAddPassword, setShowAddPassword] = useState(false);
+  const [showResetNewPassword, setShowResetNewPassword] = useState(false);
+  const [showResetConfirmPassword, setShowResetConfirmPassword] = useState(false);
 
   useEffect(() => {
     if (showAddModal || showResetModal) {
@@ -145,6 +182,8 @@ export default function UsersAndAccess() {
   const handleOpenReset = (user) => {
     setSelectedUser(user);
     setResetPasswordForm({ new_password: '', confirm_password: '' });
+    setShowResetNewPassword(false);
+    setShowResetConfirmPassword(false);
     setShowResetModal(true);
   };
 
@@ -190,6 +229,12 @@ export default function UsersAndAccess() {
     e.preventDefault();
     if (!addForm.full_name.trim() || !addForm.email.trim() || !addForm.username.trim() || !addForm.role_id || !addForm.password) {
       showAlert({ type: 'warning', title: 'Missing Fields', message: 'Please fill in all required fields including Username.' });
+      return;
+    }
+
+    const passwordCheck = validatePasswordStrength(addForm.password);
+    if (!passwordCheck.isValid) {
+      showAlert({ type: 'warning', title: 'Invalid Password', message: passwordCheck.message });
       return;
     }
 
@@ -276,8 +321,9 @@ export default function UsersAndAccess() {
     e.preventDefault();
     if (!selectedUser) return;
 
-    if (resetPasswordForm.new_password.length < 6) {
-      showAlert({ type: 'warning', title: 'Invalid Password', message: 'Password must be at least 6 characters long.' });
+    const passwordCheck = validatePasswordStrength(resetPasswordForm.new_password);
+    if (!passwordCheck.isValid) {
+      showAlert({ type: 'warning', title: 'Invalid Password', message: passwordCheck.message });
       return;
     }
 
@@ -335,6 +381,7 @@ export default function UsersAndAccess() {
                 role_id: '',
                 password: ''
               });
+              setShowAddPassword(false);
               setShowAddModal(true);
             } : undefined}
             className={`px-4 py-2.5 font-bold text-xs rounded-xl transition flex items-center gap-2 ${
@@ -620,18 +667,31 @@ export default function UsersAndAccess() {
 
               <div>
                 <label className="block mb-1.5">Initial Password <span className="text-red-500">*</span></label>
-                <input
-                  type="password"
-                  name="create_user_secret"
-                  autoComplete="new-password"
-                  readOnly={autofillGuard}
-                  onFocus={() => setAutofillGuard(false)}
-                  required
-                  value={addForm.password}
-                  onChange={(e) => setAddForm({ ...addForm, password: e.target.value })}
-                  placeholder="Minimum 6 characters"
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
-                />
+                <div className="relative">
+                  <input
+                    type={showAddPassword ? 'text' : 'password'}
+                    name="create_user_secret"
+                    autoComplete="new-password"
+                    readOnly={autofillGuard}
+                    onFocus={() => setAutofillGuard(false)}
+                    required
+                    minLength={8}
+                    value={addForm.password}
+                    onChange={(e) => setAddForm({ ...addForm, password: e.target.value })}
+                    placeholder="Min 8 chars, upper, lower, number & symbol"
+                    className="w-full pl-3 pr-10 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowAddPassword((prev) => !prev)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                    tabIndex={-1}
+                    aria-label={showAddPassword ? 'Hide password' : 'Show password'}
+                  >
+                    {showAddPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+                <PasswordRequirementsChecklist password={addForm.password} />
               </div>
 
               <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
@@ -779,35 +839,58 @@ export default function UsersAndAccess() {
             <form onSubmit={handleSubmitReset} autoComplete="off" className="space-y-4 text-xs font-bold text-slate-700">
               <div>
                 <label className="block mb-1.5">New Password <span className="text-red-500">*</span></label>
-                <input
-                  type="password"
-                  name="reset_new_secret"
-                  autoComplete="new-password"
-                  readOnly={autofillGuard}
-                  onFocus={() => setAutofillGuard(false)}
-                  required
-                  minLength={6}
-                  value={resetPasswordForm.new_password}
-                  onChange={(e) => setResetPasswordForm({ ...resetPasswordForm, new_password: e.target.value })}
-                  placeholder="Minimum 6 characters"
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
-                />
+                <div className="relative">
+                  <input
+                    type={showResetNewPassword ? 'text' : 'password'}
+                    name="reset_new_secret"
+                    autoComplete="new-password"
+                    readOnly={autofillGuard}
+                    onFocus={() => setAutofillGuard(false)}
+                    required
+                    minLength={8}
+                    value={resetPasswordForm.new_password}
+                    onChange={(e) => setResetPasswordForm({ ...resetPasswordForm, new_password: e.target.value })}
+                    placeholder="Min 8 chars, upper, lower, number & symbol"
+                    className="w-full pl-3 pr-10 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowResetNewPassword((prev) => !prev)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                    tabIndex={-1}
+                    aria-label={showResetNewPassword ? 'Hide password' : 'Show password'}
+                  >
+                    {showResetNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+                <PasswordRequirementsChecklist password={resetPasswordForm.new_password} />
               </div>
 
               <div>
                 <label className="block mb-1.5">Confirm Password <span className="text-red-500">*</span></label>
-                <input
-                  type="password"
-                  name="reset_confirm_secret"
-                  autoComplete="new-password"
-                  readOnly={autofillGuard}
-                  onFocus={() => setAutofillGuard(false)}
-                  required
-                  value={resetPasswordForm.confirm_password}
-                  onChange={(e) => setResetPasswordForm({ ...resetPasswordForm, confirm_password: e.target.value })}
-                  placeholder="Confirm new password"
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
-                />
+                <div className="relative">
+                  <input
+                    type={showResetConfirmPassword ? 'text' : 'password'}
+                    name="reset_confirm_secret"
+                    autoComplete="new-password"
+                    readOnly={autofillGuard}
+                    onFocus={() => setAutofillGuard(false)}
+                    required
+                    value={resetPasswordForm.confirm_password}
+                    onChange={(e) => setResetPasswordForm({ ...resetPasswordForm, confirm_password: e.target.value })}
+                    placeholder="Confirm new password"
+                    className="w-full pl-3 pr-10 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowResetConfirmPassword((prev) => !prev)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                    tabIndex={-1}
+                    aria-label={showResetConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                  >
+                    {showResetConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
               </div>
 
               <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">

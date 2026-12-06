@@ -11,15 +11,7 @@ import Select from './common/Select';
 import RadioGroup from './common/RadioGroup';
 import CheckboxGroup from './common/CheckboxGroup';
 import DrugTable from './common/DrugTable';
-
-const CARDIOLOGISTS = [
-  'Dr. K. Sridhar (Cardiologist)',
-  'Dr. G. Sundararaman',
-  'Dr. Ananth Rao',
-  'Dr. Lalitha S.',
-  'Dr. Priya Menon',
-  'Dr. Rajesh Iyer'
-];
+import usePrimaryConsultants from '../../hooks/usePrimaryConsultants';
 
 const REFERRING_DOCTORS = [
   'Dr. Ananth Rao',
@@ -203,6 +195,7 @@ const HFForm = forwardRef(function HFForm(
   const [treatingCardiologist, setTreatingCardiologist] = useState(
     editingRecord?.inpatientDetails?.treatingCardiologist ?? patient.primaryConsultant ?? null
   );
+  const { consultants: cardiologistOptions } = usePrimaryConsultants(treatingCardiologist);
   const [referringDoctor, setReferringDoctor] = useState(
     editingRecord?.inpatientDetails?.referringDoctor ?? patient.referringDoctor ?? null
   );
@@ -613,7 +606,7 @@ const HFForm = forwardRef(function HFForm(
             label="Treating Cardiologist"
             value={treatingCardiologist}
             onChange={setTreatingCardiologist}
-            options={CARDIOLOGISTS}
+            options={cardiologistOptions}
           />
           {/* Referring Doctor - Temporarily hidden
           <Select
@@ -803,13 +796,13 @@ const HFForm = forwardRef(function HFForm(
         )}
       </SectionCard>
 
-      {/* 8. Patient Education */}
-      <SectionCard title="8. Patient Education">
+      {/* 9. Patient Education */}
+      <SectionCard title="9. Patient Education">
         <CheckboxGroup theme="hf" label="Education Recommended" options={EDUCATION_OPTIONS} values={educationRecommended} onChange={setEducationRecommended} columns={2} />
       </SectionCard>
 
-      {/* 9. Recommendations */}
-      <SectionCard title="9. Recommendations">
+      {/* 10. Recommendations */}
+      <SectionCard title="10. Recommendations">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
           <TextArea id="hf-rec-fluid" label="Fluid & Diet Recommendations" value={recFluidDiet} onChange={setRecFluidDiet} placeholder="E.g. Restrict fluids to 1.5L daily. Salt < 2g/day." rows={2} />
           <TextArea id="hf-rec-exercise" label="Exercise Recommendations" value={recExercise} onChange={setRecExercise} placeholder="E.g. Gentle walking 10 minutes, as tolerated." rows={2} />

@@ -6,6 +6,9 @@ const { authenticateToken, requirePermission, requireAnyPermission } = require('
 // Authenticated user's active permissions (available to all signed-in users)
 router.get('/my-permissions', authenticateToken, rbacController.getMyPermissions);
 
+// Active Primary Consultants list (available to all signed-in clinical users for form dropdowns)
+router.get('/primary-consultants', authenticateToken, rbacController.getPrimaryConsultants);
+
 // Roles management
 router.get(
   '/roles',
