@@ -4,8 +4,16 @@ import { evaluatePatientAdherence } from '../utils/gdmtEngine';
 /**
  * Fetch patient cohort directly from our MSSQL database API.
  */
-export async function fetchGdmtCohort() {
-  const res = await api.get('/patients/gdmt-cohort?source=database');
+export async function fetchGdmtCohort(source = 'database') {
+  if (source === 'standardized') {
+    const mod = await import('../data/standardizedCohort.json');
+    const rawList = Array.isArray(mod.default) ? mod.default : [];
+    return {
+      source: 'standardized',
+      data: rawList.map(evaluatePatientAdherence)
+    };
+  }
+  const res = await api.get('/patients/gdmt-cohort', { params: { source } });
   if (res.data && res.data.success && Array.isArray(res.data.data)) {
     return {
       source: 'database',

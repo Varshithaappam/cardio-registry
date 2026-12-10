@@ -1,36 +1,20 @@
 const hfService = require("../services/hfService");
 const patientService = require("../services/patientService");
 const db = require("../config/db");
+const { getAuthenticatedUser } = require("../utils/authUtils");
+const { getPermissionsMapForUser } = require("../services/rbacPermissionService");
+
+function parsePositiveInt(rawVal) {
+    if (rawVal === undefined || rawVal === null || !/^\d+$/.test(String(rawVal).trim())) {
+        return null;
+    }
+    const parsed = Number.parseInt(String(rawVal).trim(), 10);
+    return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+}
 
 async function resolveCurrentUserId(req) {
-    if (req.user?.id || req.user?.userId) {
-        return req.user.id || req.user.userId;
-    }
-    const headerName = req.headers['x-user-name'];
-    const headerId = req.headers['x-user-id'];
-    const bodyUser = req.body?.username || req.body?.user_id || req.body?.userId || req.body?.created_by || req.body?.updated_by;
-
-    const target = headerId || headerName || bodyUser;
-    if (target) {
-        try {
-            const { recordset } = await db.query(
-                `SELECT user_id FROM [users] WHERE user_id = @id OR username = @name OR email = @name;`,
-                { id: isNaN(Number(target)) ? -1 : Number(target), name: String(target) }
-            );
-            if (recordset.length > 0) {
-                return recordset[0].user_id;
-            }
-        } catch (err) {
-            console.error("Error resolving user id:", err.message);
-        }
-    }
-
-    try {
-        const { recordset } = await db.query(`SELECT TOP 1 user_id FROM [users] WHERE username = 'varshitha_appam';`);
-        if (recordset.length > 0) return recordset[0].user_id;
-    } catch {}
-
-    return 1;
+    const authUser = getAuthenticatedUser(req);
+    return authUser ? authUser.userId : null;
 }
 
 function isFilled(val) {
@@ -61,8 +45,31 @@ async function saveHfAssessment(req, res) {
         }
 
         const targetPtId = req.body.regPatientId || req.body.reg_patient_id || req.body.patient_id;
-        const rawTargetId = req.body.id || req.body.hf_id || req.body.hfId;
+        const paramTargetId = req.params?.hf_id;
+        if (paramTargetId !== undefined && !parsePositiveInt(paramTargetId)) {
+            return res.status(400).json({ success: false, message: "Invalid HF record ID." });
+        }
+        const rawTargetId = paramTargetId || req.body.id || req.body.hf_id || req.body.hfId;
         const isEdit = !!(rawTargetId && !String(rawTargetId).startsWith("hfa-") && !isNaN(Number(rawTargetId)));
+        const isFinalSubmission = !(req.body.isDraft === true || String(req.body.status || '').toLowerCase() === 'draft');
+
+        const perms = await getPermissionsMapForUser(req.user);
+        if (req.method === 'POST' && !paramTargetId && isEdit && !perms?.HF_REGISTRY?.can_edit) {
+            return res.status(403).json({
+                success: false,
+                error: 'FORBIDDEN',
+                message: 'Edit permission (HF_REGISTRY:edit) is required to update an existing Heart Failure record.'
+            });
+        }
+        if (isFinalSubmission && !perms?.HF_REGISTRY?.can_approve) {
+            return res.status(403).json({
+                success: false,
+                error: 'FORBIDDEN',
+                message: 'Approval permission (HF_REGISTRY:approve) is required to finalize a Heart Failure assessment.'
+            });
+        }
+
+        const payloadToSave = paramTargetId ? { ...req.body, id: Number(paramTargetId), hf_id: Number(paramTargetId) } : req.body;
 
         if (!isEdit && targetPtId) {
             const vital = await patientService.getPatientVitalStatus(targetPtId);
@@ -77,26 +84,38 @@ async function saveHfAssessment(req, res) {
         }
 
         const userId = await resolveCurrentUserId(req);
-        console.log("Saving HF Assessment for reg_patient_id:", req.body.regPatientId, "User ID:", userId);
-        req.body._req = req;
-        const result = await hfService.saveHfAssessment(req.body, userId);
-        return res.status(201).json({
+        if (!userId) {
+            return res.status(401).json({
+                success: false,
+                message: "Unauthorized: authenticated user context required."
+            });
+        }
+        payloadToSave._req = req;
+        const result = await hfService.saveHfAssessment(payloadToSave, userId);
+        return res.status(isEdit ? 200 : 201).json({
             success: true,
             message: "Heart Failure Assessment details saved into database successfully.",
             data: result
         });
     } catch (error) {
         console.error("Error saving HF Assessment:", error);
-        return res.status(500).json({
+        const statusCode = error.statusCode || 500;
+        return res.status(statusCode).json({
             success: false,
-            message: error.message || "Failed to save Heart Failure Assessment details."
+            message: statusCode < 500 ? error.message : "Failed to save Heart Failure Assessment details."
         });
     }
 }
 
 async function getHfAssessment(req, res) {
     try {
-        const hf_id = req.params.hf_id;
+        const hf_id = parsePositiveInt(req.params.hf_id);
+        if (!hf_id) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid HF record ID."
+            });
+        }
         console.log("Retrieving HF Assessment details for hf_id:", hf_id);
         const result = await hfService.getHfAssessment(hf_id);
         if (!result) {
@@ -113,14 +132,20 @@ async function getHfAssessment(req, res) {
         console.error("Error retrieving HF Assessment:", error);
         return res.status(500).json({
             success: false,
-            message: error.message || "Failed to retrieve Heart Failure Assessment details."
+            message: "Failed to retrieve Heart Failure Assessment details."
         });
     }
 }
 
 async function getHfHistory(req, res) {
     try {
-        const regPatientId = req.params.regPatientId;
+        const regPatientId = parsePositiveInt(req.params.regPatientId);
+        if (!regPatientId) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid patient ID."
+            });
+        }
         console.log("Retrieving HF history for regPatientId:", regPatientId);
         const result = await hfService.getHfHistory(regPatientId);
         return res.status(200).json({
@@ -131,7 +156,7 @@ async function getHfHistory(req, res) {
         console.error("Error retrieving HF history:", error);
         return res.status(500).json({
             success: false,
-            message: error.message || "Failed to retrieve Heart Failure history."
+            message: "Failed to retrieve Heart Failure history."
         });
     }
 }
@@ -146,8 +171,23 @@ async function saveHfDraft(req, res) {
         }
 
         const targetPtId = req.body.regPatientId || req.body.reg_patient_id || req.body.patient_id;
-        const rawTargetId = req.body.id || req.body.hf_id || req.body.hfId;
+        const paramTargetId = req.params?.hf_id;
+        if (paramTargetId !== undefined && !parsePositiveInt(paramTargetId)) {
+            return res.status(400).json({ success: false, message: "Invalid HF record ID." });
+        }
+        const rawTargetId = paramTargetId || req.body.id || req.body.hf_id || req.body.hfId;
         const isEdit = !!(rawTargetId && !String(rawTargetId).startsWith("hfa-") && !isNaN(Number(rawTargetId)));
+
+        const perms = await getPermissionsMapForUser(req.user);
+        if (req.method === 'POST' && !paramTargetId && isEdit && !perms?.HF_REGISTRY?.can_edit) {
+            return res.status(403).json({
+                success: false,
+                error: 'FORBIDDEN',
+                message: 'Edit permission (HF_REGISTRY:edit) is required to update an existing Heart Failure record.'
+            });
+        }
+
+        const payloadToSave = paramTargetId ? { ...req.body, id: Number(paramTargetId), hf_id: Number(paramTargetId) } : req.body;
 
         if (!isEdit && targetPtId) {
             const vital = await patientService.getPatientVitalStatus(targetPtId);
@@ -162,9 +202,14 @@ async function saveHfDraft(req, res) {
         }
 
         const userId = await resolveCurrentUserId(req);
-        console.log("Saving HF Assessment Draft for reg_patient_id:", req.body.regPatientId, "User ID:", userId);
-        req.body._req = req;
-        const result = await hfService.saveHfAssessment({ ...req.body, isDraft: true }, userId);
+        if (!userId) {
+            return res.status(401).json({
+                success: false,
+                message: "Unauthorized: authenticated user context required."
+            });
+        }
+        payloadToSave._req = req;
+        const result = await hfService.saveHfAssessment({ ...payloadToSave, isDraft: true }, userId);
         return res.status(200).json({
             success: true,
             message: "Heart Failure Assessment draft saved successfully.",
@@ -172,9 +217,10 @@ async function saveHfDraft(req, res) {
         });
     } catch (error) {
         console.error("Error saving HF Assessment draft:", error);
-        return res.status(500).json({
+        const statusCode = error.statusCode || 500;
+        return res.status(statusCode).json({
             success: false,
-            message: error.message || "Failed to save draft."
+            message: statusCode < 500 ? error.message : "Failed to save draft."
         });
     }
 }

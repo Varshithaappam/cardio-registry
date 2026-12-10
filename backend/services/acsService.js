@@ -5,7 +5,15 @@ const { getPool, sql } = require('../config/db');
  */
 async function getStemiCohortFromDb(includeDeleted = false) {
   const pool = await getPool();
-  const whereClause = includeDeleted ? '' : 'WHERE s.is_deleted = 0 OR s.is_deleted IS NULL';
+  const hasStatusRes = await pool.request().query(
+    `SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('dbo.stemi_registry') AND name = 'status'`
+  );
+  const hasStatusCol = hasStatusRes.recordset.length > 0;
+  const whereClause = includeDeleted
+    ? (hasStatusCol ? 'WHERE s.status IS NULL OR s.status <> 2' : '')
+    : (hasStatusCol
+      ? 'WHERE (s.is_deleted = 0 OR s.is_deleted IS NULL) AND (s.status IS NULL OR s.status NOT IN (1, 2))'
+      : 'WHERE s.is_deleted = 0 OR s.is_deleted IS NULL');
   const query = `
     SELECT 
       s.stemi_id, s.reg_patient_id, s.acs_no, s.ip_no, s.admission_date, s.discharge_date, s.primary_consultant, s.is_deleted,
@@ -17,7 +25,11 @@ async function getStemiCohortFromDb(includeDeleted = false) {
         NULLIF(NULLIF(LTRIM(RTRIM(p.insurance_mode)), ''), 'Unknown'),
         (SELECT TOP 1 ha.insurance_mode FROM dbo.hf_registry hr JOIN dbo.hf_administrative ha ON hr.hf_id = ha.hf_id WHERE hr.reg_patient_id = s.reg_patient_id AND (hr.is_deleted = 0 OR hr.is_deleted IS NULL) AND ha.insurance_mode IS NOT NULL AND LTRIM(RTRIM(ha.insurance_mode)) <> '' ORDER BY hr.hf_id DESC)
       ) AS resolved_insurance_mode,
-      DATEDIFF(year, p.date_of_birth, ISNULL(s.admission_date, GETDATE())) as age,
+      CASE
+        WHEN p.date_of_birth IS NULL THEN NULL
+        ELSE DATEDIFF(year, p.date_of_birth, ISNULL(s.admission_date, GETDATE())) -
+             CASE WHEN DATEADD(year, DATEDIFF(year, p.date_of_birth, ISNULL(s.admission_date, GETDATE())), p.date_of_birth) > ISNULL(s.admission_date, GETDATE()) THEN 1 ELSE 0 END
+      END AS age,
       adm.hypertension, adm.diabetes, adm.smoking, adm.renal_failure, adm.copd, adm.cva, adm.prior_acs, adm.prior_ptca, adm.prior_cabg, adm.other_background,
       clin.typical_angina, clin.atypical_chest_pain, clin.breathlessness, clin.syncope_presyncope, clin.timi_total_score,
       clin.age_gt_75, clin.age_65_to_74, clin.history_dm_htn_angina, clin.sbp_lt_100, clin.heart_rate_gt_100,
@@ -27,7 +39,7 @@ async function getStemiCohortFromDb(includeDeleted = false) {
       treat.drug_tenecteplase, treat.drug_stk, treat.drug_reteplase, treat.drug_uk,
       treat.vessel_lad, treat.vessel_rca, treat.vessel_lcx, treat.vessel_diagonal, treat.vessel_lmca, treat.vessel_om, treat.vessel_pda, treat.vessel_ramus,
       treat.procedural_success, treat.timi_flow,
-      outc.death, outc.death_date, outc.remi_for_stemi, outc.cva_thrombotic, outc.cva_hemorrhagic, outc.major_bleeding, outc.outcome_none, outc.discharge_other_medication,
+      outc.death, outc.death_date, outc.stemi_for_nonstemi, outc.remi_for_stemi, outc.revascularization_recurrent_ischemia, outc.cva_thrombotic, outc.cva_hemorrhagic, outc.major_bleeding, outc.outcome_none, outc.discharge_other_medication,
       outc.aspirin, outc.statin, outc.beta_blocker, outc.clopidogrel, outc.ticagrelor, outc.nitrate, outc.nicorandil, outc.calcium_channel_blocker, outc.prasugrel, outc.ranolazine, outc.trimetazidine, outc.ivabradine,
       hosp.total_cost, hosp.total_hospital_stay_days, hosp.iccu_hours, hosp.stepdown_icu_hours, hosp.floor_days,
       hosp.bed_charges, hosp.drugs_disposables_cost, hosp.package_cost, hosp.laboratory_cost, hosp.non_invasive_lab_cost, hosp.consultation_cost, hosp.radiology_cost, hosp.miscellaneous_cost
@@ -51,7 +63,7 @@ async function getStemiCohortFromDb(includeDeleted = false) {
     if (isTlt) stratList.push('Thrombolysis');
     if (p.conservative === 'Yes') stratList.push('Conservative');
     if (p.none === 'Yes') stratList.push('None');
-    const strategy = stratList.length > 0 ? stratList.join(', ') : 'Conservative';
+    const strategy = stratList.length > 0 ? stratList.join(', ') : 'Not Recorded';
 
     // Vessels
     const isLad = p.vessel_lad === 'Yes' || p.vessel_lad === true;
@@ -85,7 +97,7 @@ async function getStemiCohortFromDb(includeDeleted = false) {
     if (isStk) lyticList.push('STK');
     if (isRete) lyticList.push('Reteplase');
     if (isUk) lyticList.push('UK');
-    if (lyticList.length === 0 && isTlt) lyticList.push('Tenecteplase');
+    if (lyticList.length === 0 && isTlt) lyticList.push('Not Specified');
     const thrombolysisAgent = lyticList.length > 0 ? lyticList.join(', ') : 'N/A';
 
     // Presentation (show all selected by comma separation)
@@ -163,12 +175,12 @@ async function getStemiCohortFromDb(includeDeleted = false) {
       acsNo: p.acs_no || `ACS.${String(p.stemi_id).padStart(4, '0')}`,
       formattedRecordId: 'STEMI-' + (p.acs_no ? p.acs_no.replace(/^STEMI-/i, '') : `ACS.${String(p.stemi_id).padStart(4, '0')}`),
       patientName: p.patient_name || `Patient ST-${p.stemi_id}`,
-      primaryConsultant: p.primary_consultant || 'Dr. K. Sridhar (Cardiologist)',
+      primaryConsultant: p.primary_consultant || 'Unassigned',
       phone: p.phone_no || 'N/A',
       registryType: 'STEMI',
-      gender: p.gender || 'Male',
-      age: Number(p.age) || 0,
-      admissionDate: p.admission_date ? new Date(p.admission_date).toISOString().slice(0, 10) : '2025-01-01',
+      gender: p.gender || 'Unknown',
+      age: (p.age !== null && p.age !== undefined && !isNaN(Number(p.age)) && Number(p.age) > 0 && Number(p.age) < 120) ? Number(p.age) : null,
+      admissionDate: p.admission_date ? new Date(p.admission_date).toISOString().slice(0, 10) : null,
       dischargeDate: p.discharge_date ? new Date(p.discharge_date).toISOString().slice(0, 10) : 'N/A',
       presentation,
       presentations: presentationList,
@@ -240,14 +252,14 @@ async function getStemiCohortFromDb(includeDeleted = false) {
       vessel_om: isOm,
       vessel_pda: isPda,
       vessel_ramus: isRamus,
-      postProcTimiFlow: p.timi_flow != null ? Number(p.timi_flow) : (p.procedural_success === 'Yes' ? 3 : (p.procedural_success === 'No' ? 0 : null)),
+      postProcTimiFlow: p.timi_flow != null ? Number(p.timi_flow) : null,
       proceduralSuccess: p.procedural_success === 'Yes',
       procedural_success: p.procedural_success === 'Yes',
       death: p.death === 'Yes' || p.death === true,
       reMi: p.remi_for_stemi === 'Yes',
       remi_for_stemi: p.remi_for_stemi,
       targetVesselReMi: p.remi_for_stemi === 'Yes',
-      recurrentIschemia: false,
+      recurrentIschemia: p.revascularization_recurrent_ischemia === 'Yes',
       stroke: p.cva_thrombotic === 'Yes' || p.cva_hemorrhagic === 'Yes',
       cva_thrombotic: p.cva_thrombotic,
       cva_hemorrhagic: p.cva_hemorrhagic,
@@ -296,6 +308,13 @@ async function getStemiCohortFromDb(includeDeleted = false) {
  */
 async function getNstemiCohortFromDb() {
   const pool = await getPool();
+  const hasStatusRes = await pool.request().query(
+    `SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('dbo.nstemi_registry') AND name = 'status'`
+  );
+  const hasStatusCol = hasStatusRes.recordset.length > 0;
+  const nstemiActiveWhere = hasStatusCol
+    ? 'WHERE (n.is_deleted = 0 OR n.is_deleted IS NULL) AND (n.status IS NULL OR n.status NOT IN (1, 2))'
+    : 'WHERE n.is_deleted = 0 OR n.is_deleted IS NULL';
   const query = `
     SELECT 
       n.nstemi_id, n.reg_patient_id, n.acs_no, n.ip_no, n.admission_date, n.discharge_date, n.primary_consultant,
@@ -307,7 +326,11 @@ async function getNstemiCohortFromDb() {
         NULLIF(NULLIF(LTRIM(RTRIM(p.insurance_mode)), ''), 'Unknown'),
         (SELECT TOP 1 ha.insurance_mode FROM dbo.hf_registry hr JOIN dbo.hf_administrative ha ON hr.hf_id = ha.hf_id WHERE hr.reg_patient_id = n.reg_patient_id AND (hr.is_deleted = 0 OR hr.is_deleted IS NULL) AND ha.insurance_mode IS NOT NULL AND LTRIM(RTRIM(ha.insurance_mode)) <> '' ORDER BY hr.hf_id DESC)
       ) AS resolved_insurance_mode,
-      DATEDIFF(year, p.date_of_birth, ISNULL(n.admission_date, GETDATE())) as age,
+      CASE
+        WHEN p.date_of_birth IS NULL THEN NULL
+        ELSE DATEDIFF(year, p.date_of_birth, ISNULL(n.admission_date, GETDATE())) -
+             CASE WHEN DATEADD(year, DATEDIFF(year, p.date_of_birth, ISNULL(n.admission_date, GETDATE())), p.date_of_birth) > ISNULL(n.admission_date, GETDATE()) THEN 1 ELSE 0 END
+      END AS age,
       adm.hypertension, adm.diabetes, adm.smoking, adm.renal_failure, adm.copd, adm.cva, adm.prior_acs, adm.prior_ptca, adm.prior_cabg, adm.other_background,
       clin.typical_angina, clin.atypical_chest_pain, clin.breathlessness, clin.syncope_presyncope, clin.timi_total_score,
       clin.age_gt_75, clin.age_65_to_74, clin.history_dm_htn_angina, clin.sbp_lt_100, clin.heart_rate_gt_100,
@@ -330,7 +353,7 @@ async function getNstemiCohortFromDb() {
     LEFT JOIN nstemi_treatment_strategy treat ON n.nstemi_id = treat.nstemi_id
     LEFT JOIN nstemi_outcomes outc ON n.nstemi_id = outc.nstemi_id
     LEFT JOIN nstemi_hospitalization hosp ON n.nstemi_id = hosp.nstemi_id
-    WHERE n.is_deleted = 0 OR n.is_deleted IS NULL
+    ${nstemiActiveWhere}
     ORDER BY n.nstemi_id ASC
   `;
 
@@ -344,7 +367,7 @@ async function getNstemiCohortFromDb() {
     if (isTlt) stratList.push('Thrombolysis');
     if (p.conservative === 'Yes') stratList.push('Conservative');
     if (p.none === 'Yes') stratList.push('None');
-    const strategy = stratList.length > 0 ? stratList.join(', ') : 'Conservative';
+    const strategy = stratList.length > 0 ? stratList.join(', ') : 'Not Recorded';
 
     // Vessels (show all selected by comma separation)
     const isLad = p.vessel_lad === 'Yes' || p.vessel_lad === true;
@@ -378,7 +401,7 @@ async function getNstemiCohortFromDb() {
     if (isStk) lyticList.push('STK');
     if (isRete) lyticList.push('Reteplase');
     if (isUk) lyticList.push('UK');
-    if (lyticList.length === 0 && p.thrombolysis === 'Yes') lyticList.push('Tenecteplase');
+    if (lyticList.length === 0 && p.thrombolysis === 'Yes') lyticList.push('Not Specified');
     const thrombolysisAgent = lyticList.length > 0 ? lyticList.join(', ') : 'N/A';
 
     // Presentation (show all selected by comma separation)
@@ -460,12 +483,12 @@ async function getNstemiCohortFromDb() {
       acsNo: p.acs_no || `ACS.${String(p.nstemi_id).padStart(4, '0')}`,
       formattedRecordId: 'NSTEMI-' + (p.acs_no ? p.acs_no.replace(/^NSTEMI-/i, '') : `ACS.${String(p.nstemi_id).padStart(4, '0')}`),
       patientName: p.patient_name || `Patient NST-${p.nstemi_id}`,
-      primaryConsultant: p.primary_consultant || 'Dr. K. Sridhar (Cardiologist)',
+      primaryConsultant: p.primary_consultant || 'Unassigned',
       phone: p.phone_no || 'N/A',
       registryType: 'NSTEMI',
-      gender: p.gender || 'Male',
-      age: Number(p.age) || 0,
-      admissionDate: p.admission_date ? new Date(p.admission_date).toISOString().slice(0, 10) : '2025-01-01',
+      gender: p.gender || 'Unknown',
+      age: (p.age !== null && p.age !== undefined && !isNaN(Number(p.age)) && Number(p.age) > 0 && Number(p.age) < 120) ? Number(p.age) : null,
+      admissionDate: p.admission_date ? new Date(p.admission_date).toISOString().slice(0, 10) : null,
       dischargeDate: p.discharge_date ? new Date(p.discharge_date).toISOString().slice(0, 10) : 'N/A',
       presentation,
       presentations: presentationList,
@@ -538,7 +561,7 @@ async function getNstemiCohortFromDb() {
       vessel_om: isOm,
       vessel_pda: isPda,
       vessel_ramus: isRamus,
-      postProcTimiFlow: p.timi_flow != null ? Number(p.timi_flow) : (p.procedural_success === 'Yes' ? 3 : (p.procedural_success === 'No' ? 0 : null)),
+      postProcTimiFlow: p.timi_flow != null ? Number(p.timi_flow) : null,
       proceduralSuccess: p.procedural_success === 'Yes',
       procedural_success: p.procedural_success === 'Yes',
       death: p.death === 'Yes' || p.death === true,

@@ -2,7 +2,25 @@ const express = require('express');
 const router = express.Router();
 const db = require('../config/db');
 const sql = require('mssql');
-const { authenticateToken } = require('../middleware/authMiddleware');
+const { authenticateToken, requireAnyPermission } = require('../middleware/authMiddleware');
+
+const UNIQUE_CHECK_PERMS = [
+  ['PATIENT_REGISTRATION', 'view'],
+  ['PATIENT_REGISTRATION', 'create'],
+  ['PATIENT_REGISTRATION', 'edit'],
+  ['HF_REGISTRY', 'view'],
+  ['HF_REGISTRY', 'create'],
+  ['HF_REGISTRY', 'edit'],
+  ['STEMI_REGISTRY', 'view'],
+  ['STEMI_REGISTRY', 'create'],
+  ['STEMI_REGISTRY', 'edit'],
+  ['NSTEMI_REGISTRY', 'view'],
+  ['NSTEMI_REGISTRY', 'create'],
+  ['NSTEMI_REGISTRY', 'edit'],
+  ['CABG_REGISTRY', 'view'],
+  ['FOLLOWUP_MODULE', 'view'],
+  ['FOLLOWUP_MODULE', 'create']
+];
 
 /**
  * Strict whitelist mapping allowed tables, their physical table names,
@@ -59,7 +77,7 @@ const ALLOWED_TARGETS = {
  * Returns:
  *  { success: true, isUnique: true | false, table, column }
  */
-router.get('/check-unique', authenticateToken, async (req, res) => {
+router.get('/check-unique', authenticateToken, requireAnyPermission(UNIQUE_CHECK_PERMS), async (req, res) => {
   try {
     const { table, column, value, excludeId } = req.query;
 
@@ -134,6 +152,8 @@ router.get('/check-unique', authenticateToken, async (req, res) => {
     // Filter out soft-deleted records if applicable
     if (targetConfig.hasSoftDelete) {
       sqlQuery += ` AND ([is_deleted] = 0 OR [is_deleted] IS NULL)`;
+    } else if (actualTable === 'hf_administrative') {
+      sqlQuery += ` AND EXISTS (SELECT 1 FROM [dbo].[hf_registry] hr WITH (NOLOCK) WHERE hr.[hf_id] = [dbo].[hf_administrative].[hf_id] AND (hr.[is_deleted] = 0 OR hr.[is_deleted] IS NULL))`;
     }
 
     // Exclude current record ID when editing an existing record

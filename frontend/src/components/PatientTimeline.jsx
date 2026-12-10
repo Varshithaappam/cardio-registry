@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import {
   ArrowLeft, Plus, Activity, Heart, Stethoscope, Scissors, FileText,
-  Clock, ShieldAlert, CheckCircle, ChevronRight, RefreshCw, Calendar,
-  MapPin, AlertCircle, Edit, Trash2, Eye, User, Briefcase, GraduationCap, Shield,
-  RotateCcw
+  Clock, ShieldAlert, CheckCircle, Calendar,
+  MapPin, AlertCircle, Edit, Trash2, Eye, Shield,
+  RotateCcw, User
 } from 'lucide-react';
 import { calculateDataQualityScore } from '../data/mockPatients';
 import HFHistoryList from './HFHistoryList';
@@ -11,7 +11,6 @@ import STEMIHistoryList from './STEMIHistoryList';
 import NSTEMIHistoryList from './NSTEMIHistoryList';
 import RegisterNewPatient from './RegisterNewPatient';
 import LongitudinalCaseSummary from './LongitudinalCaseSummary';
-import AuditLogViewer from './hf/AuditLogViewer';
 import AuditTimeline from './AuditTimeline';
 import DeceasedPatientNoticeModal from './modals/DeceasedPatientNoticeModal';
 import api from '../../api/axios';
@@ -22,9 +21,15 @@ import { usePermissions } from '../context/PermissionContext';
 function calculateAge(dobString) {
   if (!dobString) return null;
   const dob = new Date(dobString);
-  const diffMs = Date.now() - dob.getTime();
-  const ageDate = new Date(diffMs);
-  return Math.abs(ageDate.getUTCFullYear() - 1970);
+  if (isNaN(dob.getTime())) return null;
+  const today = new Date();
+  if (dob > today) return null;
+  let age = today.getFullYear() - dob.getFullYear();
+  const m = today.getMonth() - dob.getMonth();
+  if (m < 0 || (m === 0 && today.getDate() < dob.getDate())) {
+    age--;
+  }
+  return age >= 0 ? age : null;
 }
 
 // Module Icon Map
@@ -54,12 +59,10 @@ export default function PatientTimeline({ record, onBack, onAddEventClick, onEdi
   const canViewHf = can('HF_REGISTRY', 'view');
   const canViewStemi = can('STEMI_REGISTRY', 'view');
   const canViewNstemi = can('NSTEMI_REGISTRY', 'view');
-  const canAddAnyEvent = canAny([
-    ['HF_REGISTRY', 'create'],
-    ['STEMI_REGISTRY', 'create'],
-    ['NSTEMI_REGISTRY', 'create'],
-    ['CABG_REGISTRY', 'create']
-  ]);
+  const canCreateHf = can('HF_REGISTRY', 'create');
+  const canCreateStemi = can('STEMI_REGISTRY', 'create');
+  const canCreateNstemi = can('NSTEMI_REGISTRY', 'create');
+  const canAddAnyEvent = canCreateHf || canCreateStemi || canCreateNstemi;
   const canViewDeceasedNotice = can('DECEASED_RECTIFY', 'view');
   const canApproveDeceasedRectify = can('DECEASED_RECTIFY', 'approve');
   const isAuthorizedForAudit = can('AUDIT_LOGS', 'view');
@@ -73,25 +76,41 @@ export default function PatientTimeline({ record, onBack, onAddEventClick, onEdi
     return 'timeline';
   });
   const [isEditingPatient, setIsEditingPatient] = useState(false);
-  const [isAuditViewerExpanded, setIsAuditViewerExpanded] = useState(false);
   const [counts, setCounts] = useState({ hfCount: 0, stemiCount: 0, nstemiCount: 0 });
   const [isDeceasedNoticeModalOpen, setIsDeceasedNoticeModalOpen] = useState(false);
 
+  const patientId = record?.patient?.id;
   useEffect(() => {
-    if (record?.patient?.id) {
-      api.get(`/patients/counts/${record.patient.id}`)
-        .then(res => {
-          if (res.data && res.data.success) {
-            setCounts({
-              hfCount: res.data.data.hfCount || 0,
-              stemiCount: res.data.data.stemiCount || 0,
-              nstemiCount: res.data.data.nstemiCount || 0
-            });
-          }
-        })
-        .catch(err => console.error("Error fetching timeline counts:", err));
+    setIsEditingPatient(false);
+    setIsDeceasedNoticeModalOpen(false);
+    setCounts({ hfCount: 0, stemiCount: 0, nstemiCount: 0 });
+  }, [patientId]);
+
+  const fetchCounts = () => {
+    if (!patientId) return;
+    api.get(`/patients/counts/${patientId}`)
+      .then(res => {
+        if (res.data && res.data.success) {
+          setCounts({
+            hfCount: res.data.data.hfCount || 0,
+            stemiCount: res.data.data.stemiCount || 0,
+            nstemiCount: res.data.data.nstemiCount || 0
+          });
+        }
+      })
+      .catch(err => console.error("Error fetching timeline counts:", err));
+  };
+
+  useEffect(() => {
+    fetchCounts();
+  }, [patientId]);
+
+  const handleHistoryChanged = () => {
+    fetchCounts();
+    if (onRefreshPatient) {
+      onRefreshPatient();
     }
-  }, [record]);
+  };
 
   const [auditLogs, setAuditLogs] = useState([]);
   const [loadingAudit, setLoadingAudit] = useState(false);
@@ -222,7 +241,7 @@ export default function PatientTimeline({ record, onBack, onAddEventClick, onEdi
         date: e.event_date || e.admission_date || e.createdAt,
         admissionDate: admDate,
         status: e.status || 'final',
-        details: `Killip Class: ${e.killipClass || 'I'} • Door to Balloon: ${e.doorToBalloonTime || 'N/A'} mins`,
+        details: `Killip Class: ${e.killipClass || 'N/A'} • Door to Balloon: ${e.doorToBalloonTime || 'N/A'} mins`,
         raw: e,
         id: e.id
       };
@@ -290,11 +309,10 @@ export default function PatientTimeline({ record, onBack, onAddEventClick, onEdi
           <button
             disabled={!canEditPatient}
             onClick={canEditPatient ? () => setIsEditingPatient(true) : undefined}
-            className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all border flex items-center gap-1.5 ${
-              !canEditPatient
+            className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all border flex items-center gap-1.5 ${!canEditPatient
                 ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed opacity-60'
                 : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-300 cursor-pointer'
-            }`}
+              }`}
             title={!canEditPatient ? 'Disabled: requires Patient Registration (Edit) permission' : 'Edit Patient Info'}
           >
             <Edit className={`w-3.5 h-3.5 ${!canEditPatient ? 'text-slate-400' : 'text-blue-600'}`} />
@@ -305,23 +323,22 @@ export default function PatientTimeline({ record, onBack, onAddEventClick, onEdi
             onClick={
               isInactiveOrDeceased
                 ? (patientStatus === 'DECEASED' && canViewDeceasedNotice ? () => setIsDeceasedNoticeModalOpen(true) : undefined)
-                : (canAddAnyEvent ? () => onAddEventClick(canViewHf ? 'HF' : canViewStemi ? 'STEMI' : 'NSTEMI') : undefined)
+                : (canAddAnyEvent ? () => onAddEventClick(canCreateHf ? 'HF' : canCreateStemi ? 'STEMI' : 'NSTEMI') : undefined)
             }
-            className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 ${
-              isInactiveOrDeceased
+            className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 ${isInactiveOrDeceased
                 ? (patientStatus === 'DECEASED' && canViewDeceasedNotice
                   ? 'bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-300 shadow-sm cursor-pointer'
                   : 'bg-slate-100 text-slate-400 border border-slate-300 cursor-not-allowed opacity-60')
                 : (!canAddAnyEvent
                   ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-60'
                   : 'bg-blue-600 hover:bg-blue-700 text-white shadow-sm cursor-pointer')
-            }`}
+              }`}
             title={
               isInactiveOrDeceased
                 ? `Patient is ${patientStatus}.`
                 : !canAddAnyEvent
-                ? 'Disabled: requires Create permission on a clinical registry'
-                : 'Add Clinical Event'
+                  ? 'Disabled: requires Create permission on a clinical registry'
+                  : 'Add Clinical Event'
             }
           >
             <Plus className="w-4 h-4" />
@@ -359,8 +376,8 @@ export default function PatientTimeline({ record, onBack, onAddEventClick, onEdi
               <div className="flex items-center gap-2 mt-0.5 flex-wrap">
                 <h2 className="text-xl font-bold text-slate-800">{record.patient.name}</h2>
                 <span className={`px-2 py-0.5 text-[10px] font-extrabold rounded-md uppercase tracking-wider ${patientStatus === 'ACTIVE' ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' :
-                    patientStatus === 'DECEASED' ? 'bg-rose-100 text-rose-800 border border-rose-300' :
-                      'bg-slate-100 text-slate-700 border border-slate-300'
+                  patientStatus === 'DECEASED' ? 'bg-rose-100 text-rose-800 border border-rose-300' :
+                    'bg-slate-100 text-slate-700 border border-slate-300'
                   }`}>
                   {patientStatus}
                 </span>
@@ -510,11 +527,10 @@ export default function PatientTimeline({ record, onBack, onAddEventClick, onEdi
             type="button"
             disabled={!canApproveDeceasedRectify}
             onClick={canApproveDeceasedRectify ? () => setIsDeceasedNoticeModalOpen(true) : undefined}
-            className={`px-4 py-2.5 font-black rounded-xl text-xs flex items-center gap-2 shrink-0 transition-all whitespace-nowrap ${
-              !canApproveDeceasedRectify
+            className={`px-4 py-2.5 font-black rounded-xl text-xs flex items-center gap-2 shrink-0 transition-all whitespace-nowrap ${!canApproveDeceasedRectify
                 ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-60'
                 : 'bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white shadow-sm cursor-pointer'
-            }`}
+              }`}
             title={
               !canApproveDeceasedRectify
                 ? 'Disabled: requires Deceased Rectification (Approve) permission'
@@ -544,8 +560,8 @@ export default function PatientTimeline({ record, onBack, onAddEventClick, onEdi
           <button
             onClick={() => setActiveTab('timeline')}
             className={`py-3 px-1 border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer shrink-0 ${activeTab === 'timeline'
-                ? 'border-indigo-600 text-indigo-600'
-                : 'border-transparent text-slate-500 hover:text-slate-700'
+              ? 'border-indigo-600 text-indigo-600'
+              : 'border-transparent text-slate-500 hover:text-slate-700'
               }`}
           >
             <FileText className="w-4 h-4" />
@@ -556,8 +572,8 @@ export default function PatientTimeline({ record, onBack, onAddEventClick, onEdi
           <button
             onClick={() => setActiveTab('hf')}
             className={`py-3 px-1 border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer shrink-0 ${activeTab === 'hf'
-                ? 'border-teal-600 text-teal-600'
-                : 'border-transparent text-slate-500 hover:text-slate-700'
+              ? 'border-teal-600 text-teal-600'
+              : 'border-transparent text-slate-500 hover:text-slate-700'
               }`}
           >
             <Activity className="w-4 h-4" />
@@ -568,8 +584,8 @@ export default function PatientTimeline({ record, onBack, onAddEventClick, onEdi
           <button
             onClick={() => setActiveTab('stemi')}
             className={`py-3 px-1 border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer shrink-0 ${activeTab === 'stemi'
-                ? 'border-red-600 text-red-600'
-                : 'border-transparent text-slate-500 hover:text-slate-700'
+              ? 'border-red-600 text-red-600'
+              : 'border-transparent text-slate-500 hover:text-slate-700'
               }`}
           >
             <Heart className="w-4 h-4" />
@@ -580,20 +596,20 @@ export default function PatientTimeline({ record, onBack, onAddEventClick, onEdi
           <button
             onClick={() => setActiveTab('nstemi')}
             className={`py-3 px-1 border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer shrink-0 ${activeTab === 'nstemi'
-                ? 'border-orange-600 text-orange-600'
-                : 'border-transparent text-slate-500 hover:text-slate-700'
+              ? 'border-orange-600 text-orange-600'
+              : 'border-transparent text-slate-500 hover:text-slate-700'
               }`}
           >
             <Stethoscope className="w-4 h-4" />
-            <span>NSTEMI Registry ({counts.nstemiCount || record.acsEvents?.length || 0})</span>
+            <span>NSTEMI Registry ({counts.nstemiCount || 0})</span>
           </button>
         )}
         {isAuthorizedForAudit && (
           <button
             onClick={() => setActiveTab('audit')}
             className={`py-3 px-1 border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer shrink-0 ${activeTab === 'audit'
-                ? 'border-purple-600 text-purple-600'
-                : 'border-transparent text-slate-500 hover:text-slate-700'
+              ? 'border-purple-600 text-purple-600'
+              : 'border-transparent text-slate-500 hover:text-slate-700'
               }`}
           >
             <Shield className="w-4 h-4" />
@@ -621,21 +637,21 @@ export default function PatientTimeline({ record, onBack, onAddEventClick, onEdi
         {/* Tab Content 2: HF Registry Assessment List */}
         {canViewHf && (
           <div className={activeTab === 'hf' ? 'block space-y-6' : 'hidden'}>
-            <HFHistoryList regPatientId={record.patient.id} patientName={record.patient.name} onEditEventClick={isInactiveOrDeceased ? null : onEditEventClick} isReadOnly={isInactiveOrDeceased} />
+            <HFHistoryList regPatientId={record.patient.id} patientName={record.patient.name} onEditEventClick={isInactiveOrDeceased ? null : onEditEventClick} onRefreshPatient={handleHistoryChanged} isReadOnly={isInactiveOrDeceased} />
           </div>
         )}
 
         {/* Tab Content: STEMI Registry History List */}
         {canViewStemi && (
           <div className={activeTab === 'stemi' ? 'block space-y-6' : 'hidden'}>
-            <STEMIHistoryList regPatientId={record.patient.id} patientName={record.patient.name} onEditEventClick={isInactiveOrDeceased ? null : onEditEventClick} isReadOnly={isInactiveOrDeceased} />
+            <STEMIHistoryList regPatientId={record.patient.id} patientName={record.patient.name} onEditEventClick={isInactiveOrDeceased ? null : onEditEventClick} onRefreshPatient={handleHistoryChanged} isReadOnly={isInactiveOrDeceased} />
           </div>
         )}
 
         {/* Tab Content: NSTEMI Registry History List */}
         {canViewNstemi && (
           <div className={activeTab === 'nstemi' ? 'block space-y-6' : 'hidden'}>
-            <NSTEMIHistoryList regPatientId={record.patient.id} patientName={record.patient.name} onEditEventClick={isInactiveOrDeceased ? null : onEditEventClick} isReadOnly={isInactiveOrDeceased} />
+            <NSTEMIHistoryList regPatientId={record.patient.id} patientName={record.patient.name} onEditEventClick={isInactiveOrDeceased ? null : onEditEventClick} onRefreshPatient={handleHistoryChanged} isReadOnly={isInactiveOrDeceased} />
           </div>
         )}
 
@@ -665,13 +681,6 @@ export default function PatientTimeline({ record, onBack, onAddEventClick, onEdi
         defaultShowRectify={true}
         onRectified={() => {
           setVitalStatusInfo({ isDeceased: false, patientStatus: 'ACTIVE' });
-          if (record?.patient) {
-            record.patient.patient_status = 'ACTIVE';
-            record.patient.status = 'ACTIVE';
-            record.patient.is_deceased = false;
-            record.patient.date_of_death = null;
-            record.patient.dateOfDeath = null;
-          }
           if (onRefreshPatient) {
             onRefreshPatient();
           }

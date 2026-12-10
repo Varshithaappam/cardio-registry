@@ -15,7 +15,7 @@ const DIALYSIS_ALIASES = {
     No: "No Dialysis"
 };
 
-const VALID_GENDERS = ["Male", "Female", "Other"];
+const VALID_GENDERS = ["Male", "Female", "Other", "Unknown"];
 const VALID_YES_NO_UNKNOWN = ["Yes", "No", "Unknown"];
 const VALID_INSURANCE = [
     "Direct Cash / Self-Pay",
@@ -38,7 +38,7 @@ const VALID_DIALYSIS_STATUS = ["Under Dialysis", "No Dialysis", "Unknown"];
 const VALID_HIGHER_EDUCATION = ["Primary", "Secondary", "Graduate", "Post Graduate", "None"];
 
 function normalizeInsuranceMode(value) {
-    if (!value) return "Unknown";
+    if (value === undefined || value === null || String(value).trim() === '') return null;
     return INSURANCE_ALIASES[value] || value;
 }
 
@@ -63,12 +63,18 @@ function validateEnum(value, allowedValues, fieldName) {
 }
 
 function normalizePatientInput(body = {}) {
-    const patient_name = String(body.patient_name || "").trim();
+    const patient_name = String(body.patient_name || "").trim().substring(0, 100);
     const date_of_birth = body.date_of_birth;
     const gender = body.gender || "Unknown";
     const blood_group = body.blood_group || "Unknown";
     const insurance_mode = normalizeInsuranceMode(body.insurance_mode);
     const phone_no = body.phone_no ? String(body.phone_no).trim() : null;
+    if (phone_no) {
+        const cleanPrimaryPhone = phone_no.replace(/\D/g, '');
+        if (!/^\d{10}$/.test(cleanPrimaryPhone)) {
+            throw new Error("Primary contact phone must be a valid 10-digit number.");
+        }
+    }
     const secondary_contact_phone = (body.secondary_contact_phone || body.secondaryContactPhone)
         ? String(body.secondary_contact_phone || body.secondaryContactPhone).trim()
         : null;
@@ -114,11 +120,13 @@ function normalizePatientInput(body = {}) {
     const ip_no = body.ip_no || body.ipNo ? String(body.ip_no || body.ipNo).trim().substring(0, 10) : null;
     const uhid = body.uhid || body.uhi ? String(body.uhid || body.uhi).trim() : null;
     let abha_number = body.abha_number || body.abhaNumber || body.abha ? String(body.abha_number || body.abhaNumber || body.abha).trim() : null;
-    const national_id_type = body.national_id_type || body.nationalIdType || (body.aadhaar_number || body.aadhaarNumber ? 'Aadhaar' : (body.abha_number || body.abhaNumber ? 'ABHA' : null));
+    const rawNationalIdType = body.national_id_type || body.nationalIdType || (body.aadhaar_number || body.aadhaarNumber ? 'Aadhaar' : (body.abha_number || body.abhaNumber ? 'ABHA' : null));
+    const national_id_type = rawNationalIdType ? String(rawNationalIdType).trim() : null;
+    const nationalIdTypeUpper = national_id_type ? national_id_type.toUpperCase() : null;
     let aadhaar_number = body.aadhaar_number || body.aadhaarNumber || body.aadhaar ? String(body.aadhaar_number || body.aadhaarNumber || body.aadhaar).trim() : null;
     let abha_address = body.abha_address || body.abhaAddress ? String(body.abha_address || body.abhaAddress).trim() : null;
 
-    if (national_id_type === 'Aadhaar') {
+    if (nationalIdTypeUpper === 'AADHAAR') {
         abha_number = null;
         abha_address = null;
         if (aadhaar_number) {
@@ -127,7 +135,7 @@ function normalizePatientInput(body = {}) {
                 throw new Error("Aadhaar Number must be a 12-digit numeric identification number.");
             }
         }
-    } else if (national_id_type === 'ABHA') {
+    } else if (nationalIdTypeUpper === 'ABHA') {
         aadhaar_number = null;
         if (abha_number) {
             const rawAbha = abha_number.replace(/[-]/g, '');
@@ -158,19 +166,18 @@ function normalizePatientInput(body = {}) {
         }
     }
 
-    const patient_status = body.patient_status ? String(body.patient_status).trim().toUpperCase() : "ACTIVE";
-    const date_of_death = (patient_status === "DECEASED" && (body.date_of_death || body.dateOfDeath))
-        ? (body.date_of_death || body.dateOfDeath)
+    const rawPatientStatus = body.patient_status !== undefined && body.patient_status !== null && String(body.patient_status).trim() !== ''
+        ? String(body.patient_status).trim().toUpperCase()
         : null;
-    const merged_into_patient_id = body.merged_into_patient_id ? parseInt(body.merged_into_patient_id, 10) : null;
-
-    if (patient_status === "DECEASED" && date_of_death) {
-        const dodStr = String(date_of_death).split('T')[0];
-        const todayStr = new Date().toISOString().split('T')[0];
-        if (dodStr > todayStr) {
-            throw new Error("Date of death cannot be in the future.");
-        }
+    if (rawPatientStatus !== null) {
+        validateEnum(rawPatientStatus, ["ACTIVE", "INACTIVE", "DECEASED", "MERGED"], "patient_status");
     }
+    const patient_status = rawPatientStatus;
+    const rawDod = body.date_of_death || body.dateOfDeath;
+    const date_of_death = (patient_status === "DECEASED" && rawDod)
+        ? rawDod
+        : (patient_status !== null && patient_status !== "DECEASED" ? null : undefined);
+    const merged_into_patient_id = body.merged_into_patient_id ? parseInt(body.merged_into_patient_id, 10) : null;
 
     if (!patient_name) {
         throw new Error("Patient name is required.");
@@ -179,6 +186,28 @@ function normalizePatientInput(body = {}) {
     if (!date_of_birth) {
         throw new Error("Date of birth is required.");
     }
+    const dobParsed = new Date(date_of_birth);
+    if (isNaN(dobParsed.getTime())) {
+        throw new Error("Date of birth is invalid.");
+    }
+    const todayEnd = new Date();
+    todayEnd.setHours(23, 59, 59, 999);
+    if (dobParsed > todayEnd) {
+        throw new Error("Date of birth cannot be in the future.");
+    }
+
+    if (patient_status === "DECEASED" && date_of_death) {
+        const dodParsed = new Date(date_of_death);
+        if (isNaN(dodParsed.getTime())) {
+            throw new Error("Date of death is invalid.");
+        }
+        if (dodParsed > todayEnd) {
+            throw new Error("Date of death cannot be in the future.");
+        }
+        if (dodParsed < dobParsed) {
+            throw new Error("Date of death cannot be earlier than date of birth.");
+        }
+    }
 
     if (!mr_no) {
         throw new Error("MR Number (mr_no) is required.");
@@ -186,7 +215,9 @@ function normalizePatientInput(body = {}) {
 
     validateEnum(gender, VALID_GENDERS, "gender");
     validateEnum(blood_group, VALID_BLOOD_GROUPS, "blood_group");
-    validateEnum(insurance_mode, VALID_INSURANCE, "insurance_mode");
+    if (insurance_mode !== null && insurance_mode !== undefined) {
+        validateEnum(insurance_mode, VALID_INSURANCE, "insurance_mode");
+    }
     validateEnum(hypertension, VALID_YES_NO_UNKNOWN, "hypertension");
     validateEnum(smoking, VALID_YES_NO_UNKNOWN, "smoking");
     validateEnum(diabetes, VALID_YES_NO_UNKNOWN, "diabetes");
@@ -237,27 +268,40 @@ function mapDatabaseError(error) {
     if (!error || (!error.code && !error.number)) {
         return {
             status: 500,
-            message: error?.message || "An unexpected error occurred."
+            message: "An unexpected error occurred."
         };
     }
+
+    const rawMsg = String(error.sqlMessage || error.message || "").toLowerCase();
 
     switch (error.number || error.code) {
         case 245:
         case 241:
             return {
                 status: 400,
-                message: `Invalid field value: ${error.sqlMessage || error.message}`
+                message: "Invalid field value provided."
             };
         case 2601:
-        case 2627:
+        case 2627: {
+            let duplicateMsg = "A duplicate patient identifier already exists.";
+            if (rawMsg.includes("uhid")) {
+                duplicateMsg = "A patient with the same UHID already exists.";
+            } else if (rawMsg.includes("abha")) {
+                duplicateMsg = "A patient with the same ABHA ID/Number already exists.";
+            } else if (rawMsg.includes("aadhaar")) {
+                duplicateMsg = "A patient with the same Aadhaar Number already exists.";
+            } else if (rawMsg.includes("mr_no") || rawMsg.includes("mr number")) {
+                duplicateMsg = "A patient with the same MR Number already exists.";
+            }
             return {
                 status: 409,
-                message: "A patient with the same MR Number already exists."
+                message: duplicateMsg
             };
+        }
         case 515:
             return {
                 status: 400,
-                message: `Missing required field: ${error.sqlMessage || error.message}`
+                message: "A required field is missing."
             };
         case "ECONNREFUSED":
         case "ELOGIN":
@@ -269,7 +313,7 @@ function mapDatabaseError(error) {
         default:
             return {
                 status: 500,
-                message: error.sqlMessage || error.message || "Failed to process patient request."
+                message: "Failed to process patient request."
             };
     }
 }

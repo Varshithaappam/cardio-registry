@@ -1,7 +1,29 @@
 const { getPool, sql } = require('../config/db');
 const { logAuditTrail } = require('../utils/logAuditTrail');
 const patientService = require('../services/patientService');
-const { initializeScheduleForDischarge, ensureScheduleForRecordIfEmpty } = require('../services/followupRuleService');
+const { initializeScheduleForDischarge, ensureScheduleForRecordIfEmpty, supersedeOpenTasksForRegistry, closeTasksOnPatientDeceased, restoreTasksOnUndelete, supersedeRecordTasksOnRevertToDraft } = require('../services/followupRuleService');
+const { getPermissionsMapForUser } = require('../services/rbacPermissionService');
+
+function parsePositiveInt(rawVal) {
+  if (rawVal === undefined || rawVal === null || !/^\d+$/.test(String(rawVal).trim())) {
+    return null;
+  }
+  const parsed = Number.parseInt(String(rawVal).trim(), 10);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+}
+
+function parseNullableFloat(rawVal) {
+  if (rawVal === undefined || rawVal === null) return null;
+  if (typeof rawVal === 'string' && rawVal.trim() === '') return null;
+  const n = parseFloat(rawVal);
+  return Number.isFinite(n) ? n : null;
+}
+
+function parseSqlDate(rawVal) {
+  if (rawVal === undefined || rawVal === null || rawVal === '') return null;
+  const d = new Date(rawVal);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
 
 /**
  * Controller to handle full STEMI Registry CRUD across all 9 modular tables
@@ -64,10 +86,10 @@ async function saveAppropriatenessHelper(transaction, tableName, idField, idVal,
     .query(
       `SELECT COLUMN_NAME, CHARACTER_MAXIMUM_LENGTH 
        FROM INFORMATION_SCHEMA.COLUMNS 
-       WHERE TABLE_NAME = @tblName`
+       WHERE TABLE_SCHEMA = 'dbo' AND TABLE_NAME = @tblName`
     );
-  let colLimits = {};
-  let existingCols = new Set();
+  const colLimits = {};
+  const existingCols = new Set();
   if (colRes.recordset) {
     colRes.recordset.forEach(r => {
       if (r.COLUMN_NAME) {
@@ -78,103 +100,113 @@ async function saveAppropriatenessHelper(transaction, tableName, idField, idVal,
     });
   }
 
-  const candidateInputs = {
-    iccu_admission: { type: sql.NVarChar(50), val: getVal('appr_iccu_admission') },
-    iccu_transfer_out: { type: sql.NVarChar(50), val: getVal('appr_iccu_transfer_out') },
-    thrombolysis_indication: { type: sql.NVarChar(50), val: getVal('appr_thrombolysis_indication') },
-    ptca_indication: { type: sql.NVarChar(50), val: getVal('appr_ptca_indication') },
-    invasive_monitoring: { type: sql.NVarChar(50), val: getVal('appr_invasive_monitoring') },
-    iabp_indication: { type: sql.NVarChar(50), val: getVal('appr_iabp_indication') },
-    invasive_ventilation: { type: sql.NVarChar(50), val: getVal('appr_invasive_ventilation') },
-    dialysis_indication: { type: sql.NVarChar(50), val: getVal('appr_dialysis_indication') },
-    other_procedure_name: { type: sql.VarChar(255), val: getVal('appr_other_procedure_name') },
-    other_procedure_appropriateness: { type: sql.NVarChar(50), val: getVal('appr_other_procedure_appropriateness') },
-    cardiac_enzymes: { type: sql.NVarChar(50), val: getVal('appr_cardiac_enzymes') },
-    bnp: { type: sql.NVarChar(50), val: getVal('appr_bnp') },
-    crp: { type: sql.NVarChar(50), val: getVal('appr_crp') },
-    lipid_profile: { type: sql.NVarChar(50), val: getVal('appr_lipid_profile') },
-    bedside_echo: { type: sql.NVarChar(50), val: getVal('appr_bedside_echo') },
-    chest_xray: { type: sql.NVarChar(50), val: getVal('appr_chest_xray') },
-    beta_blockers: { type: sql.NVarChar(50), val: getVal('appr_beta_blockers') },
-    aspirin: { type: sql.NVarChar(50), val: getVal('appr_aspirin') },
-    clopidogrel: { type: sql.NVarChar(50), val: getVal('appr_clopidogrel') },
-    ace_inhibitor: { type: sql.NVarChar(50), val: getVal('appr_ace_inhibitor') },
-    arb: { type: sql.NVarChar(50), val: getVal('appr_arb') },
-    statin: { type: sql.NVarChar(50), val: getVal('appr_statin') },
-    diuretic: { type: sql.NVarChar(50), val: getVal('appr_diuretic') },
-    lanoxin: { type: sql.NVarChar(50), val: getVal('appr_lanoxin') },
-    anticoagulant: { type: sql.NVarChar(50), val: getVal('appr_anticoagulant') },
-    amiodarone: { type: sql.NVarChar(50), val: getVal('appr_amiodarone') },
-    other_drug_name: { type: sql.VarChar(255), val: getVal('appr_other_drug_name') },
-    other_drug_appropriateness: { type: sql.NVarChar(50), val: getVal('appr_other_drug_appropriateness') },
-
-    // Notes:
-    iccu_admission_note: { type: sql.NVarChar(255), val: getVal('appr_iccu_admission_note') },
-    iccu_transfer_out_note: { type: sql.NVarChar(255), val: getVal('appr_iccu_transfer_out_note') },
-    tlt_note: { type: sql.NVarChar(255), val: getVal('appr_thrombolysis_indication_note') },
-    ptca_note: { type: sql.NVarChar(255), val: getVal('appr_ptca_indication_note') },
-    invasive_monitoring_note: { type: sql.NVarChar(255), val: getVal('appr_invasive_monitoring_note') },
-    iabp_note: { type: sql.NVarChar(255), val: getVal('appr_iabp_indication_note') },
-    invasive_ventilation_note: { type: sql.NVarChar(255), val: getVal('appr_invasive_ventilation_note') },
-    dialysis_note: { type: sql.NVarChar(255), val: getVal('appr_dialysis_indication_note') },
-    any_other_procedure_note: { type: sql.NVarChar(255), val: getVal('appr_other_procedure_appropriateness_note') || getVal('appr_other_procedure_note') },
-    cardiac_enzymes_note: { type: sql.NVarChar(255), val: getVal('appr_cardiac_enzymes_note') },
-    bnp_note: { type: sql.NVarChar(255), val: getVal('appr_bnp_note') },
-    crp_note: { type: sql.NVarChar(255), val: getVal('appr_crp_note') },
-    lipid_profile_note: { type: sql.NVarChar(255), val: getVal('appr_lipid_profile_note') },
-    bed_side_echo_note: { type: sql.NVarChar(255), val: getVal('appr_bedside_echo_note') || getVal('appr_bed_side_echo_note') },
-    cxr_note: { type: sql.NVarChar(255), val: getVal('appr_chest_xray_note') || getVal('appr_cxr_note') },
-    beta_blockers_note: { type: sql.NVarChar(255), val: getVal('appr_beta_blockers_note') },
-    aspirin_note: { type: sql.NVarChar(255), val: getVal('appr_aspirin_note') },
-    clopidogrel_note: { type: sql.NVarChar(255), val: getVal('appr_clopidogrel_note') },
-    ace_inhibitor_note: { type: sql.NVarChar(255), val: getVal('appr_ace_inhibitor_note') },
-    arb_note: { type: sql.NVarChar(255), val: getVal('appr_arb_note') },
-    statin_note: { type: sql.NVarChar(255), val: getVal('appr_statin_note') },
-    diuretic_note: { type: sql.NVarChar(255), val: getVal('appr_diuretic_note') },
-    lanoxin_note: { type: sql.NVarChar(255), val: getVal('appr_lanoxin_note') },
-    anticoagulant_note: { type: sql.NVarChar(255), val: getVal('appr_anticoagulant_note') },
-    amiodarone_note: { type: sql.NVarChar(255), val: getVal('appr_amiodarone_note') },
-    any_other_drug_note: { type: sql.NVarChar(255), val: getVal('appr_other_drug_appropriateness_note') || getVal('appr_other_drug_note') }
-  };
+  const fieldMappings = [
+    ['iccu_admission', 'appr_iccu_admission', sql.NVarChar(50)],
+    ['iccu_transfer_out', 'appr_iccu_transfer_out', sql.NVarChar(50)],
+    ['thrombolysis_indication', 'appr_thrombolysis_indication', sql.NVarChar(50)],
+    ['ptca_indication', 'appr_ptca_indication', sql.NVarChar(50)],
+    ['invasive_monitoring', 'appr_invasive_monitoring', sql.NVarChar(50)],
+    ['iabp_indication', 'appr_iabp_indication', sql.NVarChar(50)],
+    ['invasive_ventilation', 'appr_invasive_ventilation', sql.NVarChar(50)],
+    ['dialysis_indication', 'appr_dialysis_indication', sql.NVarChar(50)],
+    ['other_procedure_name', 'appr_other_procedure_name', sql.VarChar(255)],
+    ['other_procedure_appropriateness', 'appr_other_procedure_appropriateness', sql.NVarChar(50)],
+    ['cardiac_enzymes', 'appr_cardiac_enzymes', sql.NVarChar(50)],
+    ['bnp', 'appr_bnp', sql.NVarChar(50)],
+    ['crp', 'appr_crp', sql.NVarChar(50)],
+    ['lipid_profile', 'appr_lipid_profile', sql.NVarChar(50)],
+    ['bedside_echo', 'appr_bedside_echo', sql.NVarChar(50)],
+    ['chest_xray', 'appr_chest_xray', sql.NVarChar(50)],
+    ['beta_blockers', 'appr_beta_blockers', sql.NVarChar(50)],
+    ['aspirin', 'appr_aspirin', sql.NVarChar(50)],
+    ['clopidogrel', 'appr_clopidogrel', sql.NVarChar(50)],
+    ['ace_inhibitor', 'appr_ace_inhibitor', sql.NVarChar(50)],
+    ['arb', 'appr_arb', sql.NVarChar(50)],
+    ['statin', 'appr_statin', sql.NVarChar(50)],
+    ['diuretic', 'appr_diuretic', sql.NVarChar(50)],
+    ['lanoxin', 'appr_lanoxin', sql.NVarChar(50)],
+    ['anticoagulant', 'appr_anticoagulant', sql.NVarChar(50)],
+    ['amiodarone', 'appr_amiodarone', sql.NVarChar(50)],
+    ['other_drug_name', 'appr_other_drug_name', sql.VarChar(255)],
+    ['other_drug_appropriateness', 'appr_other_drug_appropriateness', sql.NVarChar(50)],
+    ['iccu_admission_note', 'appr_iccu_admission_note', sql.NVarChar(255)],
+    ['iccu_transfer_out_note', 'appr_iccu_transfer_out_note', sql.NVarChar(255)],
+    ['tlt_note', 'appr_thrombolysis_indication_note', sql.NVarChar(255)],
+    ['ptca_note', 'appr_ptca_indication_note', sql.NVarChar(255)],
+    ['invasive_monitoring_note', 'appr_invasive_monitoring_note', sql.NVarChar(255)],
+    ['iabp_note', 'appr_iabp_indication_note', sql.NVarChar(255)],
+    ['invasive_ventilation_note', 'appr_invasive_ventilation_note', sql.NVarChar(255)],
+    ['dialysis_note', 'appr_dialysis_indication_note', sql.NVarChar(255)],
+    ['any_other_procedure_note', ['appr_other_procedure_appropriateness_note', 'appr_other_procedure_note'], sql.NVarChar(255)],
+    ['cardiac_enzymes_note', 'appr_cardiac_enzymes_note', sql.NVarChar(255)],
+    ['bnp_note', 'appr_bnp_note', sql.NVarChar(255)],
+    ['crp_note', 'appr_crp_note', sql.NVarChar(255)],
+    ['lipid_profile_note', 'appr_lipid_profile_note', sql.NVarChar(255)],
+    ['bed_side_echo_note', ['appr_bedside_echo_note', 'appr_bed_side_echo_note'], sql.NVarChar(255)],
+    ['cxr_note', ['appr_chest_xray_note', 'appr_cxr_note'], sql.NVarChar(255)],
+    ['beta_blockers_note', 'appr_beta_blockers_note', sql.NVarChar(255)],
+    ['aspirin_note', 'appr_aspirin_note', sql.NVarChar(255)],
+    ['clopidogrel_note', 'appr_clopidogrel_note', sql.NVarChar(255)],
+    ['ace_inhibitor_note', 'appr_ace_inhibitor_note', sql.NVarChar(255)],
+    ['arb_note', 'appr_arb_note', sql.NVarChar(255)],
+    ['statin_note', 'appr_statin_note', sql.NVarChar(255)],
+    ['diuretic_note', 'appr_diuretic_note', sql.NVarChar(255)],
+    ['lanoxin_note', 'appr_lanoxin_note', sql.NVarChar(255)],
+    ['anticoagulant_note', 'appr_anticoagulant_note', sql.NVarChar(255)],
+    ['amiodarone_note', 'appr_amiodarone_note', sql.NVarChar(255)],
+    ['any_other_drug_note', ['appr_other_drug_appropriateness_note', 'appr_other_drug_note'], sql.NVarChar(255)]
+  ];
 
   const reqAppr = new sql.Request(transaction);
   reqAppr.input(idField, sql.Int, idVal);
 
   const activeCols = [];
-  for (const [colName, colMeta] of Object.entries(candidateInputs)) {
-    const keyLower = colName.toLowerCase();
-    if (keyLower in colLimits) {
-      activeCols.push(colName);
-      let rawVal = colMeta.val !== undefined && colMeta.val !== null ? String(colMeta.val) : null;
-      const maxLen = colLimits[keyLower];
-      if (typeof rawVal === 'string' && maxLen && maxLen > 0 && rawVal.length > maxLen) {
-        rawVal = rawVal.substring(0, maxLen);
+  for (const [unprefixed, formKeys, sqlType] of fieldMappings) {
+    const keys = Array.isArray(formKeys) ? formKeys : [formKeys];
+    let resolvedVal = null;
+    for (const fk of keys) {
+      const candidate = getVal(fk);
+      if (candidate !== undefined && candidate !== null && candidate !== '') {
+        resolvedVal = candidate;
+        break;
       }
-      reqAppr.input(colName, colMeta.type, rawVal);
+    }
+    if (resolvedVal === null) {
+      resolvedVal = getVal(unprefixed);
+    }
+
+    const candidates = [unprefixed, ...keys];
+    for (const dbCol of candidates) {
+      const keyLower = dbCol.toLowerCase();
+      if (keyLower in colLimits && !activeCols.includes(dbCol)) {
+        activeCols.push(dbCol);
+        let rawVal = resolvedVal !== undefined && resolvedVal !== null ? String(resolvedVal) : null;
+        const maxLen = colLimits[keyLower];
+        if (typeof rawVal === 'string' && maxLen && maxLen > 0 && rawVal.length > maxLen) {
+          rawVal = rawVal.substring(0, maxLen);
+        }
+        reqAppr.input(dbCol, sqlType, rawVal);
+      }
     }
   }
 
-  if (isUpdate) {
-    if (activeCols.length === 0) return;
-    const setClause = activeCols.map(c => `[${c}] = @${c}`).join(', ');
-    const updateSql = `
+  if (activeCols.length === 0) return;
+  const setClause = activeCols.map(c => `[${c}] = @${c}`).join(', ');
+  const colList = [`[${idField}]`, ...activeCols.map(c => `[${c}]`)].join(', ');
+  const valList = [`@${idField}`, ...activeCols.map(c => `@${c}`)].join(', ');
+
+  await reqAppr.query(`
+    IF EXISTS (SELECT 1 FROM [${tableName}] WHERE [${idField}] = @${idField})
       UPDATE [${tableName}]
       SET ${setClause}${existingCols.has('updated_at') ? ', [updated_at] = GETDATE()' : ''}
       WHERE [${idField}] = @${idField};
-    `;
-    await reqAppr.query(updateSql);
-  } else {
-    const colList = [`[${idField}]`, ...activeCols.map(c => `[${c}]`)].join(', ');
-    const valList = [`@${idField}`, ...activeCols.map(c => `@${c}`)].join(', ');
-    const insertSql = `
+    ELSE
       INSERT INTO [${tableName}] (
         ${colList}${existingCols.has('created_at') ? ', [created_at], [updated_at]' : ''}
       ) VALUES (
         ${valList}${existingCols.has('created_at') ? ', GETDATE(), GETDATE()' : ''}
       );
-    `;
-    await reqAppr.query(insertSql);
-  }
+  `);
 }
 
 /**
@@ -200,8 +232,25 @@ async function createStemiRecord(req, res) {
       }
     }
 
+    const isDraft = payload.status === 'draft' || payload.isDraft === true;
+    if (!isDraft) {
+      const perms = await getPermissionsMapForUser(req.user);
+      if (!perms?.STEMI_REGISTRY?.can_approve) {
+        return res.status(403).json({
+          success: false,
+          error: 'FORBIDDEN',
+          message: 'Approval permission (STEMI_REGISTRY:approve) is required to finalize a STEMI record.'
+        });
+      }
+    }
     const admission_date = getVal('admission_date');
     const discharge_date = getVal('discharge_date');
+    if (admission_date && !parseSqlDate(admission_date)) {
+      return res.status(400).json({ success: false, message: 'Invalid Admission date provided.' });
+    }
+    if (discharge_date && !parseSqlDate(discharge_date)) {
+      return res.status(400).json({ success: false, message: 'Invalid Discharge date provided.' });
+    }
     if (admission_date && discharge_date && new Date(discharge_date) < new Date(admission_date)) {
       return res.status(400).json({
         success: false,
@@ -231,11 +280,11 @@ async function createStemiRecord(req, res) {
     transaction = new sql.Transaction(pool);
     await transaction.begin(sql.ISOLATION_LEVEL.READ_COMMITTED);
 
-    // Generate next ip_no if not provided
+    // Generate next ip_no if not provided (with UPDLOCK, HOLDLOCK to prevent race conditions)
     let finalIpNo = getVal('ip_no');
     if (!finalIpNo) {
       const { recordset: maxIpRows } = await transaction.request().query(
-        `SELECT MAX(TRY_CAST(ip_no AS INT)) AS max_ip FROM [stemi_registry];`
+        `SELECT MAX(TRY_CAST(ip_no AS INT)) AS max_ip FROM [stemi_registry] WITH (UPDLOCK, HOLDLOCK);`
       );
       let nextNum = 1;
       if (maxIpRows.length > 0 && maxIpRows[0].max_ip != null) {
@@ -244,39 +293,42 @@ async function createStemiRecord(req, res) {
       finalIpNo = String(nextNum);
     }
 
-    // Generate next acs_no if not provided
+    // Generate next acs_no numerically (with UPDLOCK, HOLDLOCK)
     let candidateAcsNo = getVal('acs_no');
     if (!candidateAcsNo) {
       const { recordset: maxAcsRows } = await transaction.request().query(
-        `SELECT TOP 1 [acs_no] 
-         FROM [stemi_registry] 
-         WHERE [acs_no] LIKE 'ACS.%' 
-         ORDER BY [acs_no] DESC;`
+        `SELECT MAX(TRY_CAST(SUBSTRING([acs_no], 5, 20) AS INT)) AS max_acs
+         FROM [stemi_registry] WITH (UPDLOCK, HOLDLOCK)
+         WHERE [acs_no] LIKE 'ACS.%';`
       );
-      let nextAcs = 1;
-      if (maxAcsRows.length > 0 && maxAcsRows[0].acs_no) {
-        const numMatch = maxAcsRows[0].acs_no.match(/\d+/);
-        if (numMatch) {
-          nextAcs = parseInt(numMatch[0], 10) + 1;
-        }
-      }
+      const nextAcs = (maxAcsRows.length > 0 && maxAcsRows[0].max_acs != null)
+        ? Number(maxAcsRows[0].max_acs) + 1
+        : 1;
       candidateAcsNo = `ACS.${String(nextAcs).padStart(4, '0')}`;
     }
 
-    // Verify uniqueness of ACS No
-    const dupCheck = await transaction.request()
-      .input('candidate_acs', sql.VarChar(50), candidateAcsNo)
-      .query(`SELECT 1 FROM [dbo].[stemi_registry] WHERE [acs_no] = @candidate_acs`);
-
-    if (dupCheck.recordset.length > 0) {
+    // Verify uniqueness of ACS No (re-check in loop if auto-generated)
+    for (let attempt = 0; attempt < 25; attempt++) {
+      const dupCheck = await transaction.request()
+        .input('candidate_acs', sql.VarChar(50), candidateAcsNo)
+        .query(`SELECT 1 FROM [dbo].[stemi_registry] WHERE [acs_no] = @candidate_acs`);
+      if (dupCheck.recordset.length === 0) break;
       if (getVal('acs_no')) {
-        throw new Error(`A STEMI record with ACS No "${candidateAcsNo}" already exists.`);
-      } else {
-        let nextAcsNum = (parseInt(candidateAcsNo.replace(/\D/g, ''), 10) || 1) + 1;
-        candidateAcsNo = `ACS.${String(nextAcsNum).padStart(4, '0')}`;
+        const dupErr = new Error(`A STEMI record with ACS No "${candidateAcsNo}" already exists.`);
+        dupErr.statusCode = 409;
+        throw dupErr;
       }
+      const nextAcsNum = (parseInt(candidateAcsNo.replace(/\D/g, ''), 10) || 1) + 1;
+      candidateAcsNo = `ACS.${String(nextAcsNum).padStart(4, '0')}`;
     }
     const finalAcsNo = candidateAcsNo;
+
+    const createRegPid = parseInt(getVal('reg_patient_id'), 10);
+    if (!Number.isInteger(createRegPid) || createRegPid <= 0) {
+      const badPtErr = new Error('Valid numeric reg_patient_id is required.');
+      badPtErr.statusCode = 400;
+      throw badPtErr;
+    }
 
     // Check if status column exists in stemi_registry at runtime via Node.js
     const hasStatusColRes = await transaction.request().query(
@@ -288,12 +340,12 @@ async function createStemiRecord(req, res) {
     // TABLE 1: stemi_registry (Parent Table)
     // ==========================================
     const reqRegistry = new sql.Request(transaction);
-    reqRegistry.input('reg_patient_id', sql.Int, parseInt(getVal('reg_patient_id', 1), 10));
+    reqRegistry.input('reg_patient_id', sql.Int, createRegPid);
     reqRegistry.input('acs_no', sql.VarChar(50), finalAcsNo);
     reqRegistry.input('ip_no', sql.VarChar(30), finalIpNo);
     reqRegistry.input('admission_date', sql.Date, admission_date ? new Date(admission_date) : new Date());
     reqRegistry.input('discharge_date', sql.Date, discharge_date ? new Date(discharge_date) : null);
-    reqRegistry.input('primary_consultant', sql.VarChar(150), getVal('primary_consultant', 'Dr. K. Sridhar (Cardiologist)'));
+    reqRegistry.input('primary_consultant', sql.VarChar(150), getVal('primary_consultant', null));
     reqRegistry.input('admission_type', sql.VarChar(50), getVal('admission_type', null));
     reqRegistry.input('admission_reason', sql.VarChar(100), getVal('admission_reason', null));
     if (hasStatusCol) {
@@ -614,11 +666,11 @@ async function createStemiRecord(req, res) {
     reqOutcomes.input('ivabradine', sql.NVarChar(3), getStr('discharge_ivabradine'));
     reqOutcomes.input('ranolazine', sql.NVarChar(3), getStr('discharge_ranolazine'));
     reqOutcomes.input('trimetazidine', sql.NVarChar(3), getStr('discharge_trimetazidine'));
-    reqOutcomes.input('aspirin', sql.NVarChar(3), getStr('discharge_aspirin') || getStr('aspirin'));
-    reqOutcomes.input('clopidogrel', sql.NVarChar(3), getStr('discharge_clopidogrel') || getStr('clopidogrel'));
-    reqOutcomes.input('prasugrel', sql.NVarChar(3), getStr('discharge_prasugrel') || getStr('prasugrel'));
-    reqOutcomes.input('ticagrelor', sql.NVarChar(3), getStr('discharge_ticagrelor') || getStr('ticagrelor'));
-    reqOutcomes.input('statin', sql.NVarChar(3), getStr('discharge_statin') || getStr('statin'));
+    reqOutcomes.input('aspirin', sql.NVarChar(3), getStr('discharge_aspirin'));
+    reqOutcomes.input('clopidogrel', sql.NVarChar(3), getStr('discharge_clopidogrel'));
+    reqOutcomes.input('prasugrel', sql.NVarChar(3), getStr('discharge_prasugrel'));
+    reqOutcomes.input('ticagrelor', sql.NVarChar(3), getStr('discharge_ticagrelor'));
+    reqOutcomes.input('statin', sql.NVarChar(3), getStr('discharge_statin'));
     reqOutcomes.input('statin_10mg', sql.NVarChar(3), getStr('discharge_statin_10mg'));
     reqOutcomes.input('statin_20mg', sql.NVarChar(3), getStr('discharge_statin_20mg'));
     reqOutcomes.input('statin_40mg', sql.NVarChar(3), getStr('discharge_statin_40mg'));
@@ -648,19 +700,19 @@ async function createStemiRecord(req, res) {
     // ==========================================
     const reqHosp = new sql.Request(transaction);
     reqHosp.input('stemi_id', sql.Int, stemi_id);
-    reqHosp.input('iccu_hours', sql.Decimal(6, 2), getVal('iccu_hours') ? parseFloat(getVal('iccu_hours')) : null);
-    reqHosp.input('stepdown_icu_hours', sql.Decimal(6, 2), getVal('stepdown_icu_hours') ? parseFloat(getVal('stepdown_icu_hours')) : null);
-    reqHosp.input('floor_days', sql.Decimal(6, 2), getVal('floor_days') ? parseFloat(getVal('floor_days')) : null);
-    reqHosp.input('total_hospital_stay_days', sql.Decimal(6, 2), getVal('total_hospital_stay_days') ? parseFloat(getVal('total_hospital_stay_days')) : null);
-    reqHosp.input('bed_charges', sql.Decimal(12, 2), getVal('bed_charges') ? parseFloat(getVal('bed_charges')) : null);
-    reqHosp.input('drugs_disposables_cost', sql.Decimal(12, 2), getVal('drugs_disposables_cost') ? parseFloat(getVal('drugs_disposables_cost')) : null);
-    reqHosp.input('package_cost', sql.Decimal(12, 2), getVal('package_cost') ? parseFloat(getVal('package_cost')) : null);
-    reqHosp.input('laboratory_cost', sql.Decimal(12, 2), getVal('laboratory_cost') ? parseFloat(getVal('laboratory_cost')) : null);
-    reqHosp.input('non_invasive_lab_cost', sql.Decimal(12, 2), getVal('non_invasive_lab_cost') ? parseFloat(getVal('non_invasive_lab_cost')) : null);
-    reqHosp.input('consultation_cost', sql.Decimal(12, 2), getVal('consultation_cost') ? parseFloat(getVal('consultation_cost')) : null);
-    reqHosp.input('radiology_cost', sql.Decimal(12, 2), getVal('radiology_cost') ? parseFloat(getVal('radiology_cost')) : null);
-    reqHosp.input('miscellaneous_cost', sql.Decimal(12, 2), getVal('miscellaneous_cost') ? parseFloat(getVal('miscellaneous_cost')) : null);
-    reqHosp.input('total_cost', sql.Decimal(12, 2), getVal('total_cost') ? parseFloat(getVal('total_cost')) : null);
+    reqHosp.input('iccu_hours', sql.Decimal(6, 2), parseNullableFloat(getVal('iccu_hours')));
+    reqHosp.input('stepdown_icu_hours', sql.Decimal(6, 2), parseNullableFloat(getVal('stepdown_icu_hours')));
+    reqHosp.input('floor_days', sql.Decimal(6, 2), parseNullableFloat(getVal('floor_days')));
+    reqHosp.input('total_hospital_stay_days', sql.Decimal(6, 2), parseNullableFloat(getVal('total_hospital_stay_days')));
+    reqHosp.input('bed_charges', sql.Decimal(12, 2), parseNullableFloat(getVal('bed_charges')));
+    reqHosp.input('drugs_disposables_cost', sql.Decimal(12, 2), parseNullableFloat(getVal('drugs_disposables_cost')));
+    reqHosp.input('package_cost', sql.Decimal(12, 2), parseNullableFloat(getVal('package_cost')));
+    reqHosp.input('laboratory_cost', sql.Decimal(12, 2), parseNullableFloat(getVal('laboratory_cost')));
+    reqHosp.input('non_invasive_lab_cost', sql.Decimal(12, 2), parseNullableFloat(getVal('non_invasive_lab_cost')));
+    reqHosp.input('consultation_cost', sql.Decimal(12, 2), parseNullableFloat(getVal('consultation_cost')));
+    reqHosp.input('radiology_cost', sql.Decimal(12, 2), parseNullableFloat(getVal('radiology_cost')));
+    reqHosp.input('miscellaneous_cost', sql.Decimal(12, 2), parseNullableFloat(getVal('miscellaneous_cost')));
+    reqHosp.input('total_cost', sql.Decimal(12, 2), parseNullableFloat(getVal('total_cost')));
 
     await reqHosp.query(`
       INSERT INTO [stemi_hospitalization] (
@@ -713,8 +765,18 @@ async function createStemiRecord(req, res) {
       }
     };
 
-    const regPid = parseInt(getVal('reg_patient_id', 1), 10);
+    const regPid = createRegPid;
     const baseFollowupDate = discharge_date || admission_date;
+
+    const hasVisitModeRes = await transaction.request().query(
+      `SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('dbo.stemi_followup') AND name = 'visit_mode'`
+    );
+    const hasVisitMode = hasVisitModeRes.recordset.length > 0;
+
+    const hasSpecialInstructionsRes = await transaction.request().query(
+      `SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('dbo.stemi_followup') AND name = 'special_instructions'`
+    );
+    const hasSpecialInstructions = hasSpecialInstructionsRes.recordset.length > 0;
 
     for (const row of rawFollowupRows) {
       if (!row || !row.followup_month) continue;
@@ -724,7 +786,7 @@ async function createStemiRecord(req, res) {
       const reqFollowup = new sql.Request(transaction);
       reqFollowup.input('stemi_id', sql.Int, stemi_id);
       reqFollowup.input('reg_patient_id', sql.Int, regPid);
-      reqFollowup.input('followup_month', sql.NVarChar(9), followupMonth);
+      reqFollowup.input('followup_month', sql.VarChar(20), String(followupMonth).slice(0, 20));
       reqFollowup.input('angina', sql.VarChar(100), row.angina || null);
       reqFollowup.input('functional_class', sql.VarChar(50), row.functional_class || null);
       reqFollowup.input('number_of_antianginals', sql.Int, row.number_of_antianginals !== undefined && row.number_of_antianginals !== null && row.number_of_antianginals !== '' ? parseInt(row.number_of_antianginals, 10) : null);
@@ -737,7 +799,7 @@ async function createStemiRecord(req, res) {
       reqFollowup.input('ptca', sql.NVarChar(3), row.ptca || null);
       reqFollowup.input('cabg', sql.NVarChar(3), row.cabg || null);
       reqFollowup.input('death', sql.NVarChar(3), row.death || null);
-      reqFollowup.input('other_event', sql.NVarChar(sql.MAX), row.other_event || '');
+      reqFollowup.input('other_event', sql.NVarChar(255), row.other_event ? String(row.other_event).slice(0, 255) : '');
       reqFollowup.input('visit_mode', sql.VarChar(50), row.visit_mode || getVal('visit_mode', 'In-Person'));
       reqFollowup.input('special_instructions', sql.NVarChar(500), row.special_instructions !== undefined && row.special_instructions !== null && row.special_instructions !== '' ? row.special_instructions : (getVal('special_instructions') || 'Follow-up in cardiology OPD with repeat lipid profile and ECG.'));
 
@@ -753,17 +815,6 @@ async function createStemiRecord(req, res) {
         }
       }
       reqFollowup.input('followup_date', sql.Date, finalFollowupDate ? new Date(finalFollowupDate) : null);
-
-      // Dynamic column checks for stemi_followup
-      const hasVisitModeRes = await transaction.request().query(
-        `SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('dbo.stemi_followup') AND name = 'visit_mode'`
-      );
-      const hasVisitMode = hasVisitModeRes.recordset.length > 0;
-
-      const hasSpecialInstructionsRes = await transaction.request().query(
-        `SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('dbo.stemi_followup') AND name = 'special_instructions'`
-      );
-      const hasSpecialInstructions = hasSpecialInstructionsRes.recordset.length > 0;
 
       await reqFollowup.query(`
         INSERT INTO [stemi_followup] (
@@ -784,8 +835,8 @@ async function createStemiRecord(req, res) {
       `);
     }
 
-    // Generate fixed ACS milestone schedule (30d, 3m, 6m, 12m + grace window) from discharge/admission date
-    if (baseFollowupDate) {
+    // Generate fixed ACS milestone schedule (30d, 3m, 6m, 12m + grace window) for finalized records only
+    if (!isDraft && baseFollowupDate && death !== 'Yes') {
       const firstRow = rawFollowupRows[0] || {};
       await initializeScheduleForDischarge({
         transaction,
@@ -799,24 +850,42 @@ async function createStemiRecord(req, res) {
       });
     }
 
+    if (death === 'Yes') {
+      await transaction.request()
+        .input('pid', sql.Int, regPid)
+        .input('dod', sql.Date, deathDate ? new Date(deathDate) : null)
+        .query(`
+          UPDATE [dbo].[patient_demographics]
+          SET [patient_status] = 'DECEASED',
+              [date_of_death] = COALESCE(@dod, [date_of_death]),
+              [updated_at] = GETDATE()
+          WHERE [reg_patient_id] = @pid;
+        `);
+      await closeTasksOnPatientDeceased(transaction, regPid, 'Deceased');
+    }
+
     await transaction.commit();
 
-    logAuditTrail(
-      req,
-      'CREATE',
-      'STEMI',
-      finalIpNo || finalAcsNo || stemi_id,
-      getVal('reg_patient_id', 1),
-      null,
-      payload
-    ).catch(err => console.error('[STEMI Audit] Create error:', err));
+    try {
+      await logAuditTrail(
+        req,
+        'CREATE',
+        'STEMI',
+        finalIpNo || finalAcsNo || stemi_id,
+        regPid,
+        null,
+        payload
+      );
+    } catch (err) {
+      console.error('[STEMI Audit] Create error:', err);
+    }
 
     return res.status(201).json({
       success: true,
       message: 'STEMI Registry record successfully created across all 9 modular tables.',
       data: {
         stemi_id,
-        reg_patient_id: getVal('reg_patient_id', 1),
+        reg_patient_id: regPid,
         acs_no: finalAcsNo
       }
     });
@@ -831,9 +900,10 @@ async function createStemiRecord(req, res) {
       }
     }
 
-    return res.status(500).json({
+    const statusCode = error.statusCode || 500;
+    return res.status(statusCode).json({
       success: false,
-      message: error.message || 'Internal server error while creating STEMI record.'
+      message: statusCode < 500 ? error.message : 'Internal server error while creating STEMI record.'
     });
   }
 }
@@ -843,7 +913,10 @@ async function createStemiRecord(req, res) {
  */
 async function getStemiHistory(req, res) {
   try {
-    const regPatientId = req.params.regPatientId;
+    const regPatientId = parsePositiveInt(req.params.regPatientId);
+    if (!regPatientId) {
+      return res.status(400).json({ success: false, message: 'Invalid patient ID.' });
+    }
     const pool = await getPool();
 
     const hasStatusColRes = await pool.request().query(
@@ -925,7 +998,7 @@ async function getStemiHistory(req, res) {
     console.error('Error fetching STEMI history:', error);
     return res.status(500).json({
       success: false,
-      message: error.message || 'Internal server error while fetching STEMI history.'
+      message: 'Internal server error while fetching STEMI history.'
     });
   }
 }
@@ -935,7 +1008,10 @@ async function getStemiHistory(req, res) {
  */
 async function getStemiRecord(req, res) {
   try {
-    const stemi_id = req.params.id;
+    const stemi_id = parsePositiveInt(req.params.id);
+    if (!stemi_id) {
+      return res.status(400).json({ success: false, message: 'Invalid STEMI record ID.' });
+    }
     const pool = await getPool();
 
     const tables = [
@@ -1088,7 +1164,7 @@ async function getStemiRecord(req, res) {
     console.error('Error fetching STEMI record:', error);
     return res.status(500).json({
       success: false,
-      message: error.message || 'Internal server error while fetching STEMI record.'
+      message: 'Internal server error while fetching STEMI record.'
     });
   }
 }
@@ -1169,7 +1245,7 @@ async function fetchStemiFullData(stemi_id) {
       console.warn(`[fetchStemiFullData] Notice reading table ${table}:`, tblErr.message);
     }
   }
-  return merged;
+  return merged.stemi_id ? merged : null;
 }
 
 /**
@@ -1178,9 +1254,29 @@ async function fetchStemiFullData(stemi_id) {
 async function updateStemiRecord(req, res) {
   let transaction;
   try {
-    const stemi_id = parseInt(req.params.id, 10);
+    const stemi_id = parsePositiveInt(req.params.id);
+    if (!stemi_id) {
+      return res.status(400).json({ success: false, message: 'Invalid STEMI record ID.' });
+    }
     const payload = req.body || {};
+    const isDraft = payload.status === 'draft' || payload.isDraft === true;
+    if (!isDraft) {
+      const perms = await getPermissionsMapForUser(req.user);
+      if (!perms?.STEMI_REGISTRY?.can_approve) {
+        return res.status(403).json({
+          success: false,
+          error: 'FORBIDDEN',
+          message: 'Approval permission (STEMI_REGISTRY:approve) is required to finalize a STEMI record.'
+        });
+      }
+    }
     const oldRecord = await fetchStemiFullData(stemi_id);
+    if (!oldRecord || !oldRecord.stemi_id) {
+      return res.status(404).json({ success: false, message: `STEMI record #${stemi_id} not found.` });
+    }
+    if (oldRecord.is_deleted === 1 || oldRecord.is_deleted === true || oldRecord.status === 1) {
+      return res.status(409).json({ success: false, message: `STEMI record #${stemi_id} is deleted and cannot be edited until restored.` });
+    }
 
     const getVal = (k, def = null) => {
       if (k in payload && payload[k] !== undefined) {
@@ -1207,6 +1303,12 @@ async function updateStemiRecord(req, res) {
 
     const admission_date = getVal('admission_date');
     const discharge_date = getVal('discharge_date');
+    if (admission_date && !parseSqlDate(admission_date)) {
+      return res.status(400).json({ success: false, message: 'Invalid Admission date provided.' });
+    }
+    if (discharge_date && !parseSqlDate(discharge_date)) {
+      return res.status(400).json({ success: false, message: 'Invalid Discharge date provided.' });
+    }
     if (admission_date && discharge_date && new Date(discharge_date) < new Date(admission_date)) {
       return res.status(400).json({
         success: false,
@@ -1248,7 +1350,11 @@ async function updateStemiRecord(req, res) {
         .input('current_stemi_id', sql.Int, stemi_id)
         .query(`SELECT 1 FROM [dbo].[stemi_registry] WHERE [acs_no] = @candidate_acs AND [stemi_id] <> @current_stemi_id`);
       if (dupCheck.recordset.length > 0) {
-        updateAcsNo = `${updateAcsNo}-${Math.floor(100 + Math.random() * 900)}`;
+        await transaction.rollback();
+        return res.status(409).json({
+          success: false,
+          message: `A STEMI record with ACS No "${updateAcsNo}" already exists.`
+        });
       }
     }
 
@@ -1257,8 +1363,12 @@ async function updateStemiRecord(req, res) {
     reqReg.input('stemi_id', sql.Int, stemi_id);
     reqReg.input('acs_no', sql.VarChar(50), updateAcsNo || null);
     reqReg.input('ip_no', sql.VarChar(30), getVal('ip_no') || oldRecord?.ip_no || null);
-    reqReg.input('admission_date', sql.Date, admission_date ? new Date(admission_date) : (oldRecord?.admission_date ? new Date(oldRecord.admission_date) : null));
-    reqReg.input('discharge_date', sql.Date, discharge_date ? new Date(discharge_date) : (oldRecord?.discharge_date ? new Date(oldRecord.discharge_date) : null));
+    reqReg.input('admission_date', sql.Date, parseSqlDate(admission_date) || parseSqlDate(oldRecord?.admission_date));
+    reqReg.input(
+      'discharge_date',
+      sql.Date,
+      'discharge_date' in payload ? parseSqlDate(payload.discharge_date) : parseSqlDate(oldRecord?.discharge_date)
+    );
     reqReg.input('primary_consultant', sql.VarChar(150), getVal('primary_consultant') || oldRecord?.primary_consultant || null);
     reqReg.input('admission_type', sql.VarChar(50), getVal('admission_type', oldRecord?.admission_type || null));
     reqReg.input('admission_reason', sql.VarChar(100), getVal('admission_reason', oldRecord?.admission_reason || null));
@@ -1553,22 +1663,22 @@ async function updateStemiRecord(req, res) {
     reqOutcomes.input('major_bleeding', sql.NVarChar(3), getStr('major_bleeding'));
     reqOutcomes.input('outcome_none', sql.NVarChar(10), getStr('outcome_none'));
     reqOutcomes.input('outcome_other', sql.VarChar(255), getVal('outcome_other'));
-    reqOutcomes.input('beta_blocker', sql.NVarChar(3), getStr('discharge_beta_blocker') || getStr('beta_blocker'));
-    reqOutcomes.input('calcium_channel_blocker', sql.NVarChar(3), getStr('discharge_calcium_channel_blocker') || getStr('calcium_channel_blocker'));
-    reqOutcomes.input('nitrate', sql.NVarChar(3), getStr('discharge_nitrate') || getStr('nitrate'));
-    reqOutcomes.input('nicorandil', sql.NVarChar(3), getStr('discharge_nicorandil') || getStr('nicorandil'));
-    reqOutcomes.input('ivabradine', sql.NVarChar(3), getStr('discharge_ivabradine') || getStr('ivabradine'));
-    reqOutcomes.input('ranolazine', sql.NVarChar(3), getStr('discharge_ranolazine') || getStr('ranolazine'));
-    reqOutcomes.input('trimetazidine', sql.NVarChar(3), getStr('discharge_trimetazidine') || getStr('trimetazidine'));
-    reqOutcomes.input('aspirin', sql.NVarChar(3), getStr('discharge_aspirin') || getStr('aspirin'));
-    reqOutcomes.input('clopidogrel', sql.NVarChar(3), getStr('discharge_clopidogrel') || getStr('clopidogrel'));
-    reqOutcomes.input('prasugrel', sql.NVarChar(3), getStr('discharge_prasugrel') || getStr('prasugrel'));
-    reqOutcomes.input('ticagrelor', sql.NVarChar(3), getStr('discharge_ticagrelor') || getStr('ticagrelor'));
-    reqOutcomes.input('statin', sql.NVarChar(3), getStr('discharge_statin') || getStr('statin'));
-    reqOutcomes.input('statin_10mg', sql.NVarChar(3), getStr('discharge_statin_10mg') || getStr('statin_10mg'));
-    reqOutcomes.input('statin_20mg', sql.NVarChar(3), getStr('discharge_statin_20mg') || getStr('statin_20mg'));
-    reqOutcomes.input('statin_40mg', sql.NVarChar(3), getStr('discharge_statin_40mg') || getStr('statin_40mg'));
-    reqOutcomes.input('statin_80mg', sql.NVarChar(3), getStr('discharge_statin_80mg') || getStr('statin_80mg'));
+    reqOutcomes.input('beta_blocker', sql.NVarChar(3), getStr('discharge_beta_blocker'));
+    reqOutcomes.input('calcium_channel_blocker', sql.NVarChar(3), getStr('discharge_calcium_channel_blocker'));
+    reqOutcomes.input('nitrate', sql.NVarChar(3), getStr('discharge_nitrate'));
+    reqOutcomes.input('nicorandil', sql.NVarChar(3), getStr('discharge_nicorandil'));
+    reqOutcomes.input('ivabradine', sql.NVarChar(3), getStr('discharge_ivabradine'));
+    reqOutcomes.input('ranolazine', sql.NVarChar(3), getStr('discharge_ranolazine'));
+    reqOutcomes.input('trimetazidine', sql.NVarChar(3), getStr('discharge_trimetazidine'));
+    reqOutcomes.input('aspirin', sql.NVarChar(3), getStr('discharge_aspirin'));
+    reqOutcomes.input('clopidogrel', sql.NVarChar(3), getStr('discharge_clopidogrel'));
+    reqOutcomes.input('prasugrel', sql.NVarChar(3), getStr('discharge_prasugrel'));
+    reqOutcomes.input('ticagrelor', sql.NVarChar(3), getStr('discharge_ticagrelor'));
+    reqOutcomes.input('statin', sql.NVarChar(3), getStr('discharge_statin'));
+    reqOutcomes.input('statin_10mg', sql.NVarChar(3), getStr('discharge_statin_10mg'));
+    reqOutcomes.input('statin_20mg', sql.NVarChar(3), getStr('discharge_statin_20mg'));
+    reqOutcomes.input('statin_40mg', sql.NVarChar(3), getStr('discharge_statin_40mg'));
+    reqOutcomes.input('statin_80mg', sql.NVarChar(3), getStr('discharge_statin_80mg'));
     reqOutcomes.input('discharge_other_medication', sql.VarChar(255), getVal('discharge_other_medication'));
 
     await reqOutcomes.query(`
@@ -1590,19 +1700,19 @@ async function updateStemiRecord(req, res) {
     // 7. UPDATE stemi_hospitalization
     const reqHosp = new sql.Request(transaction);
     reqHosp.input('stemi_id', sql.Int, stemi_id);
-    reqHosp.input('iccu_hours', sql.Decimal(6, 2), getVal('iccu_hours') ? parseFloat(getVal('iccu_hours')) : null);
-    reqHosp.input('stepdown_icu_hours', sql.Decimal(6, 2), getVal('stepdown_icu_hours') ? parseFloat(getVal('stepdown_icu_hours')) : null);
-    reqHosp.input('floor_days', sql.Decimal(6, 2), getVal('floor_days') ? parseFloat(getVal('floor_days')) : null);
-    reqHosp.input('total_hospital_stay_days', sql.Decimal(6, 2), getVal('total_hospital_stay_days') ? parseFloat(getVal('total_hospital_stay_days')) : null);
-    reqHosp.input('bed_charges', sql.Decimal(12, 2), getVal('bed_charges') ? parseFloat(getVal('bed_charges')) : null);
-    reqHosp.input('drugs_disposables_cost', sql.Decimal(12, 2), getVal('drugs_disposables_cost') ? parseFloat(getVal('drugs_disposables_cost')) : null);
-    reqHosp.input('package_cost', sql.Decimal(12, 2), getVal('package_cost') ? parseFloat(getVal('package_cost')) : null);
-    reqHosp.input('laboratory_cost', sql.Decimal(12, 2), getVal('laboratory_cost') ? parseFloat(getVal('laboratory_cost')) : null);
-    reqHosp.input('non_invasive_lab_cost', sql.Decimal(12, 2), getVal('non_invasive_lab_cost') ? parseFloat(getVal('non_invasive_lab_cost')) : null);
-    reqHosp.input('consultation_cost', sql.Decimal(12, 2), getVal('consultation_cost') ? parseFloat(getVal('consultation_cost')) : null);
-    reqHosp.input('radiology_cost', sql.Decimal(12, 2), getVal('radiology_cost') ? parseFloat(getVal('radiology_cost')) : null);
-    reqHosp.input('miscellaneous_cost', sql.Decimal(12, 2), getVal('miscellaneous_cost') ? parseFloat(getVal('miscellaneous_cost')) : null);
-    reqHosp.input('total_cost', sql.Decimal(12, 2), getVal('total_cost') ? parseFloat(getVal('total_cost')) : null);
+    reqHosp.input('iccu_hours', sql.Decimal(6, 2), parseNullableFloat(getVal('iccu_hours')));
+    reqHosp.input('stepdown_icu_hours', sql.Decimal(6, 2), parseNullableFloat(getVal('stepdown_icu_hours')));
+    reqHosp.input('floor_days', sql.Decimal(6, 2), parseNullableFloat(getVal('floor_days')));
+    reqHosp.input('total_hospital_stay_days', sql.Decimal(6, 2), parseNullableFloat(getVal('total_hospital_stay_days')));
+    reqHosp.input('bed_charges', sql.Decimal(12, 2), parseNullableFloat(getVal('bed_charges')));
+    reqHosp.input('drugs_disposables_cost', sql.Decimal(12, 2), parseNullableFloat(getVal('drugs_disposables_cost')));
+    reqHosp.input('package_cost', sql.Decimal(12, 2), parseNullableFloat(getVal('package_cost')));
+    reqHosp.input('laboratory_cost', sql.Decimal(12, 2), parseNullableFloat(getVal('laboratory_cost')));
+    reqHosp.input('non_invasive_lab_cost', sql.Decimal(12, 2), parseNullableFloat(getVal('non_invasive_lab_cost')));
+    reqHosp.input('consultation_cost', sql.Decimal(12, 2), parseNullableFloat(getVal('consultation_cost')));
+    reqHosp.input('radiology_cost', sql.Decimal(12, 2), parseNullableFloat(getVal('radiology_cost')));
+    reqHosp.input('miscellaneous_cost', sql.Decimal(12, 2), parseNullableFloat(getVal('miscellaneous_cost')));
+    reqHosp.input('total_cost', sql.Decimal(12, 2), parseNullableFloat(getVal('total_cost')));
 
     await reqHosp.query(`
       UPDATE [stemi_hospitalization]
@@ -1621,7 +1731,7 @@ async function updateStemiRecord(req, res) {
     }
 
     // 9. UPDATE stemi_followup & Ensure ACS Milestone Schedule Exists
-    const updateRegPid = parseInt(getVal('reg_patient_id') || oldRecord.reg_patient_id || 1, 10);
+    const updateRegPid = parsePositiveInt(getVal('reg_patient_id')) || parsePositiveInt(oldRecord.reg_patient_id);
     if (payload.followup !== undefined) {
       const rawFollowupRows = Array.isArray(payload.followup)
         ? payload.followup
@@ -1632,6 +1742,35 @@ async function updateStemiRecord(req, res) {
       const regPid = updateRegPid;
       const baseFollowupDate = discharge_date || admission_date;
 
+      const submittedMonths = rawFollowupRows
+        .map(r => r?.followup_month)
+        .filter(Boolean);
+      if (submittedMonths.length === 0) {
+        await transaction.request()
+          .input('stemi_id', sql.Int, stemi_id)
+          .query(`DELETE FROM [stemi_followup] WHERE [stemi_id] = @stemi_id;`);
+      } else {
+        const pruneReq = transaction.request().input('stemi_id', sql.Int, stemi_id);
+        const monthPlaceholders = submittedMonths.map((m, idx) => {
+          const pName = `m_${idx}`;
+          pruneReq.input(pName, sql.NVarChar(9), m);
+          return `@${pName}`;
+        });
+        await pruneReq.query(
+          `DELETE FROM [stemi_followup] WHERE [stemi_id] = @stemi_id AND [followup_month] NOT IN (${monthPlaceholders.join(', ')});`
+        );
+      }
+
+      const hasVisitModeRes = await transaction.request().query(
+        `SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('dbo.stemi_followup') AND name = 'visit_mode'`
+      );
+      const hasVisitMode = hasVisitModeRes.recordset.length > 0;
+
+      const hasSpecialInstructionsRes = await transaction.request().query(
+        `SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('dbo.stemi_followup') AND name = 'special_instructions'`
+      );
+      const hasSpecialInstructions = hasSpecialInstructionsRes.recordset.length > 0;
+
       // Upsert each selected interval into clinical stemi_followup without deleting rule-generated tasks
       for (const row of rawFollowupRows) {
         if (!row || !row.followup_month) continue;
@@ -1641,7 +1780,7 @@ async function updateStemiRecord(req, res) {
         const reqFollowup = new sql.Request(transaction);
         reqFollowup.input('stemi_id', sql.Int, stemi_id);
         reqFollowup.input('reg_patient_id', sql.Int, regPid);
-        reqFollowup.input('followup_month', sql.NVarChar(9), followupMonth);
+        reqFollowup.input('followup_month', sql.VarChar(20), String(followupMonth).slice(0, 20));
         reqFollowup.input('angina', sql.VarChar(100), row.angina || null);
         reqFollowup.input('functional_class', sql.VarChar(50), row.functional_class || null);
         reqFollowup.input('number_of_antianginals', sql.Int, row.number_of_antianginals !== undefined && row.number_of_antianginals !== null && row.number_of_antianginals !== '' ? parseInt(row.number_of_antianginals, 10) : null);
@@ -1654,7 +1793,7 @@ async function updateStemiRecord(req, res) {
         reqFollowup.input('ptca', sql.NVarChar(3), row.ptca || null);
         reqFollowup.input('cabg', sql.NVarChar(3), row.cabg || null);
         reqFollowup.input('death', sql.NVarChar(3), row.death || null);
-        reqFollowup.input('other_event', sql.NVarChar(sql.MAX), row.other_event || '');
+        reqFollowup.input('other_event', sql.NVarChar(255), row.other_event ? String(row.other_event).slice(0, 255) : '');
         reqFollowup.input('visit_mode', sql.VarChar(50), row.visit_mode || getVal('visit_mode', 'In-Person'));
         reqFollowup.input('special_instructions', sql.NVarChar(500), row.special_instructions !== undefined && row.special_instructions !== null && row.special_instructions !== '' ? row.special_instructions : (getVal('special_instructions') || 'Follow-up in cardiology OPD with repeat lipid profile and ECG.'));
 
@@ -1670,16 +1809,6 @@ async function updateStemiRecord(req, res) {
           }
         }
         reqFollowup.input('followup_date', sql.Date, finalFollowupDate ? new Date(finalFollowupDate) : null);
-
-        const hasVisitModeRes = await transaction.request().query(
-          `SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('dbo.stemi_followup') AND name = 'visit_mode'`
-        );
-        const hasVisitMode = hasVisitModeRes.recordset.length > 0;
-
-        const hasSpecialInstructionsRes = await transaction.request().query(
-          `SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('dbo.stemi_followup') AND name = 'special_instructions'`
-        );
-        const hasSpecialInstructions = hasSpecialInstructionsRes.recordset.length > 0;
 
         await reqFollowup.query(`
         IF EXISTS (
@@ -1730,7 +1859,7 @@ async function updateStemiRecord(req, res) {
       }
     }
 
-    if (discharge_date || admission_date) {
+    if (!isDraft && death !== 'Yes' && (discharge_date || admission_date)) {
       await ensureScheduleForRecordIfEmpty({
         transaction,
         regPatientId: updateRegPid,
@@ -1743,17 +1872,40 @@ async function updateStemiRecord(req, res) {
       });
     }
 
+    if (death === 'Yes') {
+      await transaction.request()
+        .input('pid', sql.Int, updateRegPid)
+        .input('dod', sql.Date, deathDate ? new Date(deathDate) : null)
+        .query(`
+          UPDATE [dbo].[patient_demographics]
+          SET [patient_status] = 'DECEASED',
+              [date_of_death] = COALESCE(@dod, [date_of_death]),
+              [updated_at] = GETDATE()
+          WHERE [reg_patient_id] = @pid;
+        `);
+      await closeTasksOnPatientDeceased(transaction, updateRegPid, 'Deceased');
+    } else if (updateRegPid) {
+      await patientService.syncPatientVitalStatusFromRegistries(transaction, updateRegPid);
+    }
+    if (isDraft && updateRegPid) {
+      await supersedeRecordTasksOnRevertToDraft(transaction, updateRegPid, 'STEMI Registry', stemi_id);
+    }
+
     await transaction.commit();
 
-    logAuditTrail(
-      req,
-      'UPDATE',
-      'STEMI',
-      updateAcsNo || getVal('ip_no') || oldRecord.ip_no || stemi_id,
-      getVal('reg_patient_id') || oldRecord.reg_patient_id || 1,
-      oldRecord,
-      payload
-    ).catch(err => console.error('[STEMI Audit] Update error:', err));
+    try {
+      await logAuditTrail(
+        req,
+        'UPDATE',
+        'STEMI',
+        updateAcsNo || getVal('ip_no') || oldRecord.ip_no || stemi_id,
+        updateRegPid,
+        oldRecord,
+        payload
+      );
+    } catch (err) {
+      console.error('[STEMI Audit] Update error:', err);
+    }
 
     return res.status(200).json({
       success: true,
@@ -1772,7 +1924,7 @@ async function updateStemiRecord(req, res) {
 
     return res.status(500).json({
       success: false,
-      message: error.message || 'Internal server error while updating STEMI record.'
+      message: 'Internal server error while updating STEMI record.'
     });
   }
 }
@@ -1781,56 +1933,80 @@ async function updateStemiRecord(req, res) {
  * DELETE /api/stemi/:id - Soft delete STEMI record
  */
 async function deleteStemiRecord(req, res) {
+  let transaction;
   try {
-    const stemi_id = parseInt(req.params.id, 10);
-    const userId = req.user?.id || 1;
+    const stemi_id = parsePositiveInt(req.params.id);
+    if (!stemi_id) {
+      return res.status(400).json({ success: false, message: 'Invalid STEMI record ID.' });
+    }
+    const userId = req.user?.id || req.user?.userId;
+    if (!userId) {
+      return res.status(401).json({ success: false, message: 'Authenticated user required.' });
+    }
     const pool = await getPool();
+    transaction = new sql.Transaction(pool);
+    await transaction.begin(sql.ISOLATION_LEVEL.READ_COMMITTED);
 
-    const { recordset: existingRows } = await pool.request()
+    const { recordset: existingRows } = await transaction.request()
       .input('stemi_id', sql.Int, stemi_id)
       .query(`SELECT [stemi_id], [reg_patient_id], [ip_no], [acs_no] FROM [stemi_registry] WHERE [stemi_id] = @stemi_id`);
-    const oldRecord = existingRows[0] || {};
+    if (!existingRows || existingRows.length === 0) {
+      await transaction.rollback();
+      return res.status(404).json({ success: false, message: `STEMI record #${stemi_id} not found.` });
+    }
+    const oldRecord = existingRows[0];
 
-    const hasIsDeletedRes = await pool.request().query(
+    const hasIsDeletedRes = await transaction.request().query(
       `SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('dbo.stemi_registry') AND name = 'is_deleted'`
     );
     const hasIsDeleted = hasIsDeletedRes.recordset.length > 0;
 
-    const hasStatusRes = await pool.request().query(
+    const hasStatusRes = await transaction.request().query(
       `SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('dbo.stemi_registry') AND name = 'status'`
     );
     const hasStatus = hasStatusRes.recordset.length > 0;
 
-    const reqDel = pool.request().input('stemi_id', sql.Int, stemi_id);
+    const reqDel = transaction.request().input('stemi_id', sql.Int, stemi_id);
     reqDel.input('user_id', sql.Int, userId);
 
     await reqDel.query(`
       UPDATE [stemi_registry]
       SET ${hasIsDeleted ? '[is_deleted] = 1, [deleted_at] = GETDATE(), [deleted_by] = @user_id,' : ''}
-          ${hasStatus ? '[status] = 1,' : ''}
+          ${hasStatus && !hasIsDeleted ? '[status] = 1,' : ''}
           [updated_at] = GETDATE()
       WHERE [stemi_id] = @stemi_id;
     `);
+    if (oldRecord.reg_patient_id) {
+      await supersedeOpenTasksForRegistry(transaction, oldRecord.reg_patient_id, 'STEMI Registry', 'Superseded by soft-deletion of STEMI record');
+      await patientService.syncPatientVitalStatusFromRegistries(transaction, oldRecord.reg_patient_id);
+    }
 
-    logAuditTrail(
-      req,
-      'DELETE',
-      'STEMI',
-      oldRecord.ip_no || oldRecord.acs_no || stemi_id,
-      oldRecord.reg_patient_id,
-      oldRecord,
-      { ...oldRecord, is_deleted: 1 }
-    ).catch(err => console.error('[STEMI Audit] Delete error:', err));
+    await transaction.commit();
+
+    try {
+      await logAuditTrail(
+        req,
+        'DELETE',
+        'STEMI',
+        oldRecord.ip_no || oldRecord.acs_no || stemi_id,
+        oldRecord.reg_patient_id,
+        oldRecord,
+        { ...oldRecord, is_deleted: 1 }
+      );
+    } catch (err) {
+      console.error('[STEMI Audit] Delete error:', err);
+    }
 
     return res.status(200).json({
       success: true,
       message: 'STEMI record soft-deleted successfully.'
     });
   } catch (error) {
+    if (transaction) { try { await transaction.rollback(); } catch { } }
     console.error('Error deleting STEMI record:', error);
     return res.status(500).json({
       success: false,
-      message: error.message || 'Internal server error while deleting STEMI record.'
+      message: 'Internal server error while deleting STEMI record.'
     });
   }
 }
@@ -1839,54 +2015,75 @@ async function deleteStemiRecord(req, res) {
  * PATCH/PUT /api/stemi/:id/undelete - Restore / Undelete STEMI record
  */
 async function undeleteStemiRecord(req, res) {
+  let transaction;
   try {
-    const stemi_id = parseInt(req.params.id, 10);
+    const stemi_id = parsePositiveInt(req.params.id);
+    if (!stemi_id) {
+      return res.status(400).json({ success: false, message: 'Invalid STEMI record ID.' });
+    }
     const pool = await getPool();
+    transaction = new sql.Transaction(pool);
+    await transaction.begin(sql.ISOLATION_LEVEL.READ_COMMITTED);
 
-    const { recordset: existingRows } = await pool.request()
+    const { recordset: existingRows } = await transaction.request()
       .input('stemi_id', sql.Int, stemi_id)
       .query(`SELECT [stemi_id], [reg_patient_id], [ip_no], [acs_no] FROM [stemi_registry] WHERE [stemi_id] = @stemi_id`);
-    const oldRecord = existingRows[0] || {};
+    if (!existingRows || existingRows.length === 0) {
+      await transaction.rollback();
+      return res.status(404).json({ success: false, message: `STEMI record #${stemi_id} not found.` });
+    }
+    const oldRecord = existingRows[0];
 
-    const hasIsDeletedRes = await pool.request().query(
+    const hasIsDeletedRes = await transaction.request().query(
       `SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('dbo.stemi_registry') AND name = 'is_deleted'`
     );
     const hasIsDeleted = hasIsDeletedRes.recordset.length > 0;
 
-    const hasStatusRes = await pool.request().query(
+    const hasStatusRes = await transaction.request().query(
       `SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('dbo.stemi_registry') AND name = 'status'`
     );
     const hasStatus = hasStatusRes.recordset.length > 0;
 
-    await pool.request()
+    await transaction.request()
       .input('stemi_id', sql.Int, stemi_id)
       .query(`
         UPDATE [stemi_registry]
         SET ${hasIsDeleted ? '[is_deleted] = 0, [deleted_at] = NULL, [deleted_by] = NULL,' : ''}
-            ${hasStatus ? '[status] = 0,' : ''}
+            ${hasStatus ? '[status] = CASE WHEN [status] = 1 THEN 0 ELSE COALESCE([status], 0) END,' : ''}
             [updated_at] = GETDATE()
         WHERE [stemi_id] = @stemi_id;
       `);
+    if (oldRecord.reg_patient_id) {
+      await restoreTasksOnUndelete(transaction, oldRecord.reg_patient_id, 'STEMI Registry', stemi_id);
+      await patientService.syncPatientVitalStatusFromRegistries(transaction, oldRecord.reg_patient_id);
+    }
 
-    logAuditTrail(
-      req,
-      'RESTORE',
-      'STEMI',
-      oldRecord.ip_no || oldRecord.acs_no || stemi_id,
-      oldRecord.reg_patient_id,
-      oldRecord,
-      { ...oldRecord, is_deleted: 0 }
-    ).catch(err => console.error('[STEMI Audit] Restore error:', err));
+    await transaction.commit();
+
+    try {
+      await logAuditTrail(
+        req,
+        'RESTORE',
+        'STEMI',
+        oldRecord.ip_no || oldRecord.acs_no || stemi_id,
+        oldRecord.reg_patient_id,
+        oldRecord,
+        { ...oldRecord, is_deleted: 0 }
+      );
+    } catch (err) {
+      console.error('[STEMI Audit] Restore error:', err);
+    }
 
     return res.status(200).json({
       success: true,
       message: 'STEMI record restored successfully.'
     });
   } catch (error) {
+    if (transaction) { try { await transaction.rollback(); } catch { } }
     console.error('Error undeleting STEMI record:', error);
     return res.status(500).json({
       success: false,
-      message: error.message || 'Internal server error while restoring STEMI record.'
+      message: 'Internal server error while restoring STEMI record.'
     });
   }
 }

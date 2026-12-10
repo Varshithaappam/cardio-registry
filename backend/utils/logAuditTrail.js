@@ -495,7 +495,7 @@ function getChangedFields(oldObj, newObj) {
     // Skip modular followup array/table items and timeframe suffix fields from primary registry audit trail
     const FOLLOWUP_KEY_REGEX = /^(stemi_followup|nstemi_followup|followup|followups|patient_followup_tasks)(\[|\.|$)/i;
     const FOLLOWUP_SUFFIX_REGEX = /_(1m|3m|6m|12m|1month|3month|6month|12month)$/i;
-    if (FOLLOWUP_KEY_REGEX.test(lowerFullKey) || FOLLOWUP_SUFFIX_REGEX.test(lowerFullKey) || lowerFullKey.includes('followup')) {
+    if (FOLLOWUP_KEY_REGEX.test(lowerFullKey) || FOLLOWUP_SUFFIX_REGEX.test(lowerFullKey)) {
       continue;
     }
 
@@ -511,7 +511,7 @@ function getChangedFields(oldObj, newObj) {
       lowerFullKey.startsWith('customdate_') ||
       leaf.startsWith('appr_') ||
       lowerLeaf.endsWith('_id') ||
-      (lowerLeaf.endsWith('id') && lowerLeaf !== 'visitid')
+      (lowerLeaf.endsWith('id') && lowerLeaf !== 'visitid' && lowerLeaf !== 'uhid')
     ) {
       continue;
     }
@@ -621,8 +621,8 @@ function formatRecordIdentifier(registryType, identifier, dataObj = null) {
  */
 async function logAuditTrail(req, actionType, registryType, recordIdentifier, patientId, oldData = null, newData = null) {
   try {
-    // Extract logged-in user from req.user or request headers
-    const username = req?.user?.username || req?.user?.name || req?.user?.email || req?.headers?.['x-user-name'] || req?.body?.username || 'varshitha_appam';
+    // Extract verified logged-in user from req.user
+    const username = req?.user?.username || req?.user?.full_name || req?.user?.name || req?.user?.email || 'System';
     const normalizedAction = String(actionType).toUpperCase();
     const normalizedRegistry = String(registryType).toUpperCase();
     const safeOldData = sanitizeAuditPayload(oldData);

@@ -42,6 +42,98 @@ export {
   SUBSECTION_HEADER_STYLES
 };
 
+const ADMISSION_REASON_PRIMARY_OPTIONS = [
+  { value: 'Heart Failure Exacerbation', label: 'Heart Failure Exacerbation / Volume Overload' },
+  { value: 'Recurrent Angina / Ischemia', label: 'Recurrent Angina / Ischemia' },
+  { value: 'Arrhythmia', label: 'Arrhythmia (VT/VF/AF)' },
+  { value: 'Bleeding Complication', label: 'Bleeding Complication' },
+  { value: 'Stent Thrombosis', label: 'Stent Thrombosis / Target Lesion Failure' },
+  { value: 'Infection', label: 'Infection / Sepsis' },
+  { value: 'Medication Non-adherence', label: 'Medication Non-adherence / Adverse Drug Reaction' },
+  { value: 'Non-cardiovascular / Other', label: 'Non-cardiovascular / Other Medical Reason' }
+];
+
+const ADMISSION_REASON_OTHER_OPTIONS = [
+  { value: 'Acute Coronary Syndrome', label: 'Acute Coronary Syndrome' },
+  { value: 'Acute Decompensated Heart Failure', label: 'Acute Decompensated Heart Failure' },
+  { value: 'Cardiogenic Shock', label: 'Cardiogenic Shock' },
+  { value: 'Elective Procedure', label: 'Elective Procedure' },
+  { value: 'Syncope / Bradyarrhythmia', label: 'Syncope / Bradyarrhythmia' },
+  { value: 'Uncontrolled Hypertension', label: 'Uncontrolled Hypertension' }
+];
+
+const ALL_ADMISSION_REASON_VALUES = new Set([
+  ...ADMISSION_REASON_PRIMARY_OPTIONS.map(o => o.value),
+  ...ADMISSION_REASON_OTHER_OPTIONS.map(o => o.value)
+]);
+
+const parseAdmissionReasons = (val) => {
+  if (!val) return [];
+  const items = Array.isArray(val)
+    ? val.map(v => String(v || '').trim())
+    : String(val).split(',').map(v => v.trim());
+  const seen = new Set();
+  const out = [];
+  for (const item of items) {
+    if (item && !seen.has(item)) {
+      seen.add(item);
+      out.push(item);
+    }
+  }
+  return out;
+};
+
+const normalizeSingleInputDate = (val) => {
+  if (!val) return '';
+  const s = String(val).trim();
+  if (!s) return '';
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  if (/^\d{2}[-/]\d{2}[-/]\d{4}$/.test(s)) return formatDateForDatabase(s);
+  return '';
+};
+
+function SecureDocThumbnail({ doc, onOpen }) {
+  const [thumbUrl, setThumbUrl] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    let objectUrl = null;
+    if (!doc?.id) return undefined;
+
+    api.get(`/documents/download/${doc.id}`, { responseType: 'blob' })
+      .then((res) => {
+        if (!active) return;
+        objectUrl = URL.createObjectURL(res.data);
+        setThumbUrl(objectUrl);
+      })
+      .catch(() => {
+        if (active) setThumbUrl(null);
+      });
+
+    return () => {
+      active = false;
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl);
+      }
+    };
+  }, [doc?.id]);
+
+  if (!thumbUrl) {
+    return (
+      <span className="text-[10px] text-slate-400 italic">Loading preview...</span>
+    );
+  }
+
+  return (
+    <img
+      src={thumbUrl}
+      alt={doc.original_file_name}
+      className="max-h-24 rounded border border-slate-200 object-contain hover:scale-105 transition-transform duration-200 cursor-pointer"
+      onClick={() => onOpen(doc)}
+    />
+  );
+}
+
 function HFFormWizard({ activeSection, onSectionChange, sectionErrors, viewMode, children }) {
   const sections = React.Children.toArray(children).filter(React.isValidElement);
   const totalSteps = sections.length;
@@ -380,15 +472,35 @@ const hf = forwardRef(function hf(
     patientRecord?.is_deleted === 1 ||
     patientRecord?.is_deleted === true;
   const readOnly = propsReadOnly || isDeleted;
+  const { showAlert } = useAlert();
 
-  const getDocumentUrl = (filePath) => {
-    const token = sessionStorage.getItem('token');
-    const tokenParam = token ? `?token=${encodeURIComponent(token)}` : '';
+  const handleOpenDocument = async (doc) => {
+    if (!doc?.id) return;
     try {
-      const url = new URL(api.defaults.baseURL);
-      return `${url.protocol}//${url.host}/uploads/${filePath}${tokenParam}`;
-    } catch (e) {
-      return `http://localhost:5000/uploads/${filePath}${tokenParam}`;
+      const response = await api.get(`/documents/download/${doc.id}`, {
+        responseType: 'blob'
+      });
+      const blob = new Blob([response.data], {
+        type: doc.mime_type || response.headers?.['content-type'] || 'application/octet-stream'
+      });
+      const blobUrl = URL.createObjectURL(blob);
+      const win = window.open(blobUrl, '_blank', 'noopener,noreferrer');
+      if (!win) {
+        const link = document.createElement('a');
+        link.href = blobUrl;
+        link.download = doc.original_file_name || `document_${doc.id}`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+      }
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+    } catch (err) {
+      console.error('Failed to open document:', err);
+      showAlert({
+        type: 'danger',
+        title: 'Download Failed',
+        message: err.response?.data?.message || 'Unable to load the selected document.'
+      });
     }
   };
 
@@ -1061,14 +1173,39 @@ const hf = forwardRef(function hf(
   const [admissionType, setAdmissionType] = useState(
     editingRecord?.inpatientDetails?.admission_type ?? editingRecord?.inpatientDetails?.admissionType ?? editingRecord?.admission_type ?? editingRecord?.admissionType ?? ''
   );
-  const [admissionReason, setAdmissionReason] = useState(
-    editingRecord?.inpatientDetails?.admission_reason ?? editingRecord?.inpatientDetails?.admissionReason ?? editingRecord?.admission_reason ?? editingRecord?.admissionReason ?? editingRecord?.inpatientDetails?.nonHfAdmissionReason ?? ''
+  const [admissionReason, setAdmissionReason] = useState(() =>
+    parseAdmissionReasons(
+      editingRecord?.inpatientDetails?.admission_reason ?? editingRecord?.inpatientDetails?.admissionReason ?? editingRecord?.admission_reason ?? editingRecord?.admissionReason ?? editingRecord?.inpatientDetails?.nonHfAdmissionReason ?? ''
+    ).join(', ')
   );
+  const [admissionReasonMenuOpen, setAdmissionReasonMenuOpen] = useState(false);
+  const admissionReasonDropdownRef = React.useRef(null);
   const [nonHfAdmissionReason, setNonHfAdmissionReason] = useState(editingRecord?.inpatientDetails?.nonHfAdmissionReason ?? '');
+
+  useEffect(() => {
+    if (!admissionReasonMenuOpen) return undefined;
+    const handleOutsideClick = (e) => {
+      if (admissionReasonDropdownRef.current && !admissionReasonDropdownRef.current.contains(e.target)) {
+        setAdmissionReasonMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, [admissionReasonMenuOpen]);
+
+  const selectedAdmissionReasons = useMemo(() => parseAdmissionReasons(admissionReason), [admissionReason]);
+
+  const toggleAdmissionReason = (val) => {
+    const next = selectedAdmissionReasons.includes(val)
+      ? selectedAdmissionReasons.filter(r => r !== val)
+      : [...selectedAdmissionReasons, val];
+    setAdmissionReason(next.join(', '));
+  };
 
   const handleAdmissionTypeChange = (newType) => {
     setAdmissionType(newType);
     setAdmissionReason('');
+    setAdmissionReasonMenuOpen(false);
     if (formErrors.admissionType || formErrors.admission_type) {
       setFormErrors((prev) => {
         const next = { ...prev };
@@ -1102,7 +1239,6 @@ const hf = forwardRef(function hf(
   });
 
   const currentHfId = editingRecord?.hf_id || editingRecord?.id || null;
-  const { showAlert } = useAlert();
 
   const {
     errors: uniqueErrors,
@@ -1130,7 +1266,9 @@ const hf = forwardRef(function hf(
 
   // Recent Hospitalization Details
   const [previousHfHospitalization, setPreviousHfHospitalization] = useState(editingRecord?.previous_hf_hospitalization ?? null);
-  const [recentHospitalizationDates, setRecentHospitalizationDates] = useState(editingRecord?.recent_hospitalization_dates ?? '');
+  const [recentHospitalizationDates, setRecentHospitalizationDates] = useState(() =>
+    normalizeSingleInputDate(editingRecord?.recent_hospitalization_dates)
+  );
   const [recentHospitalizationReasons, setRecentHospitalizationReasons] = useState(editingRecord?.recent_hospitalization_reasons ?? '');
 
   // VT/VF Risk Assessment Details
@@ -1276,7 +1414,7 @@ const hf = forwardRef(function hf(
   const [deathNote, setDeathNote] = useState(editingRecord?.finalAssessment?.deathNote || editingRecord?.death_note || editingRecord?.finalClinicalAssessment?.death_note || '');
 
   // 5. Investigations
-  const [selectedInvestigations, setSelectedInvestigations] = useState(editingRecord?.investigations?.selected ?? []).selected || [];
+  const [selectedInvestigations, setSelectedInvestigations] = useState(editingRecord?.investigations?.selected ?? []);
 
   // --- Vaccinations & Blood Group States ---
   const [vacPneumococcal, setVacPneumococcal] = useState(editingRecord?.investigations?.vacPneumococcal === 'Yes' || editingRecord?.investigations?.vacPneumococcal === true);
@@ -2299,7 +2437,10 @@ const hf = forwardRef(function hf(
       }
       const recAdmReason = editingRecord.inpatientDetails?.admission_reason ?? editingRecord.inpatientDetails?.admissionReason ?? editingRecord.admission_reason ?? editingRecord.admissionReason ?? editingRecord.inpatientDetails?.nonHfAdmissionReason;
       if (recAdmReason) {
-        setAdmissionReason(recAdmReason);
+        setAdmissionReason(parseAdmissionReasons(recAdmReason).join(', '));
+      }
+      if (editingRecord.recent_hospitalization_dates) {
+        setRecentHospitalizationDates(normalizeSingleInputDate(editingRecord.recent_hospitalization_dates));
       }
 
       const fa = editingRecord.followupAssessment || editingRecord.followup_assessment || editingRecord.followupReport || editingRecord.followup;
@@ -2467,7 +2608,7 @@ const hf = forwardRef(function hf(
 
     // 1. Limit check
     if (uploadedDocs.length + selectedFiles.length + files.length > 5) {
-      alert(`Upload blocked. A maximum of 5 files can be uploaded per Heart Failure form. Currently has ${uploadedDocs.length} uploaded and ${selectedFiles.length} pending.`);
+      showAlert({ type: 'warning', title: 'Upload Limit', message: `Upload blocked. A maximum of 5 files can be uploaded per Heart Failure form. Currently has ${uploadedDocs.length} uploaded and ${selectedFiles.length} pending.` });
       return;
     }
 
@@ -2475,14 +2616,14 @@ const hf = forwardRef(function hf(
     const allowedMimeTypes = ["application/pdf", "image/jpeg", "image/jpg", "image/png"];
     const invalidFile = files.find(f => !allowedMimeTypes.includes(f.type));
     if (invalidFile) {
-      alert(`Invalid file type: ${invalidFile.name}. Only PDFs and Images (JPEG, JPG, PNG) are allowed.`);
+      showAlert({ type: 'danger', title: 'Invalid File Type', message: `Invalid file type: ${invalidFile.name}. Only PDFs and Images (JPEG, JPG, PNG) are allowed.` });
       return;
     }
 
     // 3. File size limit (5MB)
     const largeFile = files.find(f => f.size > 5 * 1024 * 1024);
     if (largeFile) {
-      alert(`File size too large: ${largeFile.name}. There is a strict file size limit of 5 MB per file.`);
+      showAlert({ type: 'danger', title: 'File Too Large', message: `File size too large: ${largeFile.name}. There is a strict file size limit of 5 MB per file.` });
       return;
     }
 
@@ -2516,7 +2657,7 @@ const hf = forwardRef(function hf(
 
   const handleUploadDocuments = async () => {
     if (selectedFiles.length === 0) {
-      alert("Please select at least one document to upload.");
+      await showAlert({ type: 'warning', title: 'No Files Selected', message: "Please select at least one document to upload." });
       return;
     }
 
@@ -2537,16 +2678,16 @@ const hf = forwardRef(function hf(
         }
       });
       if (response.data && response.data.success) {
-        alert("Documents uploaded successfully.");
+        await showAlert({ type: 'success', title: 'Upload Complete', message: "Documents uploaded successfully." });
         setSelectedFiles([]);
         setFileMetadata({});
         fetchUploadedDocuments();
       } else {
-        alert(response.data?.message || "Failed to upload documents.");
+        await showAlert({ type: 'danger', title: 'Upload Failed', message: response.data?.message || "Failed to upload documents." });
       }
     } catch (error) {
       console.error("Error uploading documents:", error);
-      alert(error.response?.data?.message || "Failed to upload documents.");
+      await showAlert({ type: 'danger', title: 'Upload Error', message: error.response?.data?.message || "Failed to upload documents." });
     } finally {
       setUploading(false);
     }
@@ -2559,14 +2700,14 @@ const hf = forwardRef(function hf(
     try {
       const response = await api.delete(`/documents/${docId}`);
       if (response.data && response.data.success) {
-        alert("Document deleted successfully.");
+        await showAlert({ type: 'success', title: 'Deleted', message: "Document deleted successfully." });
         fetchUploadedDocuments();
       } else {
-        alert(response.data?.message || "Failed to delete document.");
+        await showAlert({ type: 'danger', title: 'Delete Failed', message: response.data?.message || "Failed to delete document." });
       }
     } catch (error) {
       console.error("Error deleting document:", error);
-      alert(error.response?.data?.message || "Failed to delete document.");
+      await showAlert({ type: 'danger', title: 'Delete Error', message: error.response?.data?.message || "Failed to delete document." });
     }
   };
 
@@ -2578,7 +2719,13 @@ const hf = forwardRef(function hf(
     if (patientRecord?.patient) {
       const p = patientRecord.patient;
       const edu = p.highestEducation || p.higherEducation || p.higher_education;
-      if (edu) {
+      const hasSavedEdu = Boolean(
+        editingRecord?.patient?.highestEducation ||
+        editingRecord?.highestEducation ||
+        editingRecord?.higherEducation ||
+        editingRecord?.higher_education
+      );
+      if (edu && !hasSavedEdu && (!highestEducation || highestEducation === 'None')) {
         setHighestEducation(edu);
       }
       if (p.address && (!address || address === '')) {
@@ -2588,7 +2735,7 @@ const hf = forwardRef(function hf(
         setOccupation(p.occupation);
       }
     }
-  }, [patientRecord]);
+  }, [patientRecord, editingRecord]);
 
   const getSubmissionData = () => {
     // Map lab tests checked property based on results presence
@@ -2680,8 +2827,8 @@ const hf = forwardRef(function hf(
       past_mi_location: historyPastMi === 'Yes' ? pastMiLocation : null,
       history_other: historyOther || null,
       previous_hf_hospitalization: toNullableYesNo(previousHfHospitalization),
-      recent_hospitalization_dates: recentHospitalizationDates || null,
-      recent_hospitalization_reasons: recentHospitalizationReasons || null,
+      recent_hospitalization_dates: previousHfHospitalization === 'Yes' ? (normalizeSingleInputDate(recentHospitalizationDates) || null) : null,
+      recent_hospitalization_reasons: previousHfHospitalization === 'Yes' ? (recentHospitalizationReasons || null) : null,
       documented_vt_vf: toNullableYesNo(documentedVtVf),
       complaints_syncope: (complaintsSyncope === 'Yes' || (syncopeFrequency && String(syncopeFrequency).trim() !== '')) ? 'Yes' : (complaintsSyncope === 'No' ? 'No' : null),
       complaints_syncope_presyncope: (complaintsSyncope === 'Yes' || (syncopeFrequency && String(syncopeFrequency).trim() !== '')) ? 'Yes' : (complaintsSyncope === 'No' ? 'No' : null),
@@ -2991,7 +3138,8 @@ const hf = forwardRef(function hf(
         antihypertensive: (antihypertensive === 'Yes' || antihypertensiveDose || antihypertensiveName) ? 'Yes' : (antihypertensive === 'No' ? 'No' : null),
         antihypertensive_name: antihypertensiveName || null,
         antihypertensive_dose: antihypertensiveDose || null,
-        thyroxine: (thyroxine === 'Yes' || thyroxineDose) ? 'Yes' : (thyroxine === 'No' ? 'No' : null),
+        thyroxine: (thyroxine === 'Yes' || thyroxineDose || thyroxineName) ? 'Yes' : (thyroxine === 'No' ? 'No' : null),
+        thyroxine_name: thyroxineName || null,
         thyroxine_dose: thyroxineDose || null,
         other_medication_1: (otherMedication1 === 'Yes' || otherMedication1Dose || otherMedication1Name) ? 'Yes' : (otherMedication1 === 'No' ? 'No' : null),
         other_medication_1_name: otherMedication1Name || null,
@@ -3141,60 +3289,6 @@ const hf = forwardRef(function hf(
     }
   };
 
-  const handleSubmit = async (event) => {
-    if (event && event.preventDefault) event.preventDefault();
-    if (isUniqueChecking) {
-      if (showAlert) {
-        showAlert({
-          type: 'info',
-          title: 'Verifying Identifier',
-          message: 'Please wait while identifier uniqueness is being verified.',
-          confirmText: 'OK'
-        });
-      }
-      return;
-    }
-    if (hasUniquenessErrors) {
-      showDuplicateModal('visit_id', 'Visit ID / IP No');
-      return;
-    }
-    if (historyPastMi === 'Yes' && pastMiYearsAgo !== '' && pastMiYearsAgo !== null && pastMiYearsAgo !== undefined) {
-      const years = Number(pastMiYearsAgo);
-      if (isNaN(years) || years >= 125 || years < 0) {
-        alert('No. of years ago for Past MI must be less than 125 years.');
-        setFormErrors(prev => ({ ...prev, pastMiYearsAgo: 'Must be less than 125 years.' }));
-        return;
-      }
-    }
-    if (maceDeath === 'Yes' && maceDeathDate) {
-      const todayStr = getLocalDateString();
-      const parsedDeathDate = String(maceDeathDate).split('T')[0];
-      if (parsedDeathDate > todayStr) {
-        alert('Date of death cannot be in the future.');
-        setFormErrors(prev => ({ ...prev, maceDeathDate: 'Date of death cannot be in the future.' }));
-        return;
-      }
-    }
-    if (isFormCompletelyEmpty()) {
-      alert("Please fill out at least one field to submit.");
-      return;
-    }
-    const data = getSubmissionData();
-    try {
-      console.log("Submitting HF Assessment payload directly:", data);
-      const response = await api.post("/hf-assessment", data);
-      if (response.data && response.data.success) {
-        alert("Heart Failure Assessment details saved into database successfully.");
-        return response.data;
-      } else {
-        alert(response.data?.message || "Failed to save Heart Failure Assessment details.");
-      }
-    } catch (error) {
-      console.error("Error submitting HF Assessment:", error);
-      alert(error.response?.data?.message || "An error occurred while saving the details.");
-    }
-  };
-
   const validateForm = async (isDraft = false) => {
     setFormErrors({});
     if (isUniqueChecking) {
@@ -3227,15 +3321,32 @@ const hf = forwardRef(function hf(
         return false;
       }
     }
-    if (assessmentDate && dischargeDate && new Date(dischargeDate) <= new Date(assessmentDate)) {
-      alert('Date of Discharge must be greater than Date of Visit / Admission.');
-      setFormErrors(prev => ({ ...prev, dischargeDate: 'Discharge date must be greater than admission date.' }));
+    if (assessmentDate && dischargeDate && new Date(dischargeDate) < new Date(assessmentDate)) {
+      await showAlert({
+        type: 'danger',
+        title: 'Invalid Date Range',
+        message: 'Date of Discharge cannot be earlier than Date of Visit / Admission.',
+        confirmText: 'OK'
+      });
+      setFormErrors(prev => ({ ...prev, dischargeDate: 'Discharge date cannot be earlier than admission date.' }));
       return false;
+    }
+    if (previousHfHospitalization === 'Yes' && recentHospitalizationDates) {
+      const normalizedRecent = normalizeSingleInputDate(recentHospitalizationDates);
+      const todayStr = getLocalDateString();
+      if (!normalizedRecent || normalizedRecent > todayStr) {
+        const msg = !normalizedRecent
+          ? 'Please enter a valid recent hospitalization date (DD-MM-YYYY).'
+          : 'Recent hospitalization date cannot be in the future.';
+        await showAlert({ type: 'danger', title: 'Invalid Date', message: msg, confirmText: 'OK' });
+        setFormErrors(prev => ({ ...prev, recentHospitalizationDates: msg }));
+        return false;
+      }
     }
     if (historyPastMi === 'Yes' && pastMiYearsAgo !== '' && pastMiYearsAgo !== null && pastMiYearsAgo !== undefined) {
       const years = Number(pastMiYearsAgo);
       if (isNaN(years) || years >= 125 || years < 0) {
-        alert('No. of years ago for Past MI must be less than 125 years.');
+        await showAlert({ type: 'danger', title: 'Invalid Value', message: 'No. of years ago for Past MI must be less than 125 years.', confirmText: 'OK' });
         setFormErrors(prev => ({ ...prev, pastMiYearsAgo: 'Must be less than 125 years.' }));
         return false;
       }
@@ -3244,13 +3355,13 @@ const hf = forwardRef(function hf(
       const todayStr = getLocalDateString();
       const parsedDeathDate = String(maceDeathDate).split('T')[0];
       if (parsedDeathDate > todayStr) {
-        alert('Date of death cannot be in the future.');
+        await showAlert({ type: 'danger', title: 'Invalid Date', message: 'Date of death cannot be in the future.', confirmText: 'OK' });
         setFormErrors(prev => ({ ...prev, maceDeathDate: 'Date of death cannot be in the future.' }));
         return false;
       }
     }
     if (!isDraft && isFormCompletelyEmpty()) {
-      alert("Please fill out at least one field to submit.");
+      await showAlert({ type: 'warning', title: 'Empty Form', message: 'Please fill out at least one field to submit.', confirmText: 'OK' });
       return false;
     }
     return true;
@@ -3707,7 +3818,6 @@ const hf = forwardRef(function hf(
 
   useImperativeHandle(ref, () => ({
     getSubmissionData,
-    handleSubmit,
     validateForm,
     fillDummyData
   }));
@@ -4011,9 +4121,8 @@ const hf = forwardRef(function hf(
                 value={assessmentDate}
                 onChange={(val) => {
                   setAssessmentDate(val);
-                  if (dischargeDate && val && new Date(dischargeDate) <= new Date(val)) {
-                    alert('Date of Discharge must be greater than Date of Visit / Admission.');
-                    setFormErrors(prev => ({ ...prev, dischargeDate: 'Discharge date must be greater than admission date.' }));
+                  if (dischargeDate && val && new Date(dischargeDate) < new Date(val)) {
+                    setFormErrors(prev => ({ ...prev, dischargeDate: 'Discharge date cannot be earlier than admission date.' }));
                   } else {
                     setFormErrors(prev => ({ ...prev, dischargeDate: undefined }));
                   }
@@ -4027,9 +4136,8 @@ const hf = forwardRef(function hf(
                 min={assessmentDate || undefined}
                 onChange={(val) => {
                   setDischargeDate(val);
-                  if (assessmentDate && val && new Date(val) <= new Date(assessmentDate)) {
-                    alert('Date of Discharge must be greater than Date of Visit / Admission.');
-                    setFormErrors(prev => ({ ...prev, dischargeDate: 'Discharge date must be greater than admission date.' }));
+                  if (assessmentDate && val && new Date(val) < new Date(assessmentDate)) {
+                    setFormErrors(prev => ({ ...prev, dischargeDate: 'Discharge date cannot be earlier than admission date.' }));
                   } else {
                     setFormErrors(prev => ({ ...prev, dischargeDate: undefined }));
                   }
@@ -4150,58 +4258,132 @@ const hf = forwardRef(function hf(
                   )}
                 </div>
 
-                <div>
+                <div className="relative" ref={admissionReasonDropdownRef}>
                   <label className="form-field-label font-semibold text-slate-700 block">
-                    Reason for Admission/Readmission
+                    Reason(s) for Admission/Readmission
                   </label>
-                  <select
+                  <button
+                    type="button"
                     id="hf_admission_reason"
                     disabled={readOnly || visitType !== 'Inpatient' || !admissionType}
-                    value={admissionReason}
-                    onChange={(e) => setAdmissionReason(e.target.value)}
-                    className={`w-full p-2 border rounded-md text-xs md:text-sm font-medium transition-all mt-1 ${!admissionType
+                    onClick={() => setAdmissionReasonMenuOpen(prev => !prev)}
+                    className={`w-full min-h-[40px] px-3 py-2 border rounded-md text-left text-xs md:text-sm font-medium transition-all mt-1 flex items-center justify-between gap-2 ${!admissionType || visitType !== 'Inpatient'
                       ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
                       : readOnly
                         ? 'bg-slate-50 border-slate-200 text-slate-900 cursor-default opacity-100'
-                        : 'bg-white border-slate-300 text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500'
+                        : 'bg-white border-slate-300 text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500 cursor-pointer'
                       }`}
                   >
-                    <option value="">{admissionType ? '-- Select Reason --' : (readOnly ? '— None Selected —' : '-- Select Admission Type First --')}</option>
-                    {admissionReason && ![
-                      'Heart Failure Exacerbation',
-                      'Recurrent Angina / Ischemia',
-                      'Arrhythmia',
-                      'Bleeding Complication',
-                      'Stent Thrombosis',
-                      'Infection',
-                      'Medication Non-adherence',
-                      'Non-cardiovascular / Other',
-                      'Acute Coronary Syndrome',
-                      'Acute Decompensated Heart Failure',
-                      'Cardiogenic Shock',
-                      'Elective Procedure',
-                      'Syncope / Bradyarrhythmia',
-                      'Uncontrolled Hypertension'
-                    ].includes(admissionReason) && (
-                        <option value={admissionReason}>{admissionReason}</option>
+                    <div className="flex flex-wrap gap-1.5 flex-1">
+                      {selectedAdmissionReasons.length === 0 ? (
+                        <span className="text-slate-400">
+                          {admissionType ? '-- Select Reason(s) --' : (readOnly ? '— None Selected —' : '-- Select Admission Type First --')}
+                        </span>
+                      ) : (
+                        selectedAdmissionReasons.map((reasonVal) => {
+                          const match = [...ADMISSION_REASON_PRIMARY_OPTIONS, ...ADMISSION_REASON_OTHER_OPTIONS].find(o => o.value === reasonVal);
+                          return (
+                            <span
+                              key={reasonVal}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-teal-50 text-teal-800 border border-teal-200"
+                            >
+                              <span>{match ? match.label : reasonVal}</span>
+                              {!readOnly && admissionType && visitType === 'Inpatient' && (
+                                <span
+                                  role="button"
+                                  tabIndex={0}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    toggleAdmissionReason(reasonVal);
+                                  }}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter' || e.key === ' ') {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      toggleAdmissionReason(reasonVal);
+                                    }
+                                  }}
+                                  className="ml-0.5 text-teal-600 hover:text-rose-600 font-bold cursor-pointer"
+                                  aria-label={`Remove ${reasonVal}`}
+                                >
+                                  ×
+                                </span>
+                              )}
+                            </span>
+                          );
+                        })
                       )}
-                    <option value="Heart Failure Exacerbation">Heart Failure Exacerbation / Volume Overload</option>
-                    <option value="Recurrent Angina / Ischemia">Recurrent Angina / Ischemia</option>
-                    <option value="Arrhythmia">Arrhythmia (VT/VF/AF)</option>
-                    <option value="Bleeding Complication">Bleeding Complication</option>
-                    <option value="Stent Thrombosis">Stent Thrombosis / Target Lesion Failure</option>
-                    <option value="Infection">Infection / Sepsis</option>
-                    <option value="Medication Non-adherence">Medication Non-adherence / Adverse Drug Reaction</option>
-                    <option value="Non-cardiovascular / Other">Non-cardiovascular / Other Medical Reason</option>
-                    <optgroup label="Other Clinical Indications">
-                      <option value="Acute Coronary Syndrome">Acute Coronary Syndrome</option>
-                      <option value="Acute Decompensated Heart Failure">Acute Decompensated Heart Failure</option>
-                      <option value="Cardiogenic Shock">Cardiogenic Shock</option>
-                      <option value="Elective Procedure">Elective Procedure</option>
-                      <option value="Syncope / Bradyarrhythmia">Syncope / Bradyarrhythmia</option>
-                      <option value="Uncontrolled Hypertension">Uncontrolled Hypertension</option>
-                    </optgroup>
-                  </select>
+                    </div>
+                    <span className="text-slate-400 text-xs shrink-0">{admissionReasonMenuOpen ? '▲' : '▼'}</span>
+                  </button>
+
+                  {admissionReasonMenuOpen && !readOnly && visitType === 'Inpatient' && admissionType && (
+                    <div className="absolute left-0 right-0 mt-1 z-30 bg-white border border-slate-300 rounded-lg shadow-xl max-h-72 overflow-y-auto p-2 space-y-2">
+                      {selectedAdmissionReasons.some(v => !ALL_ADMISSION_REASON_VALUES.has(v)) && (
+                        <div className="border-b border-slate-100 pb-1.5">
+                          <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Saved Custom Reason(s)</div>
+                          {selectedAdmissionReasons.filter(v => !ALL_ADMISSION_REASON_VALUES.has(v)).map(customVal => (
+                            <label key={customVal} className="flex items-center gap-2 px-2 py-1.5 rounded hover:bg-teal-50/70 cursor-pointer text-xs text-slate-800">
+                              <input
+                                type="checkbox"
+                                checked
+                                onChange={() => toggleAdmissionReason(customVal)}
+                                className="rounded border-slate-300 text-teal-600 focus:ring-teal-500"
+                              />
+                              <span>{customVal}</span>
+                            </label>
+                          ))}
+                        </div>
+                      )}
+
+                      <div>
+                        <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Primary Reasons</div>
+                        {ADMISSION_REASON_PRIMARY_OPTIONS.map(opt => (
+                          <label key={opt.value} className="flex items-center gap-2 px-2 py-1.5 rounded hover:bg-teal-50/70 cursor-pointer text-xs text-slate-800">
+                            <input
+                              type="checkbox"
+                              checked={selectedAdmissionReasons.includes(opt.value)}
+                              onChange={() => toggleAdmissionReason(opt.value)}
+                              className="rounded border-slate-300 text-teal-600 focus:ring-teal-500"
+                            />
+                            <span>{opt.label}</span>
+                          </label>
+                        ))}
+                      </div>
+
+                      <div className="border-t border-slate-100 pt-1.5">
+                        <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Other Clinical Indications</div>
+                        {ADMISSION_REASON_OTHER_OPTIONS.map(opt => (
+                          <label key={opt.value} className="flex items-center gap-2 px-2 py-1.5 rounded hover:bg-teal-50/70 cursor-pointer text-xs text-slate-800">
+                            <input
+                              type="checkbox"
+                              checked={selectedAdmissionReasons.includes(opt.value)}
+                              onChange={() => toggleAdmissionReason(opt.value)}
+                              className="rounded border-slate-300 text-teal-600 focus:ring-teal-500"
+                            />
+                            <span>{opt.label}</span>
+                          </label>
+                        ))}
+                      </div>
+
+                      <div className="border-t border-slate-100 pt-1.5 px-2 flex items-center justify-between">
+                        <button
+                          type="button"
+                          onClick={() => setAdmissionReason('')}
+                          className="text-[11px] font-semibold text-slate-500 hover:text-rose-600 cursor-pointer"
+                        >
+                          Clear All
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setAdmissionReasonMenuOpen(false)}
+                          className="px-2.5 py-1 rounded bg-teal-600 text-white text-[11px] font-semibold hover:bg-teal-700 cursor-pointer"
+                        >
+                          Done
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -4325,7 +4507,25 @@ const hf = forwardRef(function hf(
                   error={formErrors.previousHfHospitalization}
                 />
                 <div className={`grid grid-cols-1 md:grid-cols-2 gap-4 ${previousHfHospitalization === 'Yes' ? '' : 'opacity-60'}`}>
-                  <TextInput readOnly={readOnly} disabled={previousHfHospitalization !== 'Yes'} id="recentHospitalizationDates" label="Date(s)" value={recentHospitalizationDates} onChange={setRecentHospitalizationDates} placeholder="E.g. March 2026, Dec 2025" error={formErrors.recentHospitalizationDates} />
+                  <DateInput
+                    readOnly={readOnly}
+                    disabled={previousHfHospitalization !== 'Yes'}
+                    id="recentHospitalizationDates"
+                    label="Date"
+                    value={recentHospitalizationDates}
+                    onChange={(val) => {
+                      setRecentHospitalizationDates(val);
+                      if (formErrors.recentHospitalizationDates) {
+                        setFormErrors(prev => {
+                          const next = { ...prev };
+                          delete next.recentHospitalizationDates;
+                          return next;
+                        });
+                      }
+                    }}
+                    max={getLocalDateString()}
+                    error={formErrors.recentHospitalizationDates}
+                  />
                   <TextInput readOnly={readOnly} disabled={previousHfHospitalization !== 'Yes'} id="recentHospitalizationReasons" label="Reason(s)" value={recentHospitalizationReasons} onChange={setRecentHospitalizationReasons} placeholder="" error={formErrors.recentHospitalizationReasons} />
                 </div>
               </div>
@@ -7014,7 +7214,7 @@ const hf = forwardRef(function hf(
                       { val: simvastatin, set: setSimvastatin, dose: simvastatinDose, setDose: setSimvastatinDose, label: 'Simvastatin', clsKey: 'simvastatin' },
                       { val: rosuvastatin, set: setRosuvastatin, dose: rosuvastatinDose, setDose: setRosuvastatinDose, label: 'Rosuvastatin', clsKey: 'rosuvastatin' }
                     ].map((drug) => {
-                      const errorKey = drug.label === 'Atorvastatin' ? 'atorvastatinDose' : (drug.label === 'Simvastatin' ? 'simvastatinDose' : (drug.label === 'Rosuvastatin' ? 'rosuvuvastatinDose' : ''));
+                      const errorKey = drug.label === 'Atorvastatin' ? 'atorvastatinDose' : (drug.label === 'Simvastatin' ? 'simvastatinDose' : (drug.label === 'Rosuvastatin' ? 'rosuvastatinDose' : ''));
                       return renderDrugRow(drug, errorKey);
                     })}
                   </div>
@@ -7063,7 +7263,7 @@ const hf = forwardRef(function hf(
                     }, 'antihypertensiveDose')}
 
                     {renderDrugRow({
-                      val: thyroxineDose ? 'Yes' : 'No',
+                      val: (thyroxineName || thyroxineDose) ? 'Yes' : 'No',
                       set: () => { },
                       dose: thyroxineDose,
                       setDose: setThyroxineDose,
@@ -7654,17 +7854,40 @@ const hf = forwardRef(function hf(
                 { val: recOther, set: setRecOther, details: recOtherDetails, setDetails: setRecOtherDetails, label: 'Others' }
               ].map((rec) => (
                 <div key={rec.label} className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-200">
-                  <div className="lg:col-span-3 bg-slate-50/70 p-3 flex items-center">
-                    <label className="flex items-center gap-1.5 cursor-pointer">
-                      <span className="font-bold text-slate-800 text-[11px] uppercase">
-                        {rec.label}
-                      </span>
-                    </label>
+                  <div className="lg:col-span-3 bg-slate-50/70 p-3 flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-bold text-slate-800 text-[11px] uppercase">
+                      {rec.label}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      {['Yes', 'No'].map((opt) => (
+                        <label key={opt} className="inline-flex items-center gap-1 cursor-pointer text-[11px] font-medium text-slate-700">
+                          <input
+                            type="radio"
+                            name={`rec_${rec.label}`}
+                            value={opt}
+                            checked={rec.val === opt}
+                            disabled={readOnly}
+                            onChange={() => {
+                              rec.set(opt);
+                              if (opt === 'No') rec.setDetails('');
+                            }}
+                            className="accent-teal-600"
+                          />
+                          <span>{opt}</span>
+                        </label>
+                      ))}
+                    </div>
                   </div>
                   <div className="lg:col-span-9 p-3">
                     <textarea disabled={readOnly}
                       value={rec.details ?? ''}
-                      onChange={(e) => rec.setDetails(e.target.value)}
+                      onChange={(e) => {
+                        const nextVal = e.target.value;
+                        rec.setDetails(nextVal);
+                        if (nextVal && nextVal.trim() !== '') {
+                          rec.set('Yes');
+                        }
+                      }}
                       className={`w-full border rounded p-1.5 text-xs focus:border-teal-600 focus:ring-teal-600 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed ${formErrors.recommendations ? 'border-red-500 bg-red-50 text-red-700 font-bold' : 'border-slate-300'}`}
                       placeholder={`Details for ${rec.label}...`}
                       rows={2}
@@ -7685,19 +7908,18 @@ const hf = forwardRef(function hf(
                       <div key={doc.id} className="p-3 flex items-center justify-between flex-wrap gap-2 hover:bg-slate-50 transition-colors">
                         <div className="flex-1 min-w-[200px]">
                           <span className="font-bold text-slate-800 uppercase text-[10px] bg-slate-100 px-1.5 py-0.5 rounded mr-2">{doc.document_type}</span>
-                          <a href={getDocumentUrl(doc.file_path)} target="_blank" rel="noopener noreferrer" className="text-teal-600 hover:text-teal-700 hover:underline font-semibold break-all">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenDocument(doc)}
+                            className="text-teal-600 hover:text-teal-700 hover:underline font-semibold break-all text-left cursor-pointer"
+                          >
                             {doc.original_file_name}
-                          </a>
+                          </button>
                           <span className="text-slate-400 text-[10px] ml-2">({doc.file_size_kb} KB)</span>
                           {doc.notes && <p className="text-slate-500 text-[10px] mt-1 font-medium italic">Notes: {doc.notes}</p>}
                           {doc.mime_type && doc.mime_type.startsWith('image/') && (
                             <div className="mt-2">
-                              <img
-                                src={getDocumentUrl(doc.file_path)}
-                                alt={doc.original_file_name}
-                                className="max-h-24 rounded border border-slate-200 object-contain hover:scale-105 transition-transform duration-200 cursor-pointer"
-                                onClick={() => window.open(getDocumentUrl(doc.file_path), '_blank')}
-                              />
+                              <SecureDocThumbnail doc={doc} onOpen={handleOpenDocument} />
                             </div>
                           )}
                         </div>

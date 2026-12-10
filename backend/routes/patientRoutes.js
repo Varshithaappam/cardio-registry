@@ -4,21 +4,27 @@ const router = express.Router();
 const patientController = require("../controllers/patientController");
 const { authenticateToken, requirePermission, requireAnyPermission } = require("../middleware/authMiddleware");
 
+const STAGING_MATCH_PERMS = [
+  ['PATIENT_REGISTRATION', 'create'],
+  ['PATIENT_REGISTRATION', 'edit'],
+  ['PATIENT_REGISTRATION', 'approve']
+];
+
 // Verify Patient Identity (Pre-registration check)
 router.post("/verify", authenticateToken, requirePermission('PATIENT_REGISTRATION', 'create'), patientController.verifyPatient);
 
-// Resolve Staging (Action: FORCE_CREATE or MERGE)
-router.post("/resolve-staging", authenticateToken, requirePermission('PATIENT_REGISTRATION', 'approve'), patientController.resolveStaging);
+// Resolve Staging (Action: FORCE_CREATE or MERGE; MERGE requires 'approve' enforced in controller)
+router.post("/resolve-staging", authenticateToken, requireAnyPermission(STAGING_MATCH_PERMS), patientController.resolveStaging);
 
 // Register New Patient
 router.post("/register", authenticateToken, requirePermission('PATIENT_REGISTRATION', 'create'), patientController.registerPatient);
 router.post("/", authenticateToken, requirePermission('PATIENT_REGISTRATION', 'create'), patientController.registerPatient);
 
 // Confirm / Reject Matches (Audit & Action)
-router.post("/confirm-match", authenticateToken, requirePermission('PATIENT_REGISTRATION', 'approve'), patientController.confirmMatch);
-router.post("/:id/confirm-match", authenticateToken, requirePermission('PATIENT_REGISTRATION', 'approve'), patientController.confirmMatch);
-router.post("/reject-match", authenticateToken, requirePermission('PATIENT_REGISTRATION', 'approve'), patientController.rejectMatch);
-router.post("/:id/reject-match", authenticateToken, requirePermission('PATIENT_REGISTRATION', 'approve'), patientController.rejectMatch);
+router.post("/confirm-match", authenticateToken, requireAnyPermission(STAGING_MATCH_PERMS), patientController.confirmMatch);
+router.post("/:id/confirm-match", authenticateToken, requireAnyPermission(STAGING_MATCH_PERMS), patientController.confirmMatch);
+router.post("/reject-match", authenticateToken, requireAnyPermission(STAGING_MATCH_PERMS), patientController.rejectMatch);
+router.post("/:id/reject-match", authenticateToken, requireAnyPermission(STAGING_MATCH_PERMS), patientController.rejectMatch);
 
 // Get Patient Match Audit History
 router.get("/audit", authenticateToken, requirePermission('AUDIT_LOGS', 'view'), patientController.getAuditLogs);

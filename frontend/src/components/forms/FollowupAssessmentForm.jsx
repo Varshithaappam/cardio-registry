@@ -171,7 +171,7 @@ const FollowupAssessmentForm = forwardRef(function FollowupAssessmentForm(
       // Clear Branch 1 states
       setFollowupInterval('1-Month');
       setScheduledFollowupDate('');
-      setVisitMode('In-Person HF Clinic');
+      setVisitMode('In-Person');
       setPrimaryFollowupReason('');
       setInvestigationSerumLytes(false);
       setInvestigationEcg(false);
@@ -369,6 +369,36 @@ const FollowupAssessmentForm = forwardRef(function FollowupAssessmentForm(
                 placeholder="Specify reason..."
                 readOnly={readOnly}
               />
+            </div>
+
+            {/* Row 3: Recommended Pre-Visit Investigations */}
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-2">
+                Recommended Pre-Visit Investigations
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                {[
+                  { label: 'Serum Electrolytes / Renal Panel', checked: investigationSerumLytes, setter: setInvestigationSerumLytes },
+                  { label: '12-Lead ECG', checked: investigationEcg, setter: setInvestigationEcg },
+                  { label: '2D Echocardiogram', checked: investigationEcho, setter: setInvestigationEcho },
+                  { label: 'BNP / NT-proBNP', checked: investigationBnpNtprobnp, setter: setInvestigationBnpNtprobnp },
+                  { label: '6-Minute Walk Test (6MWT)', checked: investigation6mwTest, setter: setInvestigation6mwTest }
+                ].map((item) => (
+                  <label
+                    key={item.label}
+                    className={`flex items-center gap-2 p-2 rounded-lg border text-xs font-medium ${readOnly ? 'bg-slate-100 border-slate-200 text-slate-600 cursor-not-allowed' : 'bg-white border-slate-200 hover:border-blue-300 cursor-pointer'}`}
+                  >
+                    <input
+                      type="checkbox"
+                      disabled={readOnly}
+                      checked={Boolean(item.checked)}
+                      onChange={(e) => item.setter(e.target.checked)}
+                      className="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500"
+                    />
+                    <span>{item.label}</span>
+                  </label>
+                ))}
+              </div>
             </div>
 
             {/* Row 4: Special Instructions */}

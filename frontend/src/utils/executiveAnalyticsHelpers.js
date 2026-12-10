@@ -258,11 +258,9 @@ export function buildHfFinancialAnalytics(hfRows = [], monthlyTrends = []) {
 
   const gdmtBrackets = [
     { bracket: '0.0%', color: '#e11d48' },
-    { bracket: '16.7%', color: '#f43f5e' },
-    { bracket: '33.3%', color: '#ea580c' },
+    { bracket: '25.0%', color: '#ea580c' },
     { bracket: '50.0%', color: '#d97706' },
-    { bracket: '66.7%', color: '#ca8a04' },
-    { bracket: '83.3%', color: '#0d9488' },
+    { bracket: '75.0%', color: '#0d9488' },
     { bracket: '100.0%', color: '#059669' }
   ];
   const gdmtMap = Object.fromEntries(gdmtBrackets.map(b => [b.bracket, { sum: 0, count: 0, color: b.color }]));
@@ -346,7 +344,14 @@ export function buildHfFinancialAnalytics(hfRows = [], monthlyTrends = []) {
       nonMaceCount++;
     }
 
-    const gKey = String(r.adherenceBracket || '').trim();
+    let gKey = String(r.adherenceBracket || '').trim();
+    if (!gdmtMap[gKey] && gKey) {
+      const pct = parseFloat(gKey);
+      if (Number.isFinite(pct)) {
+        const nearest = [0, 25, 50, 75, 100].reduce((a, b) => Math.abs(b - pct) < Math.abs(a - pct) ? b : a, 0);
+        gKey = `${nearest.toFixed(1)}%`;
+      }
+    }
     if (gdmtMap[gKey]) {
       gdmtMap[gKey].sum += cost;
       gdmtMap[gKey].count++;

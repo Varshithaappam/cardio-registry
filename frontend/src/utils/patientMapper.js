@@ -95,7 +95,8 @@ export function buildPatientPayload({
     pincode
   ].filter(Boolean);
   const combinedAddress = address || (parts.length > 0 ? parts.join(', ') : null);
-  const status = patientStatus || patient_status || "ACTIVE";
+  const statusRaw = patientStatus || patient_status;
+  const status = statusRaw ? String(statusRaw).trim().toUpperCase() : undefined;
   const idType = nationalIdType || national_id_type || null;
   const aadhaar = aadhaarNumber || aadhaar_number || null;
   const abhaAddr = abhaAddress || abha_address || null;
@@ -107,14 +108,14 @@ export function buildPatientPayload({
     date_of_birth: dob,
     gender,
     blood_group: bloodGroup,
-    insurance_mode: insuranceMode || "Unknown",
+    ...(insuranceMode !== undefined ? { insurance_mode: insuranceMode || "Unknown" } : {}),
     phone_no: phone,
     secondary_contact_phone: secondaryContactPhone ? String(secondaryContactPhone).trim() : (secondary_contact_phone ? String(secondary_contact_phone).trim() : null),
     email,
     hypertension: hypertension || null,
     smoking: smoking || null,
     diabetes: diabetes || null,
-    diabetes_control_type: diabetes === "Yes" ? mapDiabetesControlToDb(diabetesControl) : (diabetes === "No" ? "None (Uncontrolled)" : null),
+    diabetes_control_type: diabetes === "Yes" ? mapDiabetesControlToDb(diabetesControl) : null,
     renal_failure: renalFailure || null,
     active_dialysis_status: renalFailure === "Yes" ? mapDialysisStatusToDb(dialysisStatus) : (renalFailure === "No" ? "No Dialysis" : null),
     address: combinedAddress ? String(combinedAddress).trim() : null,
@@ -132,8 +133,10 @@ export function buildPatientPayload({
     national_id_type: idType,
     aadhaar_number: aadhaar ? String(aadhaar).trim() : null,
     abha_address: abhaAddr ? String(abhaAddr).trim() : null,
-    patient_status: status,
-    date_of_death: status === 'DECEASED' ? (dateOfDeath || date_of_death || null) : null
+    ...(status !== undefined ? {
+      patient_status: status,
+      date_of_death: status === 'DECEASED' ? (dateOfDeath || date_of_death || null) : null
+    } : {})
   };
 }
 
@@ -175,7 +178,7 @@ const normalizeRecord = (dbPatient) => {
   const ipNo = patient.ip_no || patient.ipNo || "";
   const uhid = patient.uhid || patient.uhi || "";
   const abhaNumber = patient.abha_number || patient.abhaNumber || "";
-  const nationalIdType = patient.national_id_type || patient.nationalIdType || (patient.aadhaar_number || patient.aadhaarNumber ? 'Aadhaar' : (abhaNumber ? 'ABHA' : 'ABHA'));
+  const nationalIdType = patient.national_id_type || patient.nationalIdType || (patient.aadhaar_number || patient.aadhaarNumber ? 'Aadhaar' : (abhaNumber ? 'ABHA' : ''));
   const aadhaarNumber = patient.aadhaar_number || patient.aadhaarNumber || "";
   const abhaAddress = patient.abha_address || patient.abhaAddress || "";
   const createdAt = patient.created_at || patient.createdAt || new Date().toISOString();
@@ -183,7 +186,9 @@ const normalizeRecord = (dbPatient) => {
   const primaryConsultant = patient.primary_consultant || dbPatient?.primary_consultant || patient.primaryConsultant || dbPatient?.primaryConsultant || patient.treating_cardiologist || patient.treatingCardiologist || "";
 
   return {
+    ...dbPatientWithoutAge,
     patient: {
+      ...patientWithoutAge,
       id: String(regPatientId),
       name: patientName,
       dob,
@@ -235,18 +240,17 @@ const normalizeRecord = (dbPatient) => {
       diabetes,
       renalFailure,
       diabetesControl,
-      dialysisStatus,
-      ...patientWithoutAge
+      dialysisStatus
     },
     comorbidities: {
+      ...patientWithoutAge,
+      ...patient.comorbidities,
       hypertension,
       diabetes,
       diabetesControl,
       smoking,
       renalFailure,
-      dialysisStatus,
-      ...patient.comorbidities,
-      ...patientWithoutAge
+      dialysisStatus
     },
     hospitalizations: Array.isArray(dbPatient?.hospitalizations) ? dbPatient.hospitalizations : emptyArray(),
     hfAssessments: Array.isArray(dbPatient?.hfAssessments) ? dbPatient.hfAssessments : emptyArray(),
@@ -256,8 +260,7 @@ const normalizeRecord = (dbPatient) => {
     labResults: Array.isArray(dbPatient?.labResults) ? dbPatient.labResults : emptyArray(),
     investigations: Array.isArray(dbPatient?.investigations) ? dbPatient.investigations : emptyArray(),
     medications: Array.isArray(dbPatient?.medications) ? dbPatient.medications : emptyArray(),
-    auditTrail: Array.isArray(dbPatient?.auditTrail) ? dbPatient.auditTrail : emptyArray(),
-    ...dbPatientWithoutAge
+    auditTrail: Array.isArray(dbPatient?.auditTrail) ? dbPatient.auditTrail : emptyArray()
   };
 };
 

@@ -2,27 +2,63 @@ const db = require('../config/db');
 
 /**
  * Pure deterministic function to evaluate GDMT adherence and deviations
- * for a single PatientRecord across the 6 drug pillars.
+ * for a single PatientRecord across the 4 guideline-directed pillars:
+ *   1. Beta Blocker
+ *   2. RAASi (ACE Inhibitor / ARB / ARNI)
+ *   3. MRA (Mineralocorticoid Receptor Antagonist)
+ *   4. SGLT2 Inhibitor
  */
 function processPatientAdherence(patient) {
+  const comorbStr = (patient.comorbidities || []).join(' ').toLowerCase();
+  const hasRenalFlag = Boolean(
+    (patient.creatinine !== null && patient.creatinine !== undefined && Number(patient.creatinine) > 2.5) ||
+    patient.renalFailure ||
+    comorbStr.includes('renal') ||
+    comorbStr.includes('ckd') ||
+    /renal|ckd/i.test(patient.presentDiagnosis || '') ||
+    /renal|ckd/i.test(patient.admissionReason || '') ||
+    /renal|ckd/i.test(patient.otherAdmissionReason || '') ||
+    /renal|ckd/i.test(patient.previousDiagnosis || '')
+  );
+  const contraRenal = hasRenalFlag ? 1 : 0;
+
+  const rxBb = Number(patient.betaBlocker) ? 1 : 0;
+  const ciBb = Number(patient.contraBetaBlocker) ? 1 : 0;
+
+  const rxAce = Number(patient.aceInhibitor) ? 1 : 0;
+  const rxArb = Number(patient.arb) ? 1 : 0;
+  const rxArni = Number(patient.arni) ? 1 : 0;
+  const ciAce = (Number(patient.contraAceInhibitor) || contraRenal) ? 1 : 0;
+  const ciArb = (Number(patient.contraArb) || contraRenal) ? 1 : 0;
+  const ciArni = (Number(patient.contraArni) || contraRenal) ? 1 : 0;
+
+  const rxRaasi = (rxAce || rxArb || rxArni) ? 1 : 0;
+  // For composite RAASi CI: if any RAASi agent was given, flag CI only if a given agent had a CI;
+  // if withheld, count CI only if all three RAASi sub-classes were contraindicated.
+  const ciRaasi = (
+    (rxAce && ciAce) ||
+    (rxArb && ciArb) ||
+    (rxArni && ciArni) ||
+    (!rxRaasi && ciAce && ciArb && ciArni)
+  ) ? 1 : 0;
+
+  const rxMra = Number(patient.mra) ? 1 : 0;
+  const ciMra = (Number(patient.contraMra) || contraRenal) ? 1 : 0;
+
+  const rxSglt2 = Number(patient.sglt2Inhibitor) ? 1 : 0;
+  const ciSglt2 = Number(patient.contraSglt2Inhibitor) ? 1 : 0;
+
   const pillars = [
-    { key: 'betaBlocker', name: 'Beta Blocker', agents: 'Bisoprolol, Metoprolol succinate, Carvedilol', prescribed: Number(patient.betaBlocker) ? 1 : 0, contraindication: Number(patient.contraBetaBlocker) ? 1 : 0 },
-    { key: 'aceInhibitor', name: 'ACE Inhibitor', agents: 'Ramipril, Enalapril, Lisinopril', prescribed: Number(patient.aceInhibitor) ? 1 : 0, contraindication: Number(patient.contraAceInhibitor) ? 1 : 0 },
-    { key: 'arb', name: 'ARB', agents: 'Telmisartan, Losartan, Candesartan', prescribed: Number(patient.arb) ? 1 : 0, contraindication: Number(patient.contraArb) ? 1 : 0 },
-    { key: 'arni', name: 'ARNI', agents: 'Sacubitril/Valsartan', prescribed: Number(patient.arni) ? 1 : 0, contraindication: Number(patient.contraArni) ? 1 : 0 },
-    { key: 'mra', name: 'MRA', agents: 'Spironolactone, Eplerenone', prescribed: Number(patient.mra) ? 1 : 0, contraindication: Number(patient.contraMra) ? 1 : 0 },
-    { key: 'sglt2Inhibitor', name: 'SGLT2 Inhibitor', agents: 'Dapagliflozin, Empagliflozin', prescribed: Number(patient.sglt2Inhibitor) ? 1 : 0, contraindication: Number(patient.contraSglt2Inhibitor) ? 1 : 0 }
+    { key: 'betaBlocker', name: 'Beta Blocker', agents: 'Bisoprolol, Metoprolol succinate, Carvedilol', prescribed: rxBb, contraindication: ciBb },
+    { key: 'raasi', name: 'RAASi (ACEi / ARB / ARNI)', agents: 'Ramipril, Enalapril, Telmisartan, Losartan, Sacubitril/Valsartan', prescribed: rxRaasi, contraindication: ciRaasi },
+    { key: 'mra', name: 'MRA', agents: 'Spironolactone, Eplerenone', prescribed: rxMra, contraindication: ciMra },
+    { key: 'sglt2Inhibitor', name: 'SGLT2 Inhibitor', agents: 'Dapagliflozin, Empagliflozin', prescribed: rxSglt2, contraindication: ciSglt2 }
   ];
 
   let deviationsCount = 0;
   const pillarEvaluations = {};
 
   pillars.forEach(p => {
-    // 1. Given with Contraindication (Deviation): prescribed === 1 && contraindication === 1
-    // 2. Withheld without Contraindication (Deviation): prescribed === 0 && contraindication === 0
-    // 3. Appropriate Care (Concordant): 
-    //    - Prescribed appropriately: prescribed === 1 && contraindication === 0
-    //    - Withheld due to documented contraindication: prescribed === 0 && contraindication === 1
     let status = '';
     let isDeviation = false;
     let justification = '';
@@ -58,17 +94,15 @@ function processPatientAdherence(patient) {
     };
   });
 
-  const appropriateCareCount = 6 - deviationsCount;
-  const adherencePercent = Math.round((appropriateCareCount / 6) * 1000) / 10; // e.g. 83.3, 33.3
+  const appropriateCareCount = 4 - deviationsCount;
+  const adherencePercent = Math.round((appropriateCareCount / 4) * 1000) / 10; // e.g. 100.0, 75.0, 50.0, 25.0, 0.0
 
-  // Determine standard bracket
+  // Determine 4-pillar adherence bracket
   let bracket = '0.0%';
   if (deviationsCount === 0) bracket = '100.0%';
-  else if (deviationsCount === 1) bracket = '83.3%';
-  else if (deviationsCount === 2) bracket = '66.7%';
-  else if (deviationsCount === 3) bracket = '50.0%';
-  else if (deviationsCount === 4) bracket = '33.3%';
-  else if (deviationsCount === 5) bracket = '16.7%';
+  else if (deviationsCount === 1) bracket = '75.0%';
+  else if (deviationsCount === 2) bracket = '50.0%';
+  else if (deviationsCount === 3) bracket = '25.0%';
   else bracket = '0.0%';
 
   const prescribedCount = pillars.reduce((acc, p) => acc + p.prescribed, 0);
@@ -128,27 +162,31 @@ function mapDbRowToPatient(row) {
   const ipNo = String(row.ip_no || row.hf_registry_no || `IP-${row.hf_id}`).trim();
   const name = String(row.patient_name || `Patient ${uhid}`).trim();
 
-  // Age calculation from date_of_birth
-  let age = 64;
+  // Age calculation from date_of_birth (never fabricate synthetic age)
+  let age = null;
   if (row.date_of_birth) {
     const dob = new Date(row.date_of_birth);
     if (!isNaN(dob.getTime())) {
-      const diffMs = Date.now() - dob.getTime();
-      const calculatedAge = Math.floor(diffMs / (365.25 * 24 * 60 * 60 * 1000));
+      const ref = row.visit_date || row.assessment_date || row.created_at;
+      const refDate = ref && !isNaN(new Date(ref).getTime()) ? new Date(ref) : new Date();
+      let calculatedAge = refDate.getFullYear() - dob.getFullYear();
+      const mDiff = refDate.getMonth() - dob.getMonth();
+      if (mDiff < 0 || (mDiff === 0 && refDate.getDate() < dob.getDate())) {
+        calculatedAge -= 1;
+      }
       if (calculatedAge > 0 && calculatedAge < 115) {
         age = calculatedAge;
       }
     }
-  } else {
-    // Deterministic cohort age assignment if unrecorded in raw demographics
-    age = 50 + (Number(row.hf_id) % 35);
   }
 
   const rawGender = String(row.gender || '').trim().toLowerCase();
-  const gender = rawGender === 'female' ? 'Female' : 'Male';
+  const gender = rawGender === 'female' || rawGender === 'f'
+    ? 'Female'
+    : (rawGender === 'male' || rawGender === 'm' ? 'Male' : (rawGender === 'other' ? 'Other' : 'Unknown'));
 
   // Phenotype calculation: directly from hfref and hfpef columns in hf_final_clinical_assessment
-  let rawEf = row.echo_ef !== null && row.echo_ef !== undefined ? Number(row.echo_ef) : null;
+  let rawEf = row.echo_ef !== null && row.echo_ef !== undefined && row.echo_ef !== '' ? Number(row.echo_ef) : null;
   const isHFrEFRaw = String(row.hfref || '').trim().toLowerCase() === 'yes';
   const isHFpEFRaw = String(row.hfpef || '').trim().toLowerCase() === 'yes';
   let hfType = 'Unspecified';
@@ -157,7 +195,7 @@ function mapDbRowToPatient(row) {
   } else if (isHFpEFRaw) {
     hfType = 'HFpEF';
   }
-  const ef = rawEf !== null && !isNaN(rawEf) ? rawEf : (isHFrEFRaw ? 35 : (isHFpEFRaw ? 55 : 45));
+  const ef = rawEf !== null && !isNaN(rawEf) ? rawEf : null;
 
   // Functional Status (NYHA Class): directly from nyha_class_1..4 columns in hf_final_clinical_assessment
   let functionalStatus = 'Unspecified';
@@ -192,15 +230,15 @@ function mapDbRowToPatient(row) {
     comorbidities.push(row.present_diagnosis.trim());
   }
 
-  // Vitals & Labs
-  const sbp = Number(row.systolic_bp_sitting) || 120;
-  const dbp = Number(row.diastolic_bp_sitting) || 80;
-  const hr = Number(row.heart_rate) || 72;
+  // Vitals & Labs (null when undocumented — no synthetic clinical values)
+  const sbp = (row.systolic_bp_sitting !== null && row.systolic_bp_sitting !== undefined && row.systolic_bp_sitting !== '' && !isNaN(Number(row.systolic_bp_sitting))) ? Number(row.systolic_bp_sitting) : null;
+  const dbp = (row.diastolic_bp_sitting !== null && row.diastolic_bp_sitting !== undefined && row.diastolic_bp_sitting !== '' && !isNaN(Number(row.diastolic_bp_sitting))) ? Number(row.diastolic_bp_sitting) : null;
+  const hr = (row.heart_rate !== null && row.heart_rate !== undefined && row.heart_rate !== '' && !isNaN(Number(row.heart_rate))) ? Number(row.heart_rate) : null;
 
   // Potassium & Creatinine
-  let k = row.potassium_result !== null && !isNaN(Number(row.potassium_result)) ? Number(row.potassium_result) : 4.2;
-  let creat = row.creatinine_result !== null && !isNaN(Number(row.creatinine_result)) ? Number(row.creatinine_result) : (hasRF ? 2.8 : 1.1);
-  let hb = row.hb_result !== null && !isNaN(Number(row.hb_result)) ? Number(row.hb_result) : 13.0;
+  let k = (row.potassium_result !== null && row.potassium_result !== undefined && row.potassium_result !== '' && !isNaN(Number(row.potassium_result))) ? Number(row.potassium_result) : null;
+  let creat = (row.creatinine_result !== null && row.creatinine_result !== undefined && row.creatinine_result !== '' && !isNaN(Number(row.creatinine_result))) ? Number(row.creatinine_result) : null;
+  let hb = (row.hb_result !== null && row.hb_result !== undefined && row.hb_result !== '' && !isNaN(Number(row.hb_result))) ? Number(row.hb_result) : null;
 
   // 6 GDMT Pillars Prescribed Evaluation from Database tables
   const bbPrescribed = (
@@ -219,12 +257,14 @@ function mapDbRowToPatient(row) {
     String(row.ace_other).toLowerCase() === 'yes'
   ) ? 1 : 0;
 
+  const arbOtherNameLower = String(row.arb_other_name || '').toLowerCase();
+  const isArniInArbOther = /sacubitril|entresto|cidmus|vymada|arney|sacurise/.test(arbOtherNameLower);
   const arbPrescribed = (
     String(row.valsartan).toLowerCase() === 'yes' ||
     String(row.losartan).toLowerCase() === 'yes' ||
     String(row.telmisartan).toLowerCase() === 'yes' ||
     String(row.olmesartan).toLowerCase() === 'yes' ||
-    String(row.arb_other).toLowerCase() === 'yes'
+    (String(row.arb_other).toLowerCase() === 'yes' && !isArniInArbOther)
   ) ? 1 : 0;
 
   const mraPrescribed = (
@@ -238,9 +278,7 @@ function mapDbRowToPatient(row) {
     row.other_medication_1_name,
     row.other_medication_2_name,
     row.other_medication_3_name,
-    row.other_medication_4_name,
-    row.antihypertensive_name,
-    row.drugs
+    row.other_medication_4_name
   ].filter(Boolean).join(' ').toLowerCase();
 
   const arniPrescribed = (
@@ -306,12 +344,18 @@ function mapDbRowToPatient(row) {
   const flagR = diagText.includes('uti') || diagText.includes('urosepsis');
   const flagS = creatVal !== null && creatVal > 3.0;
 
-  // 6 Contraindication flags
-  const contraBB = (flagH || flagI || flagK || flagL || flagP) ? 1 : 0;
-  const contraAce = (flagI || flagM || flagO) ? 1 : 0;
-  const contraArb = (flagI || flagM || flagO) ? 1 : 0;
-  const contraArni = (flagJ || flagM || flagO) ? 1 : 0;
-  const contraMra = (flagN || flagO) ? 1 : 0;
+  // 6 Contraindication flags (objective thresholds + form CI checkboxes)
+  const isYesStr = (v) => ['yes', '1', 'true'].includes(String(v || '').trim().toLowerCase());
+  const bbFormCi = [row.beta_not_used_bradycardia, row.beta_not_used_heart_blocks, row.beta_not_used_copd_asthma, row.beta_not_used_hypotension, row.beta_not_used_other].some(isYesStr);
+  const aceFormCi = [row.ace_not_used_elevated_creatinine, row.ace_not_used_hyperkalemia, row.ace_not_used_cough, row.ace_not_used_hypotension, row.ace_not_used_other].some(isYesStr);
+  const arbFormCi = [row.arb_not_used_elevated_creatinine, row.arb_not_used_hyperkalemia, row.arb_not_used_hypotension, row.arb_not_used_other].some(isYesStr);
+  const mraFormCi = [row.aldosterone_not_used_hyperkalemia, row.aldosterone_not_used_hyponatremia, row.aldosterone_not_used_elevated_creatinine, row.aldosterone_not_used_other].some(isYesStr);
+
+  const contraBB = (flagH || flagI || flagK || flagL || flagP || bbFormCi) ? 1 : 0;
+  const contraAce = (flagI || flagM || flagO || aceFormCi) ? 1 : 0;
+  const contraArb = (flagI || flagM || flagO || arbFormCi) ? 1 : 0;
+  const contraArni = (flagJ || flagM || flagO || arbFormCi) ? 1 : 0;
+  const contraMra = (flagN || flagO || mraFormCi) ? 1 : 0;
   const contraSglt2 = (flagQ || flagR || flagS) ? 1 : 0;
 
   // Active prescribed drugs list
@@ -340,7 +384,8 @@ function mapDbRowToPatient(row) {
     admissionDate,
     efPercent: ef,
     functionalStatus,
-    comorbidities: comorbidities.length > 0 ? comorbidities : ['Hypertension', 'Ischemic Heart Disease'],
+    comorbidities,
+    consultantName: row.consultant_name || row.treating_cardiologist || null,
     hasHtn: hasHTN,
     hasDm: hasDM,
     hasCad: hasCAD,
@@ -367,7 +412,8 @@ function mapDbRowToPatient(row) {
     paymentMode: row.insurance_mode || 'Direct',
     payment_mode: row.insurance_mode || 'Direct',
     ...extractHfFinancialFields(row),
-    bloodPressureSitting: `${sbp}/${dbp}`,
+    bloodPressureSitting: sbp !== null ? (dbp !== null ? `${sbp}/${dbp}` : String(sbp)) : null,
+    systolicBp: sbp,
     heartRate: hr,
     potassium: k,
     creatinine: creat,
@@ -428,9 +474,12 @@ async function getPatientsCohort(options = {}) {
           ha.discharge_date,
           ha.visit_type,
           ha.hospitalization_days,
-          ha.insurance_mode,
+          COALESCE(
+            NULLIF(NULLIF(LTRIM(RTRIM(ha.insurance_mode)), ''), 'Unknown'),
+            NULLIF(NULLIF(LTRIM(RTRIM(p.insurance_mode)), ''), 'Unknown')
+          ) AS insurance_mode,
           ha.treating_cardiologist,
-          COALESCE(ha.treating_cardiologist, 'Dr. K. Sridhar') AS consultant_name,
+          COALESCE(NULLIF(LTRIM(RTRIM(ha.treating_cardiologist)), ''), 'Unassigned') AS consultant_name,
           ha.present_diagnosis,
           ha.admission_reason,
           ha.other_admission_reason,
@@ -466,6 +515,8 @@ async function getPatientsCohort(options = {}) {
         LEFT JOIN dbo.hf_device_therapy dt ON dt.hf_id = e.hf_id
         LEFT JOIN dbo.hf_hospitalization hh ON hh.hf_id = e.hf_id
         WHERE e.is_deleted = 0
+          AND (hr.is_deleted = 0 OR hr.is_deleted IS NULL)
+          AND (hr.status IS NULL OR LOWER(hr.status) <> 'draft')
         ORDER BY e.hf_id ASC
       `;
       const matRes = await db.query(matQuery);
@@ -512,10 +563,7 @@ async function getPatientsCohort(options = {}) {
             String(row.fa_cva || '').trim().toLowerCase() === 'yes' ||
             String(row.history_stroke || '').trim().toLowerCase() === 'yes'
           );
-          const hasRenalFull = Boolean(
-            hasRenal ||
-            String(row.p_renal_failure || '').trim().toLowerCase() === 'yes'
-          );
+          const hasRenalFull = Boolean(hasRenal);
 
           const comorbidities = [];
           if (hasDm) comorbidities.push('Diabetes mellitus');
@@ -551,9 +599,9 @@ async function getPatientsCohort(options = {}) {
           const deathDate = parseDate(row.death_date);
           const dischargeDate = parseDate(row.discharge_date);
 
-          const sbpVal = row.systolic_bp_sitting ? Number(row.systolic_bp_sitting) : null;
-          const dbpVal = row.diastolic_bp_sitting ? Number(row.diastolic_bp_sitting) : null;
-          const bpDisplay = sbpVal ? (dbpVal ? `${sbpVal}/${dbpVal}` : `${sbpVal}/80`) : '120/80';
+          const sbpVal = (row.systolic_bp_sitting !== null && row.systolic_bp_sitting !== undefined && row.systolic_bp_sitting !== '' && !isNaN(Number(row.systolic_bp_sitting))) ? Number(row.systolic_bp_sitting) : null;
+          const dbpVal = (row.diastolic_bp_sitting !== null && row.diastolic_bp_sitting !== undefined && row.diastolic_bp_sitting !== '' && !isNaN(Number(row.diastolic_bp_sitting))) ? Number(row.diastolic_bp_sitting) : null;
+          const bpDisplay = sbpVal !== null ? (dbpVal !== null ? `${sbpVal}/${dbpVal}` : String(sbpVal)) : null;
 
           const patientObj = {
             hfId: row.hf_id,
@@ -591,12 +639,12 @@ async function getPatientsCohort(options = {}) {
             dischargeDate,
             visitDate: row.visit_date,
             bloodPressureSitting: bpDisplay,
-            systolicBp: sbpVal || 120,
-            heartRate: row.heart_rate ? Number(row.heart_rate) : 72,
-            potassium: row.potassium_result ? Number(row.potassium_result) : 4.2,
-            creatinine: row.creatinine_result ? Number(row.creatinine_result) : 1.1,
-            hemoglobin: row.hb_result ? Number(row.hb_result) : 13.0,
-            consultantName: row.consultant_name || row.treating_cardiologist || 'Dr. K. Sridhar',
+            systolicBp: sbpVal,
+            heartRate: (row.heart_rate !== null && row.heart_rate !== undefined && row.heart_rate !== '' && !isNaN(Number(row.heart_rate))) ? Number(row.heart_rate) : null,
+            potassium: (row.potassium_result !== null && row.potassium_result !== undefined && row.potassium_result !== '' && !isNaN(Number(row.potassium_result))) ? Number(row.potassium_result) : null,
+            creatinine: creatVal,
+            hemoglobin: (row.hb_result !== null && row.hb_result !== undefined && row.hb_result !== '' && !isNaN(Number(row.hb_result))) ? Number(row.hb_result) : null,
+            consultantName: row.consultant_name || row.treating_cardiologist || null,
             treatingCardiologist: row.treating_cardiologist || '',
             presentDiagnosis: row.present_diagnosis || '',
             admissionReason: row.admission_reason || '',
@@ -624,24 +672,19 @@ async function getPatientsCohort(options = {}) {
             otherAdmissionReason: row.other_admission_reason || '',
             previousDiagnosis: row.previous_diagnosis || '',
 
-            // 6 Contraindication flags (1 or 0)
+            // 6 Contraindication flags (1 or 0) - aligned strictly with materialized evaluation
             contraBetaBlocker: row.ci_beta_blocker,
-            contraAceInhibitor: (row.ci_ace_inhibitor || (hasRenal ? 1 : 0)),
-            contraArb: (row.ci_arb || (hasRenal ? 1 : 0)),
-            contraArni: (row.ci_arni || (hasRenal ? 1 : 0)),
-            contraMra: (row.ci_mra || (hasRenal ? 1 : 0)),
+            contraAceInhibitor: row.ci_ace_inhibitor,
+            contraArb: row.ci_arb,
+            contraArni: row.ci_arni,
+            contraMra: row.ci_mra,
             contraSglt2Inhibitor: row.ci_sglt2_inhibitor
           };
 
           return processPatientAdherence(patientObj);
         });
-      } else if (matRes.recordset && matRes.recordset.length === 0) {
-        const notFoundErr = new Error("No GDMT evaluation records found in database. Table is empty or truncated.");
-        notFoundErr.statusCode = 404;
-        throw notFoundErr;
       }
     } catch (matErr) {
-      if (matErr.statusCode === 404) throw matErr;
       console.warn('Materialized table read failed, falling back to legacy multi-table query:', matErr.message);
     }
 
@@ -695,15 +738,19 @@ async function getPatientsCohort(options = {}) {
         fa.cad, fa.renal_failure as fa_rf, fa.diabetes_mellitus, fa.hypertension as fa_htn,
         fa.smoking as fa_smoking, fa.copd as fa_copd, fa.cva as fa_cva,
         fa.mace_death, fa.death_date, fa.death_home, fa.death_hospital, fa.death_reason, fa.death_note,
-        t1.carvedilol, t1.bisoprolol, t1.metoprolol_succinate, t1.nebivolol, t1.beta_blocker_other,
-        t1.beta_not_used_bradycardia, t1.beta_not_used_heart_blocks, t1.beta_not_used_copd_asthma, t1.beta_not_used_hypotension,
-        t1.enalapril, t1.ramipril, t1.lisinopril, t1.perindopril, t1.ace_other,
-        t1.ace_not_used_elevated_creatinine, t1.ace_not_used_hyperkalemia, t1.ace_not_used_cough, t1.ace_not_used_hypotension,
-        t1.valsartan, t1.losartan, t1.telmisartan, t1.olmesartan, t1.arb_other,
-        t1.arb_not_used_elevated_creatinine, t1.arb_not_used_hyperkalemia, t1.arb_not_used_hypotension,
+        t1.carvedilol, t1.bisoprolol, t1.metoprolol_succinate, t1.nebivolol, t1.beta_blocker_other, t1.beta_blocker_other_name,
+        t1.beta_not_used_bradycardia, t1.beta_not_used_heart_blocks, t1.beta_not_used_copd_asthma, t1.beta_not_used_hypotension, t1.beta_not_used_other,
+        t1.enalapril, t1.ramipril, t1.lisinopril, t1.perindopril, t1.ace_other, t1.ace_other_name,
+        t1.ace_not_used_elevated_creatinine, t1.ace_not_used_hyperkalemia, t1.ace_not_used_cough, t1.ace_not_used_hypotension, t1.ace_not_used_other,
+        t1.valsartan, t1.losartan, t1.telmisartan, t1.olmesartan, t1.arb_other, t1.arb_other_name,
+        t1.arb_not_used_elevated_creatinine, t1.arb_not_used_hyperkalemia, t1.arb_not_used_hypotension, t1.arb_not_used_other,
         t1.spironolactone, t1.eplerenone,
-        t1.aldosterone_not_used_hyperkalemia, t1.aldosterone_not_used_elevated_creatinine,
-        ha.insurance_mode, ha.visit_type, ha.hospitalization_days,
+        t1.aldosterone_not_used_hyperkalemia, t1.aldosterone_not_used_hyponatremia, t1.aldosterone_not_used_elevated_creatinine, t1.aldosterone_not_used_other,
+        t3.other_medication_1_name, t3.other_medication_2_name, t3.other_medication_3_name, t3.other_medication_4_name,
+        COALESCE(
+          NULLIF(NULLIF(LTRIM(RTRIM(ha.insurance_mode)), ''), 'Unknown'),
+          NULLIF(NULLIF(LTRIM(RTRIM(p.insurance_mode)), ''), 'Unknown')
+        ) AS insurance_mode, ha.visit_type, ha.hospitalization_days,
         dt.current_device_none, dt.current_crt_p, dt.current_crt_d, dt.current_icd_sc, dt.current_icd_dc,
         dt.current_dual_chamber_pacemaker, dt.current_single_chamber_pacemaker, dt.current_device_other,
         hh.bed_charges, hh.drugs_disposables_cost, hh.package_cost, hh.laboratory_cost,
@@ -716,9 +763,11 @@ async function getPatientsCohort(options = {}) {
       LEFT JOIN hf_lab_tests lt ON lt.hf_id = hr.hf_id
       LEFT JOIN hf_final_clinical_assessment fa ON fa.hf_id = hr.hf_id
       LEFT JOIN hf_medical_therapy_part1 t1 ON t1.hf_id = hr.hf_id
+      LEFT JOIN hf_medical_therapy_part3 t3 ON t3.hf_id = hr.hf_id
       LEFT JOIN dbo.hf_device_therapy dt ON dt.hf_id = hr.hf_id
       LEFT JOIN dbo.hf_hospitalization hh ON hh.hf_id = hr.hf_id
-      WHERE hr.is_deleted = 0 OR hr.is_deleted IS NULL
+      WHERE (hr.is_deleted = 0 OR hr.is_deleted IS NULL)
+        AND (hr.status IS NULL OR LOWER(hr.status) <> 'draft')
       ORDER BY hr.hf_id ASC
     `;
     const res = await db.query(q);
@@ -751,6 +800,7 @@ function calculateCohortAnalytics(patients) {
   let males = 0;
   let females = 0;
   let sumAge = 0;
+  let agedCount = 0;
   let ageUnder50 = 0;
   let age50to60 = 0;
   let age61to70 = 0;
@@ -758,10 +808,11 @@ function calculateCohortAnalytics(patients) {
 
   uniquePatientsList.forEach(p => {
     if (p.gender === 'Female') females++;
-    else males++;
+    else if (p.gender === 'Male') males++;
 
-    if (p.age) {
+    if (typeof p.age === 'number' && !isNaN(p.age) && p.age > 0) {
       sumAge += p.age;
+      agedCount++;
       if (p.age < 50) ageUnder50++;
       else if (p.age <= 60) age50to60++;
       else if (p.age <= 70) age61to70++;
@@ -769,8 +820,12 @@ function calculateCohortAnalytics(patients) {
     }
   });
 
-  const meanAge = uniqueTotal > 0 ? (sumAge / uniqueTotal) : 50;
-  const varianceAge = uniquePatientsList.reduce((acc, p) => acc + Math.pow((p.age || meanAge) - meanAge, 2), 0) / uniqueTotal;
+  const meanAge = agedCount > 0 ? (sumAge / agedCount) : null;
+  const varianceAge = agedCount > 0
+    ? uniquePatientsList
+      .filter(p => typeof p.age === 'number' && !isNaN(p.age) && p.age > 0)
+      .reduce((acc, p) => acc + Math.pow(p.age - meanAge, 2), 0) / agedCount
+    : 0;
   const sdAge = Math.sqrt(varianceAge);
 
   // 2. Admission-level clinical metrics (Phenotype, NYHA, GDMT)
@@ -805,20 +860,16 @@ function calculateCohortAnalytics(patients) {
 
   const adherenceBrackets = {
     '0.0%': 0,
-    '16.7%': 0,
-    '33.3%': 0,
+    '25.0%': 0,
     '50.0%': 0,
-    '66.7%': 0,
-    '83.3%': 0,
+    '75.0%': 0,
     '100.0%': 0
   };
 
-  const drugKeys = ['betaBlocker', 'aceInhibitor', 'arb', 'arni', 'mra', 'sglt2Inhibitor'];
+  const drugKeys = ['betaBlocker', 'raasi', 'mra', 'sglt2Inhibitor'];
   const pillarStats = {
     betaBlocker: { name: 'Beta Blocker', agents: 'Bisoprolol, Metoprolol, Carvedilol', onDrug: 0, withCI: 0, givenWithCI: 0, withheldWithoutCI: 0, appropCare: 0, deviations: 0 },
-    aceInhibitor: { name: 'ACE Inhibitor', agents: 'Ramipril, Enalapril, Lisinopril', onDrug: 0, withCI: 0, givenWithCI: 0, withheldWithoutCI: 0, appropCare: 0, deviations: 0 },
-    arb: { name: 'ARB', agents: 'Telmisartan, Losartan, Candesartan', onDrug: 0, withCI: 0, givenWithCI: 0, withheldWithoutCI: 0, appropCare: 0, deviations: 0 },
-    arni: { name: 'ARNI', agents: 'Sacubitril/Valsartan', onDrug: 0, withCI: 0, givenWithCI: 0, withheldWithoutCI: 0, appropCare: 0, deviations: 0 },
+    raasi: { name: 'RAASi (ACEi / ARB / ARNI)', agents: 'Ramipril, Enalapril, Telmisartan, Losartan, Sacubitril/Valsartan', onDrug: 0, withCI: 0, givenWithCI: 0, withheldWithoutCI: 0, appropCare: 0, deviations: 0 },
     mra: { name: 'MRA', agents: 'Spironolactone, Eplerenone', onDrug: 0, withCI: 0, givenWithCI: 0, withheldWithoutCI: 0, appropCare: 0, deviations: 0 },
     sglt2Inhibitor: { name: 'SGLT2 Inhibitor', agents: 'Dapagliflozin, Empagliflozin', onDrug: 0, withCI: 0, givenWithCI: 0, withheldWithoutCI: 0, appropCare: 0, deviations: 0 }
   };
@@ -835,10 +886,10 @@ function calculateCohortAnalytics(patients) {
 
     // NYHA: strictly from nyha_class_1..4
     const nyha = String(p.functionalStatus || '').toLowerCase();
-    if (nyha.includes('class iv') || nyha.includes('class 4')) countNYHA4++;
-    else if (nyha.includes('class iii') || nyha.includes('class 3')) countNYHA3++;
-    else if (nyha.includes('class ii') || nyha.includes('class 2')) countNYHA2++;
-    else if (nyha.includes('class i') || nyha.includes('class 1')) countNYHA1++;
+    if (/\bclass\s*(iv|4)\b/.test(nyha)) countNYHA4++;
+    else if (/\bclass\s*(iii|3)\b/.test(nyha)) countNYHA3++;
+    else if (/\bclass\s*(ii|2)\b/.test(nyha)) countNYHA2++;
+    else if (/\bclass\s*(i|1)\b/.test(nyha)) countNYHA1++;
     else countUnspecifiedNYHA++;
 
     if (p.death) {
@@ -855,11 +906,7 @@ function calculateCohortAnalytics(patients) {
         const diffDays = Math.round((new Date(p.deathDate).getTime() - new Date(p.dischargeDate).getTime()) / (1000 * 3600 * 24));
         if (diffDays >= 0 && diffDays <= 30) {
           countDeathWithin30Days++;
-        } else if (diffDays < 0 && isHosp) {
-          countDeathWithin30Days++;
         }
-      } else if (isHosp) {
-        countDeathWithin30Days++;
       }
     }
 
@@ -889,7 +936,7 @@ function calculateCohortAnalytics(patients) {
     else if (p.prescribedDrugsCount === 1) countMono++;
     else countZero++;
 
-    if (p.creatinine > 2.5) countPrimaryCI++;
+    if (p.creatinine !== null && p.creatinine !== undefined && Number(p.creatinine) > 2.5) countPrimaryCI++;
 
     if (adherenceBrackets[p.adherenceBracket] !== undefined) {
       adherenceBrackets[p.adherenceBracket]++;
@@ -908,7 +955,7 @@ function calculateCohortAnalytics(patients) {
     });
   });
 
-  const meanEf = countEf > 0 ? (sumEf / countEf) : 36.9;
+  const meanEf = countEf > 0 ? (sumEf / countEf) : null;
 
   const performanceMatrix = drugKeys.map(k => {
     const s = pillarStats[k];
@@ -940,9 +987,9 @@ function calculateCohortAnalytics(patients) {
       females,
       malePercent: Math.round((males / uniqueTotal) * 1000) / 10,
       femalePercent: Math.round((females / uniqueTotal) * 1000) / 10,
-      meanAge: Math.round(meanAge * 10) / 10,
-      sdAge: Math.round(sdAge * 10) / 10,
-      meanEf: Math.round(meanEf * 10) / 10,
+      meanAge: meanAge !== null ? Math.round(meanAge * 10) / 10 : null,
+      sdAge: meanAge !== null ? Math.round(sdAge * 10) / 10 : null,
+      meanEf: meanEf !== null ? Math.round(meanEf * 10) / 10 : null,
       hfrEFCount: countHFrEF,
       hfrEFPercent: total > 0 ? Math.round((countHFrEF / total) * 1000) / 10 : 0,
       hfpEFCount: countHFpEF,
@@ -975,6 +1022,12 @@ function calculateCohortAnalytics(patients) {
       quadrupleTherapyPercent: Math.round((countQuadruple / total) * 1000) / 10,
       tripleTherapyCount: countTriple,
       tripleTherapyPercent: Math.round((countTriple / total) * 1000) / 10,
+      dualTherapyCount: countDual,
+      dualTherapyPercent: Math.round((countDual / total) * 1000) / 10,
+      monoTherapyCount: countMono,
+      monoTherapyPercent: Math.round((countMono / total) * 1000) / 10,
+      zeroDrugsCount: countZero,
+      zeroDrugsPercent: Math.round((countZero / total) * 1000) / 10,
       primaryCiCount: countPrimaryCI,
       primaryCiPercent: Math.round((countPrimaryCI / total) * 1000) / 10,
       diabetesCount: countDM,
@@ -1005,17 +1058,26 @@ function calculateCohortAnalytics(patients) {
       ]
     },
     ageDistribution: [
-      { bracket: '<50 yrs', count: ageUnder50, percent: Math.round((ageUnder50 / uniqueTotal) * 1000) / 10 },
-      { bracket: '50-60 yrs', count: age50to60, percent: Math.round((age50to60 / uniqueTotal) * 1000) / 10 },
-      { bracket: '61-70 yrs', count: age61to70, percent: Math.round((age61to70 / uniqueTotal) * 1000) / 10 },
-      { bracket: '>70 yrs', count: ageOver70, percent: Math.round((ageOver70 / uniqueTotal) * 1000) / 10 }
+      { bracket: '<50 yrs', count: ageUnder50, percent: agedCount > 0 ? Math.round((ageUnder50 / agedCount) * 1000) / 10 : 0 },
+      { bracket: '50-60 yrs', count: age50to60, percent: agedCount > 0 ? Math.round((age50to60 / agedCount) * 1000) / 10 : 0 },
+      { bracket: '61-70 yrs', count: age61to70, percent: agedCount > 0 ? Math.round((age61to70 / agedCount) * 1000) / 10 : 0 },
+      { bracket: '>70 yrs', count: ageOver70, percent: agedCount > 0 ? Math.round((ageOver70 / agedCount) * 1000) / 10 : 0 }
     ],
+    adherenceDistribution: Object.entries(adherenceBrackets).map(([bracket, count]) => {
+      const devMap = { '0.0%': 4, '25.0%': 3, '50.0%': 2, '75.0%': 1, '100.0%': 0 };
+      return {
+        bracket,
+        deviations: devMap[bracket] !== undefined ? devMap[bracket] : 0,
+        count,
+        percent: Math.round((count / total) * 1000) / 10
+      };
+    }),
     drugsTakenDistribution: [
       { drugs: '0 Drugs', count: countZero, percent: Math.round((countZero / total) * 1000) / 10, label: 'Untreated / Contraindicated' },
       { drugs: '1 Drug', count: countMono, percent: Math.round((countMono / total) * 1000) / 10, label: 'Monotherapy' },
       { drugs: '2 Drugs', count: countDual, percent: Math.round((countDual / total) * 1000) / 10, label: 'Dual Therapy' },
       { drugs: '3 Drugs', count: countTriple, percent: Math.round((countTriple / total) * 1000) / 10, label: 'Triple Therapy' },
-      { drugs: '4+ Drugs', count: countQuadruple, percent: Math.round((countQuadruple / total) * 1000) / 10, label: 'Quadruple Therapy' }
+      { drugs: '4 Pillars', count: countQuadruple, percent: Math.round((countQuadruple / total) * 1000) / 10, label: 'Quadruple Therapy' }
     ],
     performanceMatrix
   };

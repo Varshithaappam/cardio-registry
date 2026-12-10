@@ -281,7 +281,7 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
     // Drugs (Yes/No)
     heparin_strategy: editingRecord?.heparin_ufh_iv === 'Yes' ? 'UFH i.v alone' : (editingRecord?.heparin_ufh_sc === 'Yes' ? 'UFH s.c alone' : (editingRecord?.heparin_lmwh === 'Yes' ? 'LMWH alone' : (editingRecord?.heparin_ufh_iv_sc === 'Yes' ? 'UFH i.v+UFHs.c' : (editingRecord?.heparin_ufh_iv_lmwh === 'Yes' ? 'UFH i.v + LMWH' : (editingRecord?.heparin_strategy ?? null))))),
     statin: editingRecord?.statin || null,
-    statin_dose: editingRecord?.statin_10mg === 'Yes' ? '10 mg' : (editingRecord?.statin_20mg === 'Yes' ? '20 mg' : (editingRecord?.statin_80mg === 'Yes' ? '80 mg' : (editingRecord?.statin_dose ?? null))),
+    statin_dose: editingRecord?.statin_10mg === 'Yes' ? '10 mg' : (editingRecord?.statin_20mg === 'Yes' ? '20 mg' : (editingRecord?.statin_40mg === 'Yes' ? '40 mg' : (editingRecord?.statin_80mg === 'Yes' ? '80 mg' : (editingRecord?.statin_dose ?? null)))),
     other_drugs: editingRecord?.other_drugs || '',
 
     // Diagnostic Procedures: Yes/No
@@ -390,7 +390,7 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
     discharge_prasugrel: editingRecord?.discharge_prasugrel || null,
     discharge_ticagrelor: editingRecord?.discharge_ticagrelor || null,
     discharge_statin: editingRecord?.discharge_statin || null,
-    discharge_statin_dose: editingRecord?.discharge_statin_10mg === 'Yes' ? '10 mg' : (editingRecord?.discharge_statin_20mg === 'Yes' ? '20 mg' : (editingRecord?.discharge_statin_80mg === 'Yes' ? '80 mg' : (editingRecord?.discharge_statin_dose ?? null))),
+    discharge_statin_dose: editingRecord?.discharge_statin_10mg === 'Yes' ? '10 mg' : (editingRecord?.discharge_statin_20mg === 'Yes' ? '20 mg' : (editingRecord?.discharge_statin_40mg === 'Yes' ? '40 mg' : (editingRecord?.discharge_statin_80mg === 'Yes' ? '80 mg' : (editingRecord?.discharge_statin_dose ?? null)))),
     discharge_other_medication: editingRecord?.discharge_other_medication || '',
 
     // Length of Stay:
@@ -540,7 +540,7 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
       if (field === 'death') {
         if (sanitizedVal === 'Yes') {
           if (!updated.death_date) {
-            const todayStr = new Date().toISOString().split('T')[0];
+            const todayStr = getLocalDateString();
             const defaultDate = updated.discharge_date || todayStr;
             updated.death_date = defaultDate > todayStr ? todayStr : defaultDate;
           }
@@ -550,9 +550,9 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
       }
 
       if (field === 'death_date') {
-        const todayStr = new Date().toISOString().split('T')[0];
+        const todayStr = getLocalDateString();
         if (sanitizedVal && sanitizedVal > todayStr) {
-          alert('Date of death cannot be in the future.');
+          showAlert?.({ type: 'danger', title: 'Invalid Date', message: 'Date of death cannot be in the future.', confirmText: 'OK' });
           updated.death_date = todayStr;
         }
       }
@@ -718,12 +718,13 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
     // Map Echo parameters
     payload.lv_function_normal = formData.lv_function ? (formData.lv_function === 'Normal' ? 'Yes' : 'No') : null;
     payload.lv_function_mild_lvd = formData.lv_function ? (formData.lv_function === 'Mild LVD' ? 'Yes' : 'No') : null;
-    payload.lv_function_moderate_lvd = formData.lv_function ? (formData.lv_function === 'Mod. LVD' ? 'Yes' : 'No') : null;
-    payload.lv_function_severe_lvd = formData.lv_function ? (formData.lv_function === 'Sev.LVD' ? 'Yes' : 'No') : null;
+    payload.lv_function_moderate_lvd = formData.lv_function ? ((formData.lv_function === 'Mod. LVD' || formData.lv_function === 'Moderate LVD') ? 'Yes' : 'No') : null;
+    payload.lv_function_severe_lvd = formData.lv_function ? ((formData.lv_function === 'Sev.LVD' || formData.lv_function === 'Severe LVD') ? 'Yes' : 'No') : null;
 
+    payload.mr_grade = formData.mr;
     payload.mr_none = formData.mr ? (formData.mr === 'None' ? 'Yes' : 'No') : null;
     payload.mr_mild = formData.mr ? (formData.mr === 'Mild' ? 'Yes' : 'No') : null;
-    payload.mr_moderate = formData.mr ? (formData.mr === 'Mod' ? 'Yes' : 'No') : null;
+    payload.mr_moderate = formData.mr ? ((formData.mr === 'Mod' || formData.mr === 'Moderate') ? 'Yes' : 'No') : null;
     payload.mr_severe = formData.mr ? (formData.mr === 'Severe' ? 'Yes' : 'No') : null;
 
     // Follow-up mapper to handle table columns with filtering of untouched intervals
@@ -774,7 +775,7 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
           death,
           other_event: other,
           visit_mode: formData.visit_mode || null,
-          special_instructions: formData.special_instructions || 'Follow-up in cardiology OPD with repeat lipid profile and ECG.'
+          special_instructions: formData.special_instructions || null
         };
       });
 
@@ -852,12 +853,13 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
   };
 
   const fillDummyData = () => {
+    const todayStr = getLocalDateString();
     const dummy = {
-      reg_patient_id: patient.id || patient.reg_patient_id || 1,
+      reg_patient_id: patient.id || patient.reg_patient_id || '',
       acs_no: formData.acs_no,
       ip_no: formData.ip_no,
-      admission_date: getLocalDateString(),
-      discharge_date: getLocalDateString(new Date(Date.now() + 5 * 24 * 3600 * 1000)),
+      admission_date: todayStr,
+      discharge_date: todayStr,
       primary_consultant: primaryConsultantOptions[0] || '',
       admission_type: 'Admission',
       admission_reason: 'Acute Coronary Syndrome',
@@ -1064,7 +1066,7 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
       total_cost: 171200,
 
       angina_1m: 'No', angina_3m: 'No', angina_6m: 'No', angina_12m: 'No',
-      func_1m: 'I', func_3m: 'I', func_6m: 'I', func_12m: 'I',
+      func_1m: 'Class I', func_3m: 'Class I', func_6m: 'Class I', func_12m: 'Class I',
       antiang_1m: '1', antiang_3m: '1', antiang_6m: '1', antiang_12m: '1',
       dapt_1m: 'Yes', dapt_3m: 'Yes', dapt_6m: 'Yes', dapt_12m: 'Yes',
       statin_1m: 'Yes', statin_3m: 'Yes', statin_6m: 'Yes', statin_12m: 'Yes',
@@ -1084,7 +1086,7 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
       appr_iccu_transfer_out: 'Appropriate',
       appr_thrombolysis_indication: 'Inappropriate',
       appr_ptca_indication: 'Appropriate',
-      appr_invasive_monitoring: '+',
+      appr_invasive_monitoring: 'Appropriate',
       appr_iabp_indication: 'Inappropriate',
       appr_invasive_ventilation: 'Inappropriate',
       appr_dialysis_indication: 'Inappropriate',
@@ -1120,7 +1122,8 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
     fillDummyData,
     getSubmissionData: () => getFlattenedData(),
     validateForm: async (isDraft = false) => {
-      if (!isDraft && !formData.admission_type) {
+      if (isDraft) return true;
+      if (!formData.admission_type) {
         setFormErrors(prev => ({
           ...prev,
           admission_type: 'Admission Type is required'
@@ -1182,20 +1185,36 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
         }
       }
       if (formData.admission_date && formData.discharge_date) {
-        if (new Date(formData.discharge_date) <= new Date(formData.admission_date)) {
-          alert('Form submission blocked: Date of Discharge must be greater than Date of Admission.');
+        if (new Date(formData.discharge_date) < new Date(formData.admission_date)) {
+          setFormErrors(prev => ({
+            ...prev,
+            discharge_date: 'Discharge date cannot be earlier than admission date'
+          }));
+          await showAlert?.({
+            type: 'danger',
+            title: 'Invalid Date Range',
+            message: 'Date of Discharge cannot be earlier than Date of Admission.',
+            confirmText: 'OK',
+            targetField: 'discharge_date'
+          });
           return false;
         }
       }
       if (formData.death === 'Yes' && formData.death_date) {
-        const todayStr = new Date().toISOString().split('T')[0];
+        const todayStr = getLocalDateString();
         const parsedDeathDate = String(formData.death_date).split('T')[0];
         if (parsedDeathDate > todayStr) {
           setFormErrors(prev => ({
             ...prev,
             death_date: 'Date of death cannot be in the future.'
           }));
-          alert('Form submission blocked: Date of death cannot be in the future.');
+          await showAlert?.({
+            type: 'danger',
+            title: 'Invalid Date',
+            message: 'Date of death cannot be in the future.',
+            confirmText: 'OK',
+            targetField: 'death_date'
+          });
           return false;
         }
       }
@@ -1342,6 +1361,7 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
 
   return (
     <div className="space-y-4 text-slate-800 theme-nstemi" data-registry="nstemi" id="nstemiFormBlock">
+      <fieldset disabled={readOnly} className="space-y-4 min-w-0 border-0 p-0 m-0">
 
       {/* Patient Profile & Administrative Details */}
       <SectionCard title="Patient Profile & Administrative Details">
@@ -1392,8 +1412,8 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
               <label className={LABEL_STYLES}>IP No:</label>
               {!readOnly && (
                 <span className={`text-[10px] select-none ${Math.max(0, 10 - (formData.ip_no || '').length) <= 3
-                    ? 'text-rose-500 font-bold animate-pulse'
-                    : 'text-slate-400 font-medium'
+                  ? 'text-rose-500 font-bold animate-pulse'
+                  : 'text-slate-400 font-medium'
                   }`}>
                   {Math.max(0, 10 - (formData.ip_no || '').length)} left
                 </span>
@@ -1425,8 +1445,8 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                 }}
                 placeholder="E.g. 1"
                 className={`w-full p-2 border rounded-md font-medium text-slate-900 font-mono pr-8 ${uniqueErrors.ip_no
-                    ? 'border-red-500 bg-red-50/50 focus:border-orange-500 focus:ring-orange-500 focus:outline-none'
-                    : 'border-slate-300 focus:border-orange-500 focus:ring-orange-500 focus:outline-none'
+                  ? 'border-red-500 bg-red-50/50 focus:border-orange-500 focus:ring-orange-500 focus:outline-none'
+                  : 'border-slate-300 focus:border-orange-500 focus:ring-orange-500 focus:outline-none'
                   }`}
               />
               {uniqueLoading.ip_no && (
@@ -1445,8 +1465,8 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
               <label className={LABEL_STYLES}>ACS No / Registry No:</label>
               {!readOnly && (
                 <span className={`text-[10px] select-none ${Math.max(0, 8 - (formData.acs_no || '').length) <= 2
-                    ? 'text-rose-500 font-bold animate-pulse'
-                    : 'text-slate-400 font-medium'
+                  ? 'text-rose-500 font-bold animate-pulse'
+                  : 'text-slate-400 font-medium'
                   }`}>
                   {Math.max(0, 8 - (formData.acs_no || '').length)} left
                 </span>
@@ -1481,8 +1501,8 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                 }}
                 placeholder="ACS.0001"
                 className={`w-full p-2 border rounded-md font-medium text-slate-900 font-mono pr-8 ${uniqueErrors.acs_no
-                    ? 'border-red-500 bg-red-50/50 focus:border-orange-500 focus:ring-orange-500 focus:outline-none'
-                    : 'border-slate-300 focus:border-orange-500 focus:ring-orange-500 focus:outline-none'
+                  ? 'border-red-500 bg-red-50/50 focus:border-orange-500 focus:ring-orange-500 focus:outline-none'
+                  : 'border-slate-300 focus:border-orange-500 focus:ring-orange-500 focus:outline-none'
                   }`}
               />
               {uniqueLoading.acs_no && (
@@ -1600,10 +1620,10 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                 value={formData.admission_reason || ''}
                 onChange={(e) => handleChange('admission_reason', e.target.value)}
                 className={`w-full p-2 border rounded-md text-xs md:text-sm font-medium transition-all mt-1 ${!formData.admission_type
-                    ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
-                    : readOnly
-                      ? 'bg-slate-50 border-slate-200 text-slate-900 cursor-default opacity-100'
-                      : 'bg-white border-slate-300 text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-orange-500'
+                  ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
+                  : readOnly
+                    ? 'bg-slate-50 border-slate-200 text-slate-900 cursor-default opacity-100'
+                    : 'bg-white border-slate-300 text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-orange-500'
                   }`}
               >
                 <option value="">{formData.admission_type ? '-- Select Reason --' : (readOnly ? '— None Selected —' : '-- Select Admission Type First --')}</option>
@@ -1659,7 +1679,7 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                     className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg border cursor-pointer text-xs md:text-sm font-medium transition-all ${isSelected
                       ? 'bg-orange-50/70 border-orange-500 text-slate-900 ring-1 ring-orange-500/20'
                       : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                    } ${readOnly ? 'cursor-default opacity-90' : ''}`}
+                      } ${readOnly ? 'cursor-default opacity-90' : ''}`}
                   >
                     <input
                       disabled={readOnly}
@@ -1701,8 +1721,8 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                 <label className="form-field-label">Any other</label>
                 {!readOnly && (
                   <span className={`text-[10px] select-none ${Math.max(0, 255 - (formData.other_background || '').length) <= 5
-                      ? 'text-rose-500 font-bold animate-pulse'
-                      : 'text-slate-400 font-medium'
+                    ? 'text-rose-500 font-bold animate-pulse'
+                    : 'text-slate-400 font-medium'
                     }`}>
                     {Math.max(0, 255 - (formData.other_background || '').length)} left
                   </span>
@@ -1858,8 +1878,8 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                   <label className="form-field-label">Segment:</label>
                   {!readOnly && (
                     <span className={`text-[10px] select-none ${Math.max(0, 100 - (formData.vessel_segment || '').length) <= 5
-                        ? 'text-rose-500 font-bold animate-pulse'
-                        : 'text-slate-400 font-medium'
+                      ? 'text-rose-500 font-bold animate-pulse'
+                      : 'text-slate-400 font-medium'
                       }`}>
                       {Math.max(0, 100 - (formData.vessel_segment || '').length)} left
                     </span>
@@ -2079,8 +2099,8 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                   <label className="form-field-label">Dose:</label>
                   {!readOnly && (
                     <span className={`text-[10px] select-none ${Math.max(0, 100 - (formData.thrombolysis_dose || '').length) <= 5
-                        ? 'text-rose-500 font-bold animate-pulse'
-                        : 'text-slate-400 font-medium'
+                      ? 'text-rose-500 font-bold animate-pulse'
+                      : 'text-slate-400 font-medium'
                       }`}>
                       {Math.max(0, 100 - (formData.thrombolysis_dose || '').length)} left
                     </span>
@@ -2172,8 +2192,8 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                 <label className="form-field-label">Any Other</label>
                 {!readOnly && (
                   <span className={`text-[10px] select-none ${Math.max(0, 255 - (formData.other_drugs || '').length) <= 5
-                      ? 'text-rose-500 font-bold animate-pulse'
-                      : 'text-slate-400 font-medium'
+                    ? 'text-rose-500 font-bold animate-pulse'
+                    : 'text-slate-400 font-medium'
                     }`}>
                     {Math.max(0, 255 - (formData.other_drugs || '').length)} left
                   </span>
@@ -2215,8 +2235,8 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
               <label className="form-field-label">Others</label>
               {!readOnly && (
                 <span className={`text-[10px] select-none ${Math.max(0, 255 - (formData.diagnostic_other || '').length) <= 5
-                    ? 'text-rose-500 font-bold animate-pulse'
-                    : 'text-slate-400 font-medium'
+                  ? 'text-rose-500 font-bold animate-pulse'
+                  : 'text-slate-400 font-medium'
                   }`}>
                   {Math.max(0, 255 - (formData.diagnostic_other || '').length)} left
                 </span>
@@ -2399,8 +2419,8 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                 <label className="form-field-label">Any other</label>
                 {!readOnly && (
                   <span className={`text-[10px] select-none ${Math.max(0, 255 - (formData.ecg_other || '').length) <= 5
-                      ? 'text-rose-500 font-bold animate-pulse'
-                      : 'text-slate-400 font-medium'
+                    ? 'text-rose-500 font-bold animate-pulse'
+                    : 'text-slate-400 font-medium'
                     }`}>
                     {Math.max(0, 255 - (formData.ecg_other || '').length)} left
                   </span>
@@ -2569,8 +2589,8 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                 <label className="form-field-label">Others:</label>
                 {!readOnly && (
                   <span className={`text-[10px] select-none ${Math.max(0, 255 - (formData.echo_other || '').length) <= 5
-                      ? 'text-rose-500 font-bold animate-pulse'
-                      : 'text-slate-400 font-medium'
+                    ? 'text-rose-500 font-bold animate-pulse'
+                    : 'text-slate-400 font-medium'
                     }`}>
                     {Math.max(0, 255 - (formData.echo_other || '').length)} left
                   </span>
@@ -2617,8 +2637,8 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                   <label className="form-field-label">Trop-I (ng/ml):</label>
                   {!readOnly && (
                     <span className={`text-[10px] select-none ${Math.max(0, 50 - (formData.troponin_i || '').length) <= 5
-                        ? 'text-rose-500 font-bold animate-pulse'
-                        : 'text-slate-400 font-medium'
+                      ? 'text-rose-500 font-bold animate-pulse'
+                      : 'text-slate-400 font-medium'
                       }`}>
                       {Math.max(0, 50 - (formData.troponin_i || '').length)} left
                     </span>
@@ -2639,8 +2659,8 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                   <label className="form-field-label">CPK (U/L):</label>
                   {!readOnly && (
                     <span className={`text-[10px] select-none ${Math.max(0, 50 - (formData.cpk || '').length) <= 5
-                        ? 'text-rose-500 font-bold animate-pulse'
-                        : 'text-slate-400 font-medium'
+                      ? 'text-rose-500 font-bold animate-pulse'
+                      : 'text-slate-400 font-medium'
                       }`}>
                       {Math.max(0, 50 - (formData.cpk || '').length)} left
                     </span>
@@ -2661,8 +2681,8 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                   <label className="form-field-label">CK-MB (U/L):</label>
                   {!readOnly && (
                     <span className={`text-[10px] select-none ${Math.max(0, 50 - (formData.ck_mb || '').length) <= 5
-                        ? 'text-rose-500 font-bold animate-pulse'
-                        : 'text-slate-400 font-medium'
+                      ? 'text-rose-500 font-bold animate-pulse'
+                      : 'text-slate-400 font-medium'
                       }`}>
                       {Math.max(0, 50 - (formData.ck_mb || '').length)} left
                     </span>
@@ -2750,9 +2770,10 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                   {['Normal', '1-VD', '2-VD', '3-VD', 'LMCA'].map(opt => {
                     const key = `angiogram_${opt.toLowerCase().replace('-', '')}`;
                     return (
-                      <label key={opt} className="flex items-center gap-1.5 p-2 bg-white border rounded-lg cursor-pointer">
+                      <label key={opt} className={`flex items-center gap-1.5 p-2 bg-white border rounded-lg ${readOnly ? 'cursor-default opacity-80' : 'cursor-pointer'}`}>
                         <input
                           type="checkbox"
+                          disabled={readOnly}
                           checked={formData[key]}
                           onChange={(e) => handleChange(key, e.target.checked)}
                           className="rounded"
@@ -2779,8 +2800,8 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
               <label className="form-field-label">Other</label>
               {!readOnly && (
                 <span className={`text-[10px] select-none ${Math.max(0, 255 - (formData.other_procedure || '').length) <= 5
-                    ? 'text-rose-500 font-bold animate-pulse'
-                    : 'text-slate-400 font-medium'
+                  ? 'text-rose-500 font-bold animate-pulse'
+                  : 'text-slate-400 font-medium'
                   }`}>
                   {Math.max(0, 255 - (formData.other_procedure || '').length)} left
                 </span>
@@ -2817,11 +2838,10 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                       type="date"
                       disabled={readOnly}
                       value={formData.death_date ? String(formData.death_date).split('T')[0] : ''}
-                      max={new Date().toISOString().split('T')[0]}
+                      max={getLocalDateString()}
                       onChange={(e) => handleChange('death_date', e.target.value)}
-                      className={`p-1 px-2 text-xs bg-white border rounded-md focus:outline-none w-full max-w-[150px] ${
-                        formErrors.death_date ? 'border-rose-500 ring-1 ring-rose-500' : 'border-slate-300 focus:border-orange-500 focus:ring-1 focus:ring-orange-500'
-                      }`}
+                      className={`p-1 px-2 text-xs bg-white border rounded-md focus:outline-none w-full max-w-[150px] ${formErrors.death_date ? 'border-rose-500 ring-1 ring-rose-500' : 'border-slate-300 focus:border-orange-500 focus:ring-1 focus:ring-orange-500'
+                        }`}
                     />
                   )}
                 </div>
@@ -2840,8 +2860,8 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
               <label className="form-field-label">Any other</label>
               {!readOnly && (
                 <span className={`text-[10px] select-none ${Math.max(0, 255 - (formData.outcome_other || '').length) <= 5
-                    ? 'text-rose-500 font-bold animate-pulse'
-                    : 'text-slate-400 font-medium'
+                  ? 'text-rose-500 font-bold animate-pulse'
+                  : 'text-slate-400 font-medium'
                   }`}>
                   {Math.max(0, 255 - (formData.outcome_other || '').length)} left
                 </span>
@@ -2911,8 +2931,8 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                 <label className="form-field-label">Any Other</label>
                 {!readOnly && (
                   <span className={`text-[10px] select-none ${Math.max(0, 255 - (formData.discharge_other_medication || '').length) <= 5
-                      ? 'text-rose-500 font-bold animate-pulse'
-                      : 'text-slate-400 font-medium'
+                    ? 'text-rose-500 font-bold animate-pulse'
+                    : 'text-slate-400 font-medium'
                     }`}>
                     {Math.max(0, 255 - (formData.discharge_other_medication || '').length)} left
                   </span>
@@ -3361,8 +3381,8 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                       handleToggleRadio('visit_mode', mode);
                     }}
                     className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-xs font-medium cursor-pointer transition-all ${formData.visit_mode === mode
-                        ? 'bg-orange-50 border-orange-500 text-orange-950 font-semibold shadow-xs'
-                        : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
+                      ? 'bg-orange-50 border-orange-500 text-orange-950 font-semibold shadow-xs'
+                      : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
                       } ${readOnly ? 'cursor-not-allowed opacity-75' : ''}`}
                   >
                     <input
@@ -3388,8 +3408,8 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                 </label>
                 {!readOnly && (
                   <span className={`text-[10px] font-mono select-none ${Math.max(0, 500 - (formData.special_instructions || '').length) <= 5
-                      ? 'text-rose-500 font-bold animate-pulse'
-                      : 'text-slate-400 font-medium'
+                    ? 'text-rose-500 font-bold animate-pulse'
+                    : 'text-slate-400 font-medium'
                     }`}>
                     {(formData.special_instructions?.length || 0)}/500
                   </span>
@@ -3410,7 +3430,7 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
           </div>
         </div>
       </SectionCard>
-
+      </fieldset>
     </div>
   );
 });

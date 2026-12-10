@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   AlertTriangle, 
   ShieldAlert, 
@@ -32,6 +32,17 @@ export default function DeceasedPatientNoticeModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState(null);
   const [successMessage, setSuccessMessage] = useState(null);
+
+  const modalPatientId = patient?.reg_patient_id || patient?.id || patient?.patient_id;
+  useEffect(() => {
+    if (isOpen) {
+      setShowRectifySection(defaultShowRectify);
+      setReason('');
+      setIsSubmitting(false);
+      setErrorMessage(null);
+      setSuccessMessage(null);
+    }
+  }, [isOpen, modalPatientId, defaultShowRectify]);
 
   if (!isOpen || !patient) return null;
 

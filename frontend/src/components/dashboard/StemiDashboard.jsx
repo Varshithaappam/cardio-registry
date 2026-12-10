@@ -46,6 +46,7 @@ import {
 import { fetchStemiCohort } from '../../api/acsApi';
 import ChartTooltip from './ChartTooltip';
 import { usePermissions } from '../../context/PermissionContext';
+import { useAlert } from '../../context/AlertContext';
 
 const RADIAN = Math.PI / 180;
 
@@ -129,11 +130,12 @@ const renderDonutSliceLabel = ({
   }
 };
 
-export default function StemiDashboard() {
+export default function StemiDashboard({ initialCohort = null }) {
+  const { showAlert } = useAlert();
   const { can } = usePermissions();
   const canExportDashboard = can('DASHBOARD_EXPORT', 'approve');
-  const [dbCohort, setDbCohort] = useState([]);
-  const [isLoadingDb, setIsLoadingDb] = useState(true);
+  const [dbCohort, setDbCohort] = useState(Array.isArray(initialCohort) ? initialCohort : []);
+  const [isLoadingDb, setIsLoadingDb] = useState(!Array.isArray(initialCohort) || initialCohort.length === 0);
   const [isExporting, setIsExporting] = useState(false);
   const [chartFilters, setChartFilters] = useState({});
   const [vitalStatus, setVitalStatus] = useState('All Records'); // 'All Records' | 'Exclude Death Records' | 'Deceased Only'
@@ -154,8 +156,13 @@ export default function StemiDashboard() {
   }, []);
 
   useEffect(() => {
+    if (Array.isArray(initialCohort) && initialCohort.length > 0) {
+      setDbCohort(initialCohort);
+      setIsLoadingDb(false);
+      return;
+    }
     loadData();
-  }, [loadData]);
+  }, [initialCohort, loadData]);
 
   // Compute deaths and living breakdown for instant feedback
   const deathsCount = useMemo(() => {
@@ -199,7 +206,7 @@ export default function StemiDashboard() {
       await generateAcsAuditExcel(activeCohort, {}, 'STEMI');
     } catch (err) {
       console.error('Failed to export STEMI Excel audit:', err);
-      alert('Export failed: ' + (err?.message || 'Unknown error'));
+      await showAlert({ type: 'error', title: 'Export Failed', message: 'Export failed: ' + (err?.message || 'Unknown error') });
     } finally {
       setIsExporting(false);
     }

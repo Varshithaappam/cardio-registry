@@ -1,16 +1,17 @@
 /**
  * CARE Hospitals - Executive & Financial Dashboard Multi-Sheet Excel Workbook Generator
  *
- * Generates a 5-tab filtered workbook aligned 1:1 with the Executive Dashboard:
- * Tab 1: "Executive Overview & KPIs"      - Clinical KPIs, demographics, quality, risk & monthly trends
+ * Generates a 6-tab filtered workbook aligned 1:1 with the Executive Dashboard:
+ * Tab 1: "Executive Overview & KPIs"      - Clinical KPIs, demographics, quality, risk, monthly trends & follow-up summary
  * Tab 2: "Financial Analysis & Billing"   - Financial KPIs, component composition, vessel/TIMI/payer & stay billing
  * Tab 3: "Heart Failure Registry"         - Filtered 96-column clinical HF registry (Sheet1)
  * Tab 4: "STEMI Patient Cohort"           - Filtered 30-column STEMI clinical & billing roster
  * Tab 5: "NSTEMI Patient Cohort"          - Filtered 30-column NSTEMI clinical & billing roster
+ * Tab 6: "Follow-Up & Retention"          - Longitudinal follow-up compliance, milestone funnel, call reachability & cohort retention
  */
 
 import ExcelJS from 'exceljs';
-import { buildSheet1 } from './excelReportGenerator.js';
+import { buildSheet1, syncSheet1Calculations } from './excelReportGenerator.js';
 import { fetchHfSheet1Export } from '../api/gdmtApi.js';
 import { buildRiskFactorDistribution, getAcsBilledCost } from './executiveAnalyticsHelpers.js';
 
@@ -444,9 +445,9 @@ function buildExecutiveSummarySheet(ws, metrics, cohortsSummary, filterSummary, 
     'NSTEMI Registry',
     'Scale 0 to 21 Points',
     nstTimi.avg !== '—' ? `${nstTimi.avg} Points` : '—',
-    `Low (0-4 pts): ${nstTimi.lowPct}%`,
-    `Medium (5-10 pts): ${nstTimi.medPct}%`,
-    `High (11-21 pts): ${nstTimi.highPct}%`,
+    `Low (0-5 pts): ${nstTimi.lowPct}%`,
+    `Medium (6-11 pts): ${nstTimi.medPct}%`,
+    `High (12-21 pts): ${nstTimi.highPct}%`,
     `${nstTimi.total ?? nstemiCount} Admissions`,
     ''
   ], true, [1]);
@@ -572,6 +573,277 @@ function buildExecutiveSummarySheet(ws, metrics, cohortsSummary, filterSummary, 
     `${metrics.displayOverallInHospMortality ?? '0.0'}%`,
     metrics.meanD2B ? `${metrics.meanD2B} min` : '—'
   ]);
+  ws.addRow([]);
+
+  // 8. LONGITUDINAL FOLLOW-UP & RETENTION SUMMARY
+  const fu = metrics.followupAnalytics || {};
+  addSectionHeader(ws, '8. LONGITUDINAL FOLLOW-UP & RETENTION ANALYTICS', COLOR_TEAL_PRIMARY);
+  addTableHeader(ws, [
+    'Follow-Up Retention Metric',
+    'Overall Value',
+    'Completed Visits',
+    'Pending / Scheduled',
+    'Overdue / LTFU Risk',
+    'Deceased Closed',
+    'Actionable Visits',
+    'Clinical Governance Note'
+  ], COLOR_SLATE_HEADER);
+
+  const actionableVisits = Math.max(0, (fu.totalVisits || 0) - (fu.deceasedCount || 0));
+  addDataRow(ws, [
+    'Overall Milestone Compliance Rate',
+    `${fu.complianceRate ?? 0}%`,
+    fu.completedVisits ?? 0,
+    fu.pendingVisits ?? 0,
+    fu.overdueVisits ?? 0,
+    fu.deceasedCount ?? 0,
+    actionableVisits,
+    'Excludes deceased/cancelled from compliance denominator'
+  ], false, [1]);
+
+  addDataRow(ws, [
+    'Active Outreach Pipeline & Call Reachability',
+    `${fu.reachabilityRate ?? 0}%`,
+    fu.answeredEpisodes ?? 0,
+    fu.dueThisMonthCount ?? 0,
+    fu.inGraceCount ?? 0,
+    fu.protocolCompletedCount ?? 0,
+    fu.totalPatients ?? 0,
+    `Reached ${fu.answeredEpisodes ?? 0}/${fu.attemptedEpisodes ?? 0} attempted · Due this month: ${fu.dueThisMonthCount ?? 0} · Grace: ${fu.inGraceCount ?? 0}`
+  ], true, [1]);
+
+  if (Array.isArray(fu.byRegistry) && fu.byRegistry.length > 0) {
+    fu.byRegistry.forEach((r, idx) => {
+      addDataRow(ws, [
+        `${r.registry} Follow-Up Outreach Adherence`,
+        `${r.compliancePct ?? 0}%`,
+        r.Completed ?? 0,
+        r.Pending ?? 0,
+        r.Overdue ?? 0,
+        r.Deceased ?? 0,
+        r.total ?? 0,
+        `${r.episodes ?? 0} enrolled ${r.registry} follow-up episodes`
+      ], idx % 2 === 1, [1]);
+    });
+  }
+}
+
+/**
+ * Build Tab 6: "Follow-Up & Retention" (Matches Section 7 of Executive Dashboard 1:1)
+ */
+function buildFollowupRetentionSheet(ws, metrics, cohortsSummary, filterSummary) {
+  const { totalRecords, hfCount, stemiCount, nstemiCount } = cohortsSummary;
+  const fu = metrics.followupAnalytics || {};
+  const tasksList = Array.isArray(metrics.followupTasks) ? metrics.followupTasks : [];
+
+  ws.columns = [
+    { width: 34 },
+    { width: 20 },
+    { width: 20 },
+    { width: 20 },
+    { width: 20 },
+    { width: 20 },
+    { width: 22 },
+    { width: 32 }
+  ];
+
+  addBanner(
+    ws,
+    'CARE HOSPITALS — LONGITUDINAL FOLLOW-UP & RETENTION AUDIT',
+    'Milestone Compliance Funnel, Registry Outreach Status, Call Reachability & Cohort Retention Protocol',
+    totalRecords,
+    hfCount,
+    stemiCount,
+    nstemiCount,
+    filterSummary,
+    'FFF0FDFA',
+    'FF0F766E'
+  );
+
+  // 1. FOLLOW-UP & RETENTION HEADLINE KPIS
+  addSectionHeader(ws, '1. FOLLOW-UP & RETENTION HEADLINE KPIS', COLOR_NAVY_DARK);
+  addTableHeader(ws, [
+    'Retention KPI Metric',
+    'Metric Value',
+    'Sub-Breakdown / Denominator',
+    'Registry Scope',
+    'Benchmark / Note',
+    '', '', ''
+  ], COLOR_SLATE_HEADER);
+
+  const actionableVisits = Math.max(0, (fu.totalVisits || 0) - (fu.deceasedCount || 0));
+  const kpiRows = [
+    ['Milestone Compliance Rate (%)', `${fu.complianceRate ?? 0}%`, `${fu.completedVisits ?? 0} completed / ${actionableVisits} actionable visits`, 'All Registries', 'Excludes deceased & superseded visits'],
+    ['Active Pipeline & Grace Window', fu.pendingVisits ?? 0, `Due this month: ${fu.dueThisMonthCount ?? 0} · Grace window: ${fu.inGraceCount ?? 0}`, 'All Registries', 'Scheduled & pending nurse outreach'],
+    ['Overdue / LTFU Risk Visits', fu.overdueVisits ?? 0, `${fu.deceasedCount ?? 0} deceased exclusions`, 'All Registries', 'Missed, Overdue, Max Attempts, LTFU & Unable to Contact'],
+    ['Call Reachability Rate (%)', `${fu.reachabilityRate ?? 0}%`, `${fu.answeredEpisodes ?? 0} answered / ${fu.attemptedEpisodes ?? 0} attempted episodes`, 'All Registries', `${fu.protocolCompletedCount ?? 0} ACS episodes completed full protocol`]
+  ];
+  kpiRows.forEach((row, idx) => addDataRow(ws, [...row, '', '', ''], idx % 2 === 1, [1]));
+  ws.addRow([]);
+
+  // 2. MILESTONE COMPLETION FUNNEL
+  addSectionHeader(ws, '2. MILESTONE COMPLETION FUNNEL (BY INTERVAL)', COLOR_TEAL_PRIMARY);
+  addTableHeader(ws, [
+    'Milestone Interval',
+    'Completed Visits',
+    'Pending / Scheduled',
+    'Overdue / LTFU',
+    'Deceased Closed',
+    'Total Scheduled Visits',
+    'Compliance Rate (%)',
+    'Operational Interpretation'
+  ], COLOR_SLATE_HEADER);
+
+  const milestones = Array.isArray(fu.milestones) ? fu.milestones : [];
+  if (milestones.length === 0) {
+    addDataRow(ws, ['No milestone follow-up data matching current filters', 0, 0, 0, 0, 0, '0.0%', '—'], false, [1]);
+  } else {
+    milestones.forEach((m, idx) => {
+      addDataRow(ws, [
+        m.milestone,
+        m.Completed ?? m.completed ?? 0,
+        m.Pending ?? m.pending ?? 0,
+        m.Overdue ?? m.overdue ?? 0,
+        m.Deceased ?? m.deceased ?? 0,
+        m.total ?? 0,
+        `${m.compliancePct ?? m.completionRate ?? 0}%`,
+        'Completed / (Total - Deceased)'
+      ], idx % 2 === 1, [1]);
+    });
+  }
+  ws.addRow([]);
+
+  // 3. REGISTRY-WISE OUTREACH STATUS
+  addSectionHeader(ws, '3. REGISTRY-WISE OUTREACH STATUS (HF VS STEMI VS NSTEMI)', COLOR_AMBER_DARK);
+  addTableHeader(ws, [
+    'Registry Cohort',
+    'Enrolled Episodes',
+    'Completed Visits',
+    'Pending Visits',
+    'Overdue / LTFU',
+    'Deceased Closed',
+    'Total Scheduled Visits',
+    'Compliance Rate (%)'
+  ], COLOR_SLATE_HEADER);
+
+  const byReg = Array.isArray(fu.byRegistry) ? fu.byRegistry : [];
+  if (byReg.length === 0) {
+    addDataRow(ws, ['No registry breakdown available', 0, 0, 0, 0, 0, 0, '0.0%'], false, [1]);
+  } else {
+    byReg.forEach((r, idx) => {
+      addDataRow(ws, [
+        r.registry,
+        r.episodes ?? 0,
+        r.Completed ?? 0,
+        r.Pending ?? 0,
+        r.Overdue ?? 0,
+        r.Deceased ?? 0,
+        r.total ?? 0,
+        `${r.compliancePct ?? 0}%`
+      ], idx % 2 === 1, [1]);
+    });
+  }
+  ws.addRow([]);
+
+  // 4. CALL ATTEMPTS & CONTACTABILITY
+  addSectionHeader(ws, '4. CALL ATTEMPTS & CONTACTABILITY DISTRIBUTION', COLOR_NAVY_DARK);
+  addTableHeader(ws, [
+    'Outreach Attempt Bucket',
+    'Total Episodes',
+    'Reached / Completed',
+    'Pending / Unreached',
+    'Reachability Rate (%)',
+    'Operational Action',
+    '', ''
+  ], COLOR_SLATE_HEADER);
+
+  const attempts = Array.isArray(fu.attemptDistribution) ? fu.attemptDistribution : [];
+  if (attempts.length === 0) {
+    addDataRow(ws, ['No attempt distribution available', 0, 0, 0, '0.0%', '—', '', ''], false, [1]);
+  } else {
+    attempts.forEach((a, idx) => {
+      const rate = a.episodes > 0 ? ((a.reached / a.episodes) * 100).toFixed(1) : '0.0';
+      addDataRow(ws, [
+        a.bucket,
+        a.episodes ?? 0,
+        a.reached ?? 0,
+        a.unreached ?? 0,
+        `${rate}%`,
+        a.bucket === '3+ Calls' ? 'Verify alternate contact / flag LTFU review' : 'Standard nurse outreach workflow',
+        '', ''
+      ], idx % 2 === 1, [1]);
+    });
+  }
+  ws.addRow([]);
+
+  // 5. COHORT RETENTION PROTOCOL (HF VISIT MODES & ACS PROTOCOL)
+  addSectionHeader(ws, '5. COHORT-SPECIFIC FOLLOW-UP PROTOCOLS (HF MODALITY & ACS RETENTION)', COLOR_TEAL_PRIMARY);
+  addTableHeader(ws, [
+    'Cohort / Category',
+    'Metric / Modality',
+    'Episode / Visit Count',
+    'Share / Compliance (%)',
+    'Protocol Completed / Grace',
+    'Due Now',
+    'Overdue / LTFU',
+    'Scope Notes'
+  ], COLOR_SLATE_HEADER);
+
+  const hfModes = Array.isArray(fu.hfModeBreakdown) ? fu.hfModeBreakdown : [];
+  hfModes.forEach((hm, idx) => {
+    addDataRow(ws, [
+      'Heart Failure (HF)',
+      hm.name,
+      hm.count ?? 0,
+      `${hm.percent ?? 0}%`,
+      fu.hfSummary?.completed ?? 0,
+      fu.hfSummary?.pending ?? 0,
+      fu.hfSummary?.overdue ?? 0,
+      `HF Overall Compliance: ${fu.hfSummary?.complianceRate ?? 0}%`
+    ], idx % 2 === 1, [1]);
+  });
+
+  const acsComp = Array.isArray(fu.acsComparison) ? fu.acsComparison : [];
+  acsComp.forEach((ac, idx) => {
+    addDataRow(ws, [
+      `ACS (${ac.registry})`,
+      '1M/3M/6M/12M Protocol',
+      ac.episodes ?? 0,
+      `${ac.complianceRate ?? 0}%`,
+      `${ac.protocolDone ?? 0} Full / ${ac.inGrace ?? 0} Grace`,
+      ac.dueNow ?? 0,
+      ac.overdue ?? 0,
+      `${ac.completed ?? 0} completed visits`
+    ], (hfModes.length + idx) % 2 === 1, [1]);
+  });
+
+  if (tasksList.length > 0) {
+    ws.addRow([]);
+    addSectionHeader(ws, `6. FILTERED FOLLOW-UP EPISODE ROSTER (${tasksList.length} EPISODES)`, COLOR_NAVY_DARK);
+    addTableHeader(ws, [
+      'Patient Name',
+      'UHID',
+      'Registry',
+      'Current Milestone',
+      'Status',
+      'Target Date',
+      'Call Attempts',
+      'Visit Mode / Assigned Nurse'
+    ], COLOR_SLATE_HEADER);
+
+    tasksList.forEach((t, idx) => {
+      addDataRow(ws, [
+        t.patient_name || 'N/A',
+        t.uhid || t.mr_no || (t.reg_patient_id ? `PAT-${t.reg_patient_id}` : 'N/A'),
+        t.registry_type || 'HF',
+        t.timeframe || (t.visit_no ? `Visit ${t.visit_no}` : 'Scheduled'),
+        t.status || 'Required',
+        t.target_date || 'N/A',
+        t.attempt_count ?? 0,
+        `${t.visit_mode || 'Telephonic'}${t.assigned_nurse ? ` · ${t.assigned_nurse}` : ''}`
+      ], idx % 2 === 1, [1]);
+    });
+  }
 }
 
 /**
@@ -708,14 +980,14 @@ function buildFinancialAnalysisSheet(ws, metrics, cohortsSummary, filterSummary)
   });
   ws.addRow([]);
 
-  addTableHeader(ws, ['Payer Mix Distribution (All Registries)', 'Proportion (%)', 'Record Count', 'Reimbursement Scope', '', '', '', ''], COLOR_SLATE_HEADER);
+  addTableHeader(ws, ['Payer Mix Distribution (Billed Cases)', 'Proportion (%)', 'Billed Cases', 'Reimbursement Scope', '', '', '', ''], COLOR_SLATE_HEADER);
   const allPayerMixRows = metrics.costByPayerData || [];
   allPayerMixRows.forEach((p, idx) => {
     addDataRow(ws, [
       p.name,
       `${p.value ?? 0}%`,
       p.count ?? 0,
-      'Combined HF, STEMI & NSTEMI administrative insurance_mode records',
+      'Billed HF, STEMI & NSTEMI encounters (total_cost > 0)',
       '', '', '', ''
     ], idx % 2 === 1, [1]);
   });
@@ -761,7 +1033,7 @@ function buildFinancialAnalysisSheet(ws, metrics, cohortsSummary, filterSummary)
   ]);
   ws.addRow([]);
 
-  addTableHeader(ws, ['GDMT Adherence Bracket (6 Pillars)', 'Billed Cases', 'Avg Spend (₹)', 'Total Spend (₹)', 'Total Spend (Compact)', 'Clinical Value Tier', '', ''], COLOR_SLATE_HEADER);
+  addTableHeader(ws, ['GDMT Adherence Bracket (4 Pillars)', 'Billed Cases', 'Avg Spend (₹)', 'Total Spend (₹)', 'Total Spend (Compact)', 'Clinical Value Tier', '', ''], COLOR_SLATE_HEADER);
   (hfFin?.costByGdmtAdherence || []).forEach((g, idx) => {
     addDataRow(ws, [
       g.bracket,
@@ -769,7 +1041,7 @@ function buildFinancialAnalysisSheet(ws, metrics, cohortsSummary, filterSummary)
       formatCurrency(g.avgCost ?? 0),
       formatCurrency(g.totalCost ?? 0),
       formatLakhOrCr(g.totalCost ?? 0),
-      '6-pillar GDMT adherence vs HF hospitalization spend',
+      '4-pillar GDMT adherence vs HF hospitalization spend',
       '', ''
     ], idx % 2 === 1, [1]);
   });
@@ -926,6 +1198,8 @@ function buildFinancialAnalysisSheet(ws, metrics, cohortsSummary, filterSummary)
 
   const costItems = metrics.costBreakdown || [];
   const totalCostSum = costItems.reduce((acc, it) => acc + (it.totalAmount || 0), 0);
+  const hfFinComp = hfFin?.costBreakdown || [];
+  const hfBilledTotal = hfSummary?.totalSpend || 0;
   costItems.forEach((c, idx) => {
     const pct = totalCostSum > 0 ? ((c.totalAmount / totalCostSum) * 100).toFixed(1) : '0.0';
     addDataRow(ws, [
@@ -934,10 +1208,21 @@ function buildFinancialAnalysisSheet(ws, metrics, cohortsSummary, filterSummary)
       formatCurrency(c.totalAmount ?? 0),
       formatLakhOrCr(c.totalAmount ?? 0),
       `${pct}%`,
-      c.label.includes('Packages') ? 'Cath-Lab & procedure package standardization' : (c.label.includes('Drugs') ? 'Formulary antiplatelet, GDMT & inotrope protocol' : 'Standard in-patient utilization'),
+      c.label.includes('Packages') ? 'Cath-Lab & procedure package standardization (HF + ACS)' : (c.label.includes('Drugs') ? 'Formulary antiplatelet, GDMT & inotrope protocol' : 'Unified HF + STEMI + NSTEMI component audit'),
       '', ''
     ], idx % 2 === 1, [1]);
   });
+  if (hfFinComp.length > 0 && hfBilledTotal > 0) {
+    addDataRow(ws, [
+      'HF Subtotal Within Combined Spend',
+      formatCurrency(hfSummary.avgCost ?? 0),
+      formatCurrency(hfBilledTotal),
+      formatLakhOrCr(hfBilledTotal),
+      totalCostSum > 0 ? `${((hfBilledTotal / totalCostSum) * 100).toFixed(1)}%` : '0.0%',
+      `${hfSummary.billedCount ?? 0} billed HF encounters reconciled above`,
+      '', ''
+    ], false, [1]);
+  }
   addHighlightRow(ws, [
     'Total Combined Cost',
     formatCurrency(metrics.totalCostPerAdmission ?? 0),
@@ -1060,7 +1345,7 @@ function populateAcsPatientSheet(patientSheet, targetCohort, registryType = 'STE
 
     const patientId = p.uhid || (p.regPatientId ? `PAT-${p.regPatientId}` : (p.reg_patient_id ? `PAT-${p.reg_patient_id}` : (p.id || 'N/A')));
     const patientName = p.patientName || p.patient_name || (p.stemiId ? `Patient ST-${p.stemiId}` : (p.nstemiId ? `Patient NS-${p.nstemiId}` : 'Patient'));
-    const primaryConsultant = p.primaryConsultant || p.primary_consultant || 'Dr. K. Sridhar (Cardiologist)';
+    const primaryConsultant = p.primaryConsultant || p.primary_consultant || 'Unassigned';
     const gender = p.gender || 'N/A';
     const age = p.age != null && p.age !== '' ? Number(p.age) : 'N/A';
     const phone = p.phone || p.phone_no || p.phoneNo || p.contact_phone || 'N/A';
@@ -1080,10 +1365,10 @@ function populateAcsPatientSheet(patientSheet, targetCohort, registryType = 'STE
 
     const presList = collectOptions(
       [
-        [p.typical_angina || p.typicalAngina, 'Typical angina'],
-        [p.atypical_chest_pain || p.atypicalChestPain, 'Atypical chest pain'],
-        [p.breathlessness, 'Breathlessness'],
-        [p.syncope_presyncope || p.syncopePresyncope, 'Syncope/ Pre-syncope']
+        [isYes(p.typical_angina) || isYes(p.typicalAngina), 'Typical angina'],
+        [isYes(p.atypical_chest_pain) || isYes(p.atypicalChestPain), 'Atypical chest pain'],
+        [isYes(p.breathlessness), 'Breathlessness'],
+        [isYes(p.syncope_presyncope) || isYes(p.syncopePresyncope), 'Syncope/ Pre-syncope']
       ],
       p.presentation,
       p.presentations
@@ -1099,7 +1384,7 @@ function populateAcsPatientSheet(patientSheet, targetCohort, registryType = 'STE
         [p.history_dm_htn_angina, 'H/o DM/ HTN/ Angina (+1)'],
         [p.sbp_lt_100, 'SBP < 100 mmHg (+3)'],
         [p.heart_rate_gt_100, 'Heart Rate > 100/ min (+2)'],
-        [p.killip_class_ii_to_iv || ['II', 'III', 'IV', 'Class II', 'Class III', 'Class IV'].includes(p.killipClass), 'Killip Class (+2)'],
+        [isYes(p.killip_class_ii_to_iv) || ['II', 'III', 'IV', 'Class II', 'Class III', 'Class IV'].includes(p.killipClass), 'Killip Class (+2)'],
         [p.anterior_mi_or_lbbb, 'Ant MI/ LBBB (+1)'],
         [p.weight_lt_67kg, 'Weight < 67 kg (+1)'],
         [p.reperfusion_gt_4hrs, 'Time to reperfusion > 4 hrs (+1)'],
@@ -1122,15 +1407,15 @@ function populateAcsPatientSheet(patientSheet, targetCohort, registryType = 'STE
         [p.pami, 'PAMI'],
         [p.thrombolysis, 'Thrombolysis'],
         [p.conservative, 'Conservative'],
-        [p.earlyInvasive || p.early_invasive, 'Early Invasive'],
-        [p.selectiveInvasive || p.selective_invasive, 'Selective Invasive']
+        [isYes(p.earlyInvasive) || isYes(p.early_invasive), 'Early Invasive'],
+        [isYes(p.selectiveInvasive) || isYes(p.selective_invasive), 'Selective Invasive']
       ],
       p.treatmentStrategy,
       p.strategy,
       p.strategies
     );
     if (stratList.length === 0) {
-      stratList.push(String(typeStr).toUpperCase().includes('NSTEMI') ? 'Early Invasive' : 'Conservative');
+      stratList.push('Unspecified');
     }
     const strategyStr = stratList.join(', ');
 
@@ -1142,12 +1427,12 @@ function populateAcsPatientSheet(patientSheet, targetCohort, registryType = 'STE
         [p.hypertension, 'Hypertension'],
         [p.diabetes, 'Diabetes'],
         [p.smoking, 'Smoking'],
-        [p.renalFailure || p.renal_failure, 'Renal Failure'],
+        [isYes(p.renalFailure) || isYes(p.renal_failure), 'Renal Failure'],
         [p.copd, 'COPD'],
         [p.cva, 'CVA'],
-        [p.priorAcs || p.prior_acs, 'Prior ACS'],
-        [p.priorPtca || p.prior_ptca, 'Prior PTCA'],
-        [p.priorCabg || p.prior_cabg, 'Prior CABG']
+        [isYes(p.priorAcs) || isYes(p.prior_acs), 'Prior ACS'],
+        [isYes(p.priorPtca) || isYes(p.prior_ptca), 'Prior PTCA'],
+        [isYes(p.priorCabg) || isYes(p.prior_cabg), 'Prior CABG']
       ],
       p.other_background,
       p.other_comorbidities,
@@ -1158,18 +1443,18 @@ function populateAcsPatientSheet(patientSheet, targetCohort, registryType = 'STE
 
     const medList = collectOptions(
       [
-        [p.discharge_aspirin || p.aspirin, 'Aspirin'],
-        [p.discharge_statin || p.statin, 'Statin'],
-        [p.discharge_beta_blocker || p.beta_blocker, 'Beta-blocker'],
-        [p.discharge_clopidogrel || p.clopidogrel, 'Clopidogrel'],
-        [p.discharge_ticagrelor || p.ticagrelor, 'Ticagrelor'],
-        [p.discharge_prasugrel || p.prasugrel, 'Prasugrel'],
-        [p.discharge_nitrate || p.nitrate, 'Nitrates'],
-        [p.discharge_nicorandil || p.nicorandil, 'Nicorandil'],
-        [p.discharge_calcium_channel_blocker || p.calcium_channel_blocker, 'CCB'],
-        [p.discharge_ranolazine || p.ranolazine, 'Ranolazine'],
-        [p.discharge_trimetazidine || p.trimetazidine, 'Trimetazidine'],
-        [p.discharge_ivabradine || p.ivabradine, 'Ivabradine']
+        [isYes(p.discharge_aspirin) || isYes(p.aspirin), 'Aspirin'],
+        [isYes(p.discharge_statin) || isYes(p.statin), 'Statin'],
+        [isYes(p.discharge_beta_blocker) || isYes(p.beta_blocker), 'Beta-blocker'],
+        [isYes(p.discharge_clopidogrel) || isYes(p.clopidogrel), 'Clopidogrel'],
+        [isYes(p.discharge_ticagrelor) || isYes(p.ticagrelor), 'Ticagrelor'],
+        [isYes(p.discharge_prasugrel) || isYes(p.prasugrel), 'Prasugrel'],
+        [isYes(p.discharge_nitrate) || isYes(p.nitrate), 'Nitrates'],
+        [isYes(p.discharge_nicorandil) || isYes(p.nicorandil), 'Nicorandil'],
+        [isYes(p.discharge_calcium_channel_blocker) || isYes(p.calcium_channel_blocker), 'CCB'],
+        [isYes(p.discharge_ranolazine) || isYes(p.ranolazine), 'Ranolazine'],
+        [isYes(p.discharge_trimetazidine) || isYes(p.trimetazidine), 'Trimetazidine'],
+        [isYes(p.discharge_ivabradine) || isYes(p.ivabradine), 'Ivabradine']
       ],
       p.discharge_other_medication,
       p.other_medications,
@@ -1180,10 +1465,10 @@ function populateAcsPatientSheet(patientSheet, targetCohort, registryType = 'STE
 
     const lyticList = collectOptions(
       [
-        [p.drug_tenecteplase || p.tenecteplase, 'Tenecteplase'],
-        [p.drug_stk || p.stk || p.streptokinase, 'STK'],
-        [p.drug_reteplase || p.reteplase, 'Reteplase'],
-        [p.drug_uk || p.uk || p.urokinase, 'UK']
+        [isYes(p.drug_tenecteplase) || isYes(p.tenecteplase), 'Tenecteplase'],
+        [isYes(p.drug_stk) || isYes(p.stk) || isYes(p.streptokinase), 'STK'],
+        [isYes(p.drug_reteplase) || isYes(p.reteplase), 'Reteplase'],
+        [isYes(p.drug_uk) || isYes(p.uk) || isYes(p.urokinase), 'UK']
       ],
       p.thrombolysisAgent,
       p.thrombolysis_agent,
@@ -1197,14 +1482,14 @@ function populateAcsPatientSheet(patientSheet, targetCohort, registryType = 'STE
 
     const vesselList = collectOptions(
       [
-        [p.vessel_lad || p.lad, 'LAD'],
-        [p.vessel_rca || p.rca, 'RCA'],
-        [p.vessel_lcx || p.lcx, 'LCX'],
-        [p.vessel_diagonal || p.diagonal, 'Diagonal'],
-        [p.vessel_lmca || p.lmca, 'LMCA'],
-        [p.vessel_om || p.om, 'OM'],
-        [p.vessel_pda || p.pda, 'PDA'],
-        [p.vessel_ramus || p.ramus, 'Ramus']
+        [isYes(p.vessel_lad) || isYes(p.lad), 'LAD'],
+        [isYes(p.vessel_rca) || isYes(p.rca), 'RCA'],
+        [isYes(p.vessel_lcx) || isYes(p.lcx), 'LCX'],
+        [isYes(p.vessel_diagonal) || isYes(p.diagonal), 'Diagonal'],
+        [isYes(p.vessel_lmca) || isYes(p.lmca), 'LMCA'],
+        [isYes(p.vessel_om) || isYes(p.om), 'OM'],
+        [isYes(p.vessel_pda) || isYes(p.pda), 'PDA'],
+        [isYes(p.vessel_ramus) || isYes(p.ramus), 'Ramus']
       ],
       p.culpritVessel,
       p.culprit_vessel,
@@ -1383,14 +1668,15 @@ export async function exportExecutiveDashboardExcel({
 
   const wsHf = workbook.addWorksheet('Heart Failure Registry');
   buildSheet1(workbook, hfCohort, sheet1Data, wsHf);
+  syncSheet1Calculations(wsHf, hfCohort, []);
 
-  // Sanitize formulas referencing 'CI Flags' so no #REF! errors appear
+  // Sanitize any remaining formulas referencing 'CI Flags' so no #REF! errors appear
   wsHf.eachRow((row, rowNumber) => {
     if (rowNumber > 1) {
       for (let c = 84; c <= 89; c++) {
         const cell = row.getCell(c);
-        if (cell.value && typeof cell.value === 'object' && cell.value.result !== undefined) {
-          cell.value = cell.value.result;
+        if (cell.value && typeof cell.value === 'object' && cell.value.formula && String(cell.value.formula).includes('CI Flags')) {
+          cell.value = cell.value.result !== undefined ? cell.value.result : 0;
         }
       }
     }
@@ -1404,8 +1690,15 @@ export async function exportExecutiveDashboardExcel({
   const wsNstemi = workbook.addWorksheet('NSTEMI Patient Cohort');
   populateAcsPatientSheet(wsNstemi, nstemiCohort, 'NSTEMI');
 
+  // TAB 6: "Follow-Up & Retention"
+  const wsFollowup = workbook.addWorksheet('Follow-Up & Retention', {
+    views: [{ showGridLines: true }]
+  });
+  buildFollowupRetentionSheet(wsFollowup, metrics, cohortsSummary, filterSummary);
+
   const buffer = await workbook.xlsx.writeBuffer();
-  const dateStr = new Date().toISOString().slice(0, 10);
+  const now = new Date();
+  const dateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   const fileName = activeTab === 'financial'
     ? `CARE_Financial_Dashboard_Audit_${dateStr}.xlsx`
     : `CARE_Executive_Overview_Audit_${dateStr}.xlsx`;

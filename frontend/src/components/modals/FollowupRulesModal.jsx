@@ -117,11 +117,52 @@ export default function FollowupRulesModal({ isOpen, onClose, canEdit = false, o
 
   const handleSave = async () => {
     if (!canEdit) return;
-    setSaving(true);
     setError(null);
     setSuccessMsg(null);
+
+    const payload = activeScope === 'ACS' ? acsRule : hfRule;
+    const isBoundedInt = (v, min, max) => Number.isInteger(Number(v)) && Number(v) >= min && Number(v) <= max;
+
+    if (!isBoundedInt(payload.grace_months, 0, 12)) {
+      setError('Grace months must be a whole number between 0 and 12.');
+      return;
+    }
+    if (!isBoundedInt(payload.max_not_answered_attempts, 1, 20)) {
+      setError('Max not-answered attempts must be between 1 and 20.');
+      return;
+    }
+    if (!isBoundedInt(payload.min_days_between_attempts, 0, 30)) {
+      setError('Minimum days between attempts must be between 0 and 30.');
+      return;
+    }
+    if (!isBoundedInt(payload.ltfu_days, 1, 3650)) {
+      setError('Lost to Follow-Up cutoff must be between 1 and 3650 days.');
+      return;
+    }
+
+    if (activeScope === 'ACS') {
+      if (!Array.isArray(payload.milestones) || payload.milestones.length === 0) {
+        setError('At least one ACS follow-up milestone is required.');
+        return;
+      }
+      for (let i = 0; i < payload.milestones.length; i++) {
+        const m = payload.milestones[i];
+        if (!m.visit_label || !String(m.visit_label).trim()) {
+          setError(`Visit #${i + 1} label is required.`);
+          return;
+        }
+        if (!isBoundedInt(m.days_after_discharge, 1, 3650)) {
+          setError(`Visit #${i + 1} days after discharge must be between 1 and 3650.`);
+          return;
+        }
+      }
+    } else if (!isBoundedInt(payload.frequency_months, 1, 24)) {
+      setError('HF follow-up frequency must be between 1 and 24 months.');
+      return;
+    }
+
+    setSaving(true);
     try {
-      const payload = activeScope === 'ACS' ? acsRule : hfRule;
       const res = await api.put(`/nurse-followup-report/rules/${activeScope}`, payload);
       if (res.data?.success) {
         setSuccessMsg(`${activeScope === 'ACS' ? 'ACS (STEMI/NSTEMI)' : 'Heart Failure (HF)'} rules saved successfully.`);

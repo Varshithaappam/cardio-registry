@@ -1,10 +1,10 @@
 const express = require('express');
 const router = express.Router();
-const { 
-  createStemiRecord, 
-  getStemiHistory, 
-  getStemiRecord, 
-  updateStemiRecord, 
+const {
+  createStemiRecord,
+  getStemiHistory,
+  getStemiRecord,
+  updateStemiRecord,
   deleteStemiRecord,
   undeleteStemiRecord
 } = require('../controllers/stemiController');
@@ -23,7 +23,8 @@ router.get(
       const activeCount = data.filter(p => !p.isDeleted).length;
       res.json({ success: true, count: data.length, activeCount, data });
     } catch (err) {
-      res.status(500).json({ success: false, message: err.message });
+      console.error('Error fetching STEMI cohort:', err);
+      res.status(500).json({ success: false, message: 'Failed to load STEMI cohort data.' });
     }
   }
 );

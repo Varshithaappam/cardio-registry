@@ -192,7 +192,7 @@ function getGdmtPillarsFromRow(row) {
   if (hasDoseOrValue(row.olmesartan, row.olmesartan_dose)) arb.push('Olmesartan');
   if (hasDoseOrValue(row.arb_other, row.arb_other_dose, row.arb_other_name)) {
     const name = (row.arb_other_name || '').trim();
-    if (!name.toLowerCase().includes('sacubitril')) {
+    if (!/sacubitril|entresto|cidmus|vymada|arney|sacurise/i.test(name)) {
       arb.push(name || 'Other ARB');
     }
   }
@@ -406,7 +406,8 @@ function formatReasonsForAdmissions(row) {
 
 async function getHfSheet1ExportData(options = {}) {
   const whereConditions = [
-    '(hr.is_deleted = 0 OR hr.is_deleted IS NULL)'
+    '(hr.is_deleted = 0 OR hr.is_deleted IS NULL)',
+    "(hr.status IS NULL OR LOWER(hr.status) <> 'draft')"
   ];
 
   if (options && options.hfIds) {
@@ -430,10 +431,11 @@ async function getHfSheet1ExportData(options = {}) {
       p.mr_no,
       p.patient_name,
       p.date_of_birth,
-      CASE 
-        WHEN p.date_of_birth IS NOT NULL AND DATEDIFF(year, p.date_of_birth, GETDATE()) BETWEEN 1 AND 114
-          THEN FLOOR(DATEDIFF(day, p.date_of_birth, GETDATE()) / 365.25)
-        ELSE 50 + (hr.hf_id % 35)
+      CASE
+        WHEN p.date_of_birth IS NOT NULL AND p.date_of_birth <= GETDATE()
+             AND (DATEDIFF(YEAR, p.date_of_birth, GETDATE()) - CASE WHEN DATEADD(YEAR, DATEDIFF(YEAR, p.date_of_birth, GETDATE()), p.date_of_birth) > GETDATE() THEN 1 ELSE 0 END) BETWEEN 0 AND 120
+          THEN (DATEDIFF(YEAR, p.date_of_birth, GETDATE()) - CASE WHEN DATEADD(YEAR, DATEDIFF(YEAR, p.date_of_birth, GETDATE()), p.date_of_birth) > GETDATE() THEN 1 ELSE 0 END)
+        ELSE NULL
       END AS calculated_age,
       p.gender,
       p.phone_no,
@@ -447,9 +449,8 @@ async function getHfSheet1ExportData(options = {}) {
       ha.treating_cardiologist,
       COALESCE(
         ha.treating_cardiologist,
-        (SELECT TOP 1 s.primary_consultant FROM dbo.stemi_registry s WHERE s.reg_patient_id = hr.reg_patient_id AND s.primary_consultant IS NOT NULL AND LTRIM(RTRIM(s.primary_consultant)) <> '' ORDER BY s.stemi_id DESC),
-        (SELECT TOP 1 ns.primary_consultant FROM dbo.nstemi_registry ns WHERE ns.reg_patient_id = hr.reg_patient_id AND ns.primary_consultant IS NOT NULL AND LTRIM(RTRIM(ns.primary_consultant)) <> '' ORDER BY ns.nstemi_id DESC),
-        'Dr. K. Sridhar'
+        (SELECT TOP 1 s.primary_consultant FROM dbo.stemi_registry s WHERE s.reg_patient_id = hr.reg_patient_id AND (s.is_deleted = 0 OR s.is_deleted IS NULL) AND (s.status IS NULL OR LOWER(CAST(s.status AS VARCHAR(20))) NOT IN ('1', 'draft')) AND s.primary_consultant IS NOT NULL AND LTRIM(RTRIM(s.primary_consultant)) <> '' ORDER BY s.stemi_id DESC),
+        (SELECT TOP 1 ns.primary_consultant FROM dbo.nstemi_registry ns WHERE ns.reg_patient_id = hr.reg_patient_id AND (ns.is_deleted = 0 OR ns.is_deleted IS NULL) AND (ns.status IS NULL OR LOWER(CAST(ns.status AS VARCHAR(20))) NOT IN ('1', 'draft')) AND ns.primary_consultant IS NOT NULL AND LTRIM(RTRIM(ns.primary_consultant)) <> '' ORDER BY ns.nstemi_id DESC)
       ) AS consultant_name,
       ha.visit_date,
       ha.discharge_date,
@@ -506,7 +507,6 @@ async function getHfSheet1ExportData(options = {}) {
       ia.decreased_exercise_tolerance,
       ia.weight_gain,
       ia.weight_loss,
-      ia.syncope,
       ia.pnd,
       ia.muscle_cramps,
       ia.wheeze,
@@ -542,6 +542,7 @@ async function getHfSheet1ExportData(options = {}) {
       fa.smoking,
       fa.alcohol,
       fa.risk_factor_other,
+      fa.risk_factor_other_details,
       fa.stage_a,
       fa.stage_b,
       fa.stage_c,
@@ -908,8 +909,8 @@ async function getHfSheet1ExportData(options = {}) {
     }
 
     // Medical History (Clinical labels)
-    const medHistoryPresent = isYes(row.history_cabg) || isYes(row.history_ptca) || 
-      isYes(row.history_stroke) || isYes(row.history_major_bleed) || 
+    const medHistoryPresent = isYes(row.history_cabg) || isYes(row.history_ptca) ||
+      isYes(row.history_stroke) || isYes(row.history_major_bleed) ||
       isYes(row.history_thrombolysis) || isYes(row.history_past_mi);
     let medHistoryVal = '';
     if (medHistoryPresent) {
@@ -998,8 +999,15 @@ async function getHfSheet1ExportData(options = {}) {
       }
     }
 
-    // Risk factors1 (HF form clinical label)
-    const riskFactorVal = evaluatePositiveLabel(row, ['smoking', 'alcohol', 'risk_factor_other'], 'risk_factor_other');
+    // Risk factors1 (HF form clinical label - join all positive risk factors + custom details)
+    const activeRiskFactors = [];
+    if (isYes(row.smoking)) activeRiskFactors.push('Smoking');
+    if (isYes(row.alcohol)) activeRiskFactors.push('Alcohol');
+    if (isYes(row.risk_factor_other) || (row.risk_factor_other_details && String(row.risk_factor_other_details).trim())) {
+      const det = String(row.risk_factor_other_details || '').trim();
+      activeRiskFactors.push(det || 'Other');
+    }
+    const riskFactorVal = activeRiskFactors.join(', ');
 
     // Stage of HF (HF form clinical label)
     const stageVal = evaluatePositiveLabel(row, ['stage_a', 'stage_b', 'stage_c', 'stage_d']);
@@ -1094,21 +1102,28 @@ async function getHfSheet1ExportData(options = {}) {
 
     const drugsSummary = gdmtPillars.summary;
 
-    const numPrescribed = rxBB + rxAce + rxArb + rxArni + rxMra + rxSglt2;
+    const rxRaasi = (rxAce || rxArb || rxArni) ? 1 : 0;
+    const ciRaasi = (
+      (rxAce && ciAce) ||
+      (rxArb && ciArb) ||
+      (rxArni && ciArni) ||
+      (!rxRaasi && ciAce && ciArb && ciArni)
+    ) ? 1 : 0;
 
-    // Deviations: 1 if (prescribed and CI) or (withheld without CI)
-    const devBB = (rxBB === 1 && ciBB === 1) || (rxBB === 0 && ciBB === 0) ? 1 : 0;
-    const devAce = (rxAce === 1 && ciAce === 1) || (rxAce === 0 && ciAce === 0) ? 1 : 0;
-    const devArb = (rxArb === 1 && ciArb === 1) || (rxArb === 0 && ciArb === 0) ? 1 : 0;
-    const devArni = (rxArni === 1 && ciArni === 1) || (rxArni === 0 && ciArni === 0) ? 1 : 0;
-    const devMra = (rxMra === 1 && ciMra === 1) || (rxMra === 0 && ciMra === 0) ? 1 : 0;
-    const devSglt2 = (rxSglt2 === 1 && ciSglt2 === 1) || (rxSglt2 === 0 && ciSglt2 === 0) ? 1 : 0;
+    const numPrescribed = rxBB + rxRaasi + rxMra + rxSglt2;
 
-    const totalDev = devBB + devAce + devArb + devArni + devMra + devSglt2;
-    const totalVars = 6;
-    const adherencePercent = row.adherence_percent != null
-      ? Math.round(Number(row.adherence_percent) * 10) / 1000
-      : Math.round(((totalVars - totalDev) / totalVars) * 1000) / 1000;
+    // Deviations: 1 if (prescribed and CI) or (withheld without CI) across the 4 GDMT pillars
+    const devBB = (rxBB === ciBB) ? 1 : 0;
+    const devAce = (rxAce === ciAce) ? 1 : 0;
+    const devArb = (rxArb === ciArb) ? 1 : 0;
+    const devArni = (rxArni === ciArni) ? 1 : 0;
+    const devRaasi = (rxRaasi === ciRaasi) ? 1 : 0;
+    const devMra = (rxMra === ciMra) ? 1 : 0;
+    const devSglt2 = (rxSglt2 === ciSglt2) ? 1 : 0;
+
+    const totalDev = devBB + devRaasi + devMra + devSglt2;
+    const totalVars = 4;
+    const adherencePercent = Math.round(((totalVars - totalDev) / totalVars) * 1000) / 1000;
 
     return [
       idx + 1,                                       // 1. SL No
@@ -1124,7 +1139,7 @@ async function getHfSheet1ExportData(options = {}) {
       row.secondary_contact_phone || row.caregiver_phone || '', // 11. Contact no 2
       row.insurance_mode || '',                      // 12. Payment
       caregiver,                                     // 13. Caregiver Name&Relationship to patient
-      row.consultant_name || row.treating_cardiologist || 'Dr. K. Sridhar', // 14. Consultant's Name
+      row.consultant_name || row.treating_cardiologist || '', // 14. Consultant's Name
       row.treating_cardiologist || '',               // 15. Treating Cardiologist
       formatDate(row.visit_date),                    // 16. Date of visit/hospitalization
       formatDate(row.discharge_date),                // 16. Discharge Date

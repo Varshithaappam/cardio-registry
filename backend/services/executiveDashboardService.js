@@ -8,41 +8,61 @@ const { getPool, sql } = require('../config/db');
 async function getExecutiveMetrics() {
   const pool = await getPool();
 
+  const statusColsRes = await pool.request().query(`
+    SELECT OBJECT_NAME(object_id) AS tbl
+    FROM sys.columns
+    WHERE name = 'status'
+      AND object_id IN (OBJECT_ID('dbo.hf_registry'), OBJECT_ID('dbo.stemi_registry'), OBJECT_ID('dbo.nstemi_registry'))
+  `);
+  const statusTables = new Set((statusColsRes.recordset || []).map(r => String(r.tbl || '').toLowerCase()));
+  const hfActive = (a = 'hr') => statusTables.has('hf_registry')
+    ? `(${a}.is_deleted = 0 OR ${a}.is_deleted IS NULL) AND (${a}.status IS NULL OR LOWER(${a}.status) <> 'draft')`
+    : `(${a}.is_deleted = 0 OR ${a}.is_deleted IS NULL)`;
+  const stemiActive = (a = 's') => statusTables.has('stemi_registry')
+    ? `(${a}.is_deleted = 0 OR ${a}.is_deleted IS NULL) AND (${a}.status IS NULL OR ${a}.status NOT IN (1, 2))`
+    : `(${a}.is_deleted = 0 OR ${a}.is_deleted IS NULL)`;
+  const nstemiActive = (a = 'n') => statusTables.has('nstemi_registry')
+    ? `(${a}.is_deleted = 0 OR ${a}.is_deleted IS NULL) AND (${a}.status IS NULL OR ${a}.status NOT IN (1, 2))`
+    : `(${a}.is_deleted = 0 OR ${a}.is_deleted IS NULL)`;
+
+  const exactAgeSql = (col = 'p.date_of_birth') =>
+    `(DATEDIFF(YEAR, ${col}, GETDATE()) - CASE WHEN DATEADD(YEAR, DATEDIFF(YEAR, ${col}, GETDATE()), ${col}) > GETDATE() THEN 1 ELSE 0 END)`;
+
   // 1. Registry Record Counts & Mortalities
   const countsQuery = `
     SELECT
-      (SELECT COUNT(*) FROM dbo.hf_registry WHERE is_deleted = 0 OR is_deleted IS NULL) AS hf_total,
-      (SELECT COUNT(*) FROM dbo.stemi_registry WHERE is_deleted = 0 OR is_deleted IS NULL) AS stemi_total,
-      (SELECT COUNT(*) FROM dbo.nstemi_registry WHERE is_deleted = 0 OR is_deleted IS NULL) AS nstemi_total,
+      (SELECT COUNT(*) FROM dbo.hf_registry hr WHERE ${hfActive('hr')}) AS hf_total,
+      (SELECT COUNT(*) FROM dbo.stemi_registry s WHERE ${stemiActive('s')}) AS stemi_total,
+      (SELECT COUNT(*) FROM dbo.nstemi_registry n WHERE ${nstemiActive('n')}) AS nstemi_total,
 
       -- Unique Patient Counts
-      (SELECT COUNT(DISTINCT reg_patient_id) FROM dbo.hf_registry WHERE is_deleted = 0 OR is_deleted IS NULL) AS hf_unique_patients,
-      (SELECT COUNT(DISTINCT reg_patient_id) FROM dbo.stemi_registry WHERE is_deleted = 0 OR is_deleted IS NULL) AS stemi_unique_patients,
-      (SELECT COUNT(DISTINCT reg_patient_id) FROM dbo.nstemi_registry WHERE is_deleted = 0 OR is_deleted IS NULL) AS nstemi_unique_patients,
+      (SELECT COUNT(DISTINCT reg_patient_id) FROM dbo.hf_registry hr WHERE ${hfActive('hr')}) AS hf_unique_patients,
+      (SELECT COUNT(DISTINCT reg_patient_id) FROM dbo.stemi_registry s WHERE ${stemiActive('s')}) AS stemi_unique_patients,
+      (SELECT COUNT(DISTINCT reg_patient_id) FROM dbo.nstemi_registry n WHERE ${nstemiActive('n')}) AS nstemi_unique_patients,
       (SELECT COUNT(DISTINCT reg_patient_id) FROM (
-         SELECT reg_patient_id FROM dbo.hf_registry WHERE is_deleted = 0 OR is_deleted IS NULL
+         SELECT reg_patient_id FROM dbo.hf_registry hr WHERE ${hfActive('hr')}
          UNION
-         SELECT reg_patient_id FROM dbo.stemi_registry WHERE is_deleted = 0 OR is_deleted IS NULL
+         SELECT reg_patient_id FROM dbo.stemi_registry s WHERE ${stemiActive('s')}
          UNION
-         SELECT reg_patient_id FROM dbo.nstemi_registry WHERE is_deleted = 0 OR is_deleted IS NULL
+         SELECT reg_patient_id FROM dbo.nstemi_registry n WHERE ${nstemiActive('n')}
        ) u WHERE reg_patient_id IS NOT NULL) AS overall_unique_patients,
       
       -- In-Hospital Deaths
       (SELECT COUNT(*) FROM dbo.hf_registry hr 
        LEFT JOIN dbo.hf_final_clinical_assessment fa ON fa.hf_id = hr.hf_id
-       WHERE (hr.is_deleted = 0 OR hr.is_deleted IS NULL) 
+       WHERE ${hfActive('hr')} 
          AND (fa.death_hospital = 'Yes' OR fa.death_hospital = '1' OR (fa.mace_death = 'Yes' AND (fa.death_home IS NULL OR fa.death_home = 'No' OR fa.death_home = '0')))) AS hf_in_hosp_deaths,
       (SELECT COUNT(*) FROM dbo.stemi_registry s
        LEFT JOIN dbo.stemi_outcomes o ON o.stemi_id = s.stemi_id
-       WHERE (s.is_deleted = 0 OR s.is_deleted IS NULL) AND (o.death = 'Yes' OR o.death = '1')) AS stemi_in_hosp_deaths,
+       WHERE ${stemiActive('s')} AND (o.death = 'Yes' OR o.death = '1')) AS stemi_in_hosp_deaths,
       (SELECT COUNT(*) FROM dbo.nstemi_registry n
        LEFT JOIN dbo.nstemi_outcomes o ON o.nstemi_id = n.nstemi_id
-       WHERE (n.is_deleted = 0 OR n.is_deleted IS NULL) AND (o.death = 'Yes' OR o.death = '1')) AS nstemi_in_hosp_deaths,
+       WHERE ${nstemiActive('n')} AND (o.death = 'Yes' OR o.death = '1')) AS nstemi_in_hosp_deaths,
 
       -- Total All-Cause Deaths
       (SELECT COUNT(*) FROM dbo.hf_registry hr 
        LEFT JOIN dbo.hf_final_clinical_assessment fa ON fa.hf_id = hr.hf_id
-       WHERE (hr.is_deleted = 0 OR hr.is_deleted IS NULL) 
+       WHERE ${hfActive('hr')} 
          AND (fa.mace_death = 'Yes' OR fa.death_date IS NOT NULL OR fa.death_hospital = 'Yes' OR fa.death_home = 'Yes' OR fa.death_hospital = '1' OR fa.death_home = '1')) AS hf_total_deaths
   `;
   const countsRes = await pool.request().query(countsQuery);
@@ -53,10 +73,10 @@ async function getExecutiveMetrics() {
   const nstemiTotal = Number(counts.nstemi_total || 0);
   const totalRecords = hfTotal + stemiTotal + nstemiTotal;
 
-  const hfUniquePatients = Number(counts.hf_unique_patients || 23);
-  const stemiUniquePatients = Number(counts.stemi_unique_patients || 15);
-  const nstemiUniquePatients = Number(counts.nstemi_unique_patients || 16);
-  const overallUniquePatients = Number(counts.overall_unique_patients || 24);
+  const hfUniquePatients = Number(counts.hf_unique_patients || 0);
+  const stemiUniquePatients = Number(counts.stemi_unique_patients || 0);
+  const nstemiUniquePatients = Number(counts.nstemi_unique_patients || 0);
+  const overallUniquePatients = Number(counts.overall_unique_patients || 0);
 
   const hfInHosp = Number(counts.hf_in_hosp_deaths || 0);
   const stemiInHosp = Number(counts.stemi_in_hosp_deaths || 0);
@@ -68,11 +88,11 @@ async function getExecutiveMetrics() {
   const nstemiTotalDeaths = nstemiInHosp;
   const totalAllCauseDeaths = hfTotalDeaths + stemiTotalDeaths + nstemiTotalDeaths;
 
-  // 2. Cost of Care (STEMI, NSTEMI & HF Hospitalization - active non-deleted records only)
+  // 2. Cost of Care (STEMI, NSTEMI & HF Hospitalization - active finalized non-deleted records only)
   const costQuery = `
     WITH StemiCost AS (
       SELECT 
-        SUM(COALESCE(h.total_cost, 
+        SUM(COALESCE(NULLIF(h.total_cost, 0), 
           COALESCE(h.bed_charges, 0) + COALESCE(h.drugs_disposables_cost, 0) + COALESCE(h.package_cost, 0) +
           COALESCE(h.laboratory_cost, 0) + COALESCE(h.non_invasive_lab_cost, 0) + COALESCE(h.consultation_cost, 0) +
           COALESCE(h.radiology_cost, 0) + COALESCE(h.miscellaneous_cost, 0)
@@ -85,14 +105,18 @@ async function getExecutiveMetrics() {
         SUM(COALESCE(h.consultation_cost, 0)) as consultation_cost,
         SUM(COALESCE(h.radiology_cost, 0)) as radiology_cost,
         SUM(COALESCE(h.miscellaneous_cost, 0)) as miscellaneous_cost,
-        COUNT(CASE WHEN h.total_cost > 0 OR h.bed_charges > 0 OR h.package_cost > 0 THEN 1 END) as patients_with_cost
+        COUNT(CASE WHEN COALESCE(NULLIF(h.total_cost, 0),
+          COALESCE(h.bed_charges, 0) + COALESCE(h.drugs_disposables_cost, 0) + COALESCE(h.package_cost, 0) +
+          COALESCE(h.laboratory_cost, 0) + COALESCE(h.non_invasive_lab_cost, 0) + COALESCE(h.consultation_cost, 0) +
+          COALESCE(h.radiology_cost, 0) + COALESCE(h.miscellaneous_cost, 0)
+        ) > 0 THEN 1 END) as patients_with_cost
       FROM dbo.stemi_hospitalization h
       JOIN dbo.stemi_registry s ON s.stemi_id = h.stemi_id
-      WHERE s.is_deleted = 0 OR s.is_deleted IS NULL
+      WHERE ${stemiActive('s')}
     ),
     NstemiCost AS (
       SELECT 
-        SUM(COALESCE(h.total_cost, 
+        SUM(COALESCE(NULLIF(h.total_cost, 0), 
           COALESCE(h.bed_charges, 0) + COALESCE(h.drugs_disposables_cost, 0) + COALESCE(h.package_cost, 0) +
           COALESCE(h.laboratory_cost, 0) + COALESCE(h.non_invasive_lab_cost, 0) + COALESCE(h.consultation_cost, 0) +
           COALESCE(h.radiology_cost, 0) + COALESCE(h.miscellaneous_cost, 0)
@@ -105,14 +129,18 @@ async function getExecutiveMetrics() {
         SUM(COALESCE(h.consultation_cost, 0)) as consultation_cost,
         SUM(COALESCE(h.radiology_cost, 0)) as radiology_cost,
         SUM(COALESCE(h.miscellaneous_cost, 0)) as miscellaneous_cost,
-        COUNT(CASE WHEN h.total_cost > 0 OR h.bed_charges > 0 OR h.package_cost > 0 THEN 1 END) as patients_with_cost
+        COUNT(CASE WHEN COALESCE(NULLIF(h.total_cost, 0),
+          COALESCE(h.bed_charges, 0) + COALESCE(h.drugs_disposables_cost, 0) + COALESCE(h.package_cost, 0) +
+          COALESCE(h.laboratory_cost, 0) + COALESCE(h.non_invasive_lab_cost, 0) + COALESCE(h.consultation_cost, 0) +
+          COALESCE(h.radiology_cost, 0) + COALESCE(h.miscellaneous_cost, 0)
+        ) > 0 THEN 1 END) as patients_with_cost
       FROM dbo.nstemi_hospitalization h
       JOIN dbo.nstemi_registry n ON n.nstemi_id = h.nstemi_id
-      WHERE n.is_deleted = 0 OR n.is_deleted IS NULL
+      WHERE ${nstemiActive('n')}
     ),
     HfCost AS (
       SELECT 
-        SUM(COALESCE(h.total_cost, 
+        SUM(COALESCE(NULLIF(h.total_cost, 0), 
           COALESCE(h.bed_charges, 0) + COALESCE(h.drugs_disposables_cost, 0) + COALESCE(h.package_cost, 0) +
           COALESCE(h.laboratory_cost, 0) + COALESCE(h.non_invasive_lab_cost, 0) + COALESCE(h.consultation_cost, 0) +
           COALESCE(h.radiology_cost, 0) + COALESCE(h.miscellaneous_cost, 0)
@@ -125,10 +153,14 @@ async function getExecutiveMetrics() {
         SUM(COALESCE(h.consultation_cost, 0)) as consultation_cost,
         SUM(COALESCE(h.radiology_cost, 0)) as radiology_cost,
         SUM(COALESCE(h.miscellaneous_cost, 0)) as miscellaneous_cost,
-        COUNT(CASE WHEN h.total_cost > 0 OR h.bed_charges > 0 OR h.drugs_disposables_cost > 0 OR h.package_cost > 0 OR h.laboratory_cost > 0 OR h.non_invasive_lab_cost > 0 OR h.consultation_cost > 0 OR h.radiology_cost > 0 OR h.miscellaneous_cost > 0 THEN 1 END) as patients_with_cost
+        COUNT(CASE WHEN COALESCE(NULLIF(h.total_cost, 0),
+          COALESCE(h.bed_charges, 0) + COALESCE(h.drugs_disposables_cost, 0) + COALESCE(h.package_cost, 0) +
+          COALESCE(h.laboratory_cost, 0) + COALESCE(h.non_invasive_lab_cost, 0) + COALESCE(h.consultation_cost, 0) +
+          COALESCE(h.radiology_cost, 0) + COALESCE(h.miscellaneous_cost, 0)
+        ) > 0 THEN 1 END) as patients_with_cost
       FROM dbo.hf_hospitalization h
       JOIN dbo.hf_registry hf ON hf.hf_id = h.hf_id
-      WHERE hf.is_deleted = 0 OR hf.is_deleted IS NULL
+      WHERE ${hfActive('hf')}
     )
     SELECT 
       COALESCE(s.stemi_cost_raw, 0) AS stemi_cost_raw,
@@ -166,9 +198,22 @@ async function getExecutiveMetrics() {
     return `₹ ${(val / 10000000).toFixed(2)} Cr`;
   };
 
-  // 3. Length of Stay (ALOS - active non-deleted records only)
+  // 3. Length of Stay (ALOS - active non-deleted records only across HF Inpatient, STEMI, NSTEMI)
   const stayQuery = `
     WITH CohortStay AS (
+      SELECT 
+        'HF' AS registry,
+        CAST(COALESCE(NULLIF(ha.hospitalization_days, 0), CASE WHEN ha.visit_date IS NOT NULL AND ha.discharge_date IS NOT NULL AND DATEDIFF(day, ha.visit_date, ha.discharge_date) >= 0 THEN CASE WHEN DATEDIFF(day, ha.visit_date, ha.discharge_date) = 0 THEN 1 ELSE DATEDIFF(day, ha.visit_date, ha.discharge_date) END END) AS FLOAT) AS stay_days,
+        CAST(NULL AS FLOAT) as iccu_hours,
+        CAST(NULL AS FLOAT) as stepdown_icu_hours,
+        CAST(NULL AS FLOAT) as floor_days
+      FROM dbo.hf_registry hr
+      JOIN dbo.hf_administrative ha ON hr.hf_id = ha.hf_id
+      WHERE ${hfActive('hr')}
+        AND UPPER(ISNULL(ha.visit_type, '')) NOT LIKE '%OUTPATIENT%'
+        AND UPPER(ISNULL(ha.visit_type, '')) NOT IN ('OP', 'HOME')
+        AND (ha.hospitalization_days > 0 OR (ha.visit_date IS NOT NULL AND ha.discharge_date IS NOT NULL AND DATEDIFF(day, ha.visit_date, ha.discharge_date) >= 0))
+      UNION ALL
       SELECT 
         'STEMI' AS registry,
         COALESCE(h.total_hospital_stay_days, (COALESCE(h.iccu_hours, 0)/24.0 + COALESCE(h.stepdown_icu_hours, 0)/24.0 + COALESCE(h.floor_days, 0))) AS stay_days,
@@ -177,8 +222,8 @@ async function getExecutiveMetrics() {
         COALESCE(h.floor_days, 0) as floor_days
       FROM dbo.stemi_hospitalization h
       JOIN dbo.stemi_registry s ON s.stemi_id = h.stemi_id
-      WHERE (s.is_deleted = 0 OR s.is_deleted IS NULL)
-        AND (h.total_hospital_stay_days > 0 OR h.iccu_hours > 0 OR h.floor_days > 0)
+      WHERE ${stemiActive('s')}
+        AND (h.total_hospital_stay_days > 0 OR h.iccu_hours > 0 OR h.stepdown_icu_hours > 0 OR h.floor_days > 0)
       UNION ALL
       SELECT
         'NSTEMI' AS registry,
@@ -188,8 +233,8 @@ async function getExecutiveMetrics() {
         COALESCE(h.floor_days, 0) as floor_days
       FROM dbo.nstemi_hospitalization h
       JOIN dbo.nstemi_registry n ON n.nstemi_id = h.nstemi_id
-      WHERE (n.is_deleted = 0 OR n.is_deleted IS NULL)
-        AND (h.total_hospital_stay_days > 0 OR h.iccu_hours > 0 OR h.floor_days > 0)
+      WHERE ${nstemiActive('n')}
+        AND (h.total_hospital_stay_days > 0 OR h.iccu_hours > 0 OR h.stepdown_icu_hours > 0 OR h.floor_days > 0)
     )
     SELECT 
       ROUND(AVG(CAST(stay_days AS FLOAT)), 1) AS combined_alos,
@@ -213,7 +258,7 @@ async function getExecutiveMetrics() {
         t.door_to_needle_time
       FROM dbo.stemi_treatment_strategy t
       JOIN dbo.stemi_registry s ON s.stemi_id = t.stemi_id
-      WHERE (s.is_deleted = 0 OR s.is_deleted IS NULL)
+      WHERE ${stemiActive('s')}
         AND t.door_to_balloon_time IS NOT NULL AND t.door_to_balloon_time > 0
       UNION ALL
       SELECT
@@ -223,11 +268,11 @@ async function getExecutiveMetrics() {
         t.door_to_needle_time
       FROM dbo.nstemi_treatment_strategy t
       JOIN dbo.nstemi_registry n ON n.nstemi_id = t.nstemi_id
-      WHERE (n.is_deleted = 0 OR n.is_deleted IS NULL)
+      WHERE ${nstemiActive('n')}
         AND t.door_to_balloon_time IS NOT NULL AND t.door_to_balloon_time > 0
     )
     SELECT 
-      ROUND(SUM(CAST(is_compliant AS FLOAT)) / COUNT(*) * 100.0, 1) AS combined_met,
+      ROUND(SUM(CAST(is_compliant AS FLOAT)) / NULLIF(COUNT(*), 0) * 100.0, 1) AS combined_met,
       ROUND(SUM(CASE WHEN registry = 'STEMI' THEN CAST(is_compliant AS FLOAT) END) / NULLIF(SUM(CASE WHEN registry = 'STEMI' THEN 1 END), 0) * 100.0, 1) AS stemi_d2b_rate,
       ROUND(SUM(CASE WHEN registry = 'NSTEMI' THEN CAST(is_compliant AS FLOAT) END) / NULLIF(SUM(CASE WHEN registry = 'NSTEMI' THEN 1 END), 0) * 100.0, 1) AS nstemi_cath_rate,
       ROUND(AVG(CASE WHEN registry = 'STEMI' THEN CAST(door_to_balloon_time AS FLOAT) END), 0) AS stemi_mean_d2b,
@@ -239,49 +284,7 @@ async function getExecutiveMetrics() {
   const timeRes = await pool.request().query(timelinessQuery);
   const timeRow = timeRes.recordset[0] || {};
 
-  // 5. Cost by Payer across HF, STEMI & NSTEMI administrative insurance_mode (active records)
-  const payerQuery = `
-    SELECT mode, COUNT(*) AS cnt
-    FROM (
-      SELECT COALESCE(NULLIF(LTRIM(RTRIM(ha.insurance_mode)), ''), 'Direct / Cash') AS mode
-      FROM dbo.hf_administrative ha
-      JOIN dbo.hf_registry hr ON hr.hf_id = ha.hf_id
-      WHERE (hr.is_deleted = 0 OR hr.is_deleted IS NULL)
-        AND ha.insurance_mode IS NOT NULL AND LTRIM(RTRIM(ha.insurance_mode)) <> ''
-      UNION ALL
-      SELECT COALESCE(NULLIF(LTRIM(RTRIM(sa.insurance_mode)), ''), 'Direct / Cash') AS mode
-      FROM dbo.stemi_administrative sa
-      JOIN dbo.stemi_registry sr ON sr.stemi_id = sa.stemi_id
-      WHERE (sr.is_deleted = 0 OR sr.is_deleted IS NULL)
-        AND sa.insurance_mode IS NOT NULL AND LTRIM(RTRIM(sa.insurance_mode)) <> ''
-      UNION ALL
-      SELECT COALESCE(NULLIF(LTRIM(RTRIM(na.insurance_mode)), ''), 'Direct / Cash') AS mode
-      FROM dbo.nstemi_administrative na
-      JOIN dbo.nstemi_registry nr ON nr.nstemi_id = na.nstemi_id
-      WHERE (nr.is_deleted = 0 OR nr.is_deleted IS NULL)
-        AND na.insurance_mode IS NOT NULL AND LTRIM(RTRIM(na.insurance_mode)) <> ''
-    ) all_payers
-    GROUP BY mode;
-  `;
-  const payerRes = await pool.request().query(payerQuery);
-  let govCnt = 0, insCnt = 0, aroCnt = 0, directCnt = 0;
-
-  payerRes.recordset.forEach(r => {
-    const m = (r.mode || '').toLowerCase();
-    const c = Number(r.cnt || 0);
-    if (m.includes('government') || m.includes('cghs') || m.includes('echs')) govCnt += c;
-    else if (m.includes('private') || m.includes('insurance') || m.includes('tpa')) insCnt += c;
-    else if (m.includes('arogya')) aroCnt += c;
-    else directCnt += c;
-  });
-
-  const payerTotal = (govCnt + insCnt + aroCnt + directCnt) || 1;
-  const costByPayer = [
-    { name: 'Government Reimbursement', value: Number(((govCnt / payerTotal) * 100).toFixed(1)), count: govCnt, color: '#d97706' },
-    { name: 'Private Insurance', value: Number(((insCnt / payerTotal) * 100).toFixed(1)), count: insCnt, color: '#2563eb' },
-    { name: 'Arogyasree', value: Number(((aroCnt / payerTotal) * 100).toFixed(1)), count: aroCnt, color: '#0d9488' },
-    { name: 'Direct / Cash', value: Number(((directCnt / payerTotal) * 100).toFixed(1)), count: directCnt, color: '#64748b' }
-  ];
+  // 5. Cost of Care Breakdown (Payer Mix is computed alongside costAndRevenueByPayer on billed admissions below)
 
   // 6. Cost of Care Breakdown
   const costBreakdown = [
@@ -327,7 +330,7 @@ async function getExecutiveMetrics() {
     FROM dbo.stemi_hospitalization h
     JOIN dbo.stemi_registry s ON s.stemi_id = h.stemi_id
     JOIN dbo.stemi_treatment_strategy t ON h.stemi_id = t.stemi_id
-    WHERE (s.is_deleted = 0 OR s.is_deleted IS NULL) AND h.total_cost > 0
+    WHERE ${stemiActive('s')} AND h.total_cost > 0
     UNION ALL
     SELECT 
       'NSTEMI' as registry,
@@ -337,7 +340,7 @@ async function getExecutiveMetrics() {
     FROM dbo.nstemi_hospitalization h
     JOIN dbo.nstemi_registry n ON n.nstemi_id = h.nstemi_id
     JOIN dbo.nstemi_treatment_strategy t ON h.nstemi_id = t.nstemi_id
-    WHERE (n.is_deleted = 0 OR n.is_deleted IS NULL) AND h.total_cost > 0;
+    WHERE ${nstemiActive('n')} AND h.total_cost > 0;
   `;
   const stratRes = await pool.request().query(stratCostQuery);
   const stemiStrat = stratRes.recordset.find(r => r.registry === 'STEMI') || {};
@@ -365,7 +368,7 @@ async function getExecutiveMetrics() {
       COALESCE(
         NULLIF(NULLIF(LTRIM(RTRIM(sa.insurance_mode)), ''), 'Unknown'),
         NULLIF(NULLIF(LTRIM(RTRIM(p.insurance_mode)), ''), 'Unknown'),
-        (SELECT TOP 1 ha.insurance_mode FROM dbo.hf_registry hr JOIN dbo.hf_administrative ha ON hr.hf_id = ha.hf_id WHERE hr.reg_patient_id = s.reg_patient_id AND (hr.is_deleted = 0 OR hr.is_deleted IS NULL) AND ha.insurance_mode IS NOT NULL AND LTRIM(RTRIM(ha.insurance_mode)) <> '' ORDER BY hr.hf_id DESC),
+        (SELECT TOP 1 ha.insurance_mode FROM dbo.hf_registry hr JOIN dbo.hf_administrative ha ON hr.hf_id = ha.hf_id WHERE hr.reg_patient_id = s.reg_patient_id AND ${hfActive('hr')} AND ha.insurance_mode IS NOT NULL AND LTRIM(RTRIM(ha.insurance_mode)) <> '' ORDER BY hr.hf_id DESC),
         'Direct / Cash'
       ) AS payer_mode
     FROM dbo.stemi_registry s
@@ -374,8 +377,12 @@ async function getExecutiveMetrics() {
     LEFT JOIN dbo.stemi_treatment_strategy t ON s.stemi_id = t.stemi_id
     LEFT JOIN dbo.stemi_clinical_assessment ca ON s.stemi_id = ca.stemi_id
     LEFT JOIN dbo.patient_demographics p ON s.reg_patient_id = p.reg_patient_id
-    WHERE (s.is_deleted = 0 OR s.is_deleted IS NULL)
-      AND (h.total_cost > 0 OR h.bed_charges > 0 OR h.package_cost > 0)
+    WHERE ${stemiActive('s')}
+      AND COALESCE(h.total_cost,
+        COALESCE(h.bed_charges, 0) + COALESCE(h.drugs_disposables_cost, 0) + COALESCE(h.package_cost, 0) +
+        COALESCE(h.laboratory_cost, 0) + COALESCE(h.non_invasive_lab_cost, 0) + COALESCE(h.consultation_cost, 0) +
+        COALESCE(h.radiology_cost, 0) + COALESCE(h.miscellaneous_cost, 0)
+      ) > 0
 
     UNION ALL
 
@@ -394,7 +401,7 @@ async function getExecutiveMetrics() {
       COALESCE(
         NULLIF(NULLIF(LTRIM(RTRIM(na.insurance_mode)), ''), 'Unknown'),
         NULLIF(NULLIF(LTRIM(RTRIM(p.insurance_mode)), ''), 'Unknown'),
-        (SELECT TOP 1 ha.insurance_mode FROM dbo.hf_registry hr JOIN dbo.hf_administrative ha ON hr.hf_id = ha.hf_id WHERE hr.reg_patient_id = n.reg_patient_id AND (hr.is_deleted = 0 OR hr.is_deleted IS NULL) AND ha.insurance_mode IS NOT NULL AND LTRIM(RTRIM(ha.insurance_mode)) <> '' ORDER BY hr.hf_id DESC),
+        (SELECT TOP 1 ha.insurance_mode FROM dbo.hf_registry hr JOIN dbo.hf_administrative ha ON hr.hf_id = ha.hf_id WHERE hr.reg_patient_id = n.reg_patient_id AND ${hfActive('hr')} AND ha.insurance_mode IS NOT NULL AND LTRIM(RTRIM(ha.insurance_mode)) <> '' ORDER BY hr.hf_id DESC),
         'Direct / Cash'
       ) AS payer_mode
     FROM dbo.nstemi_registry n
@@ -403,8 +410,12 @@ async function getExecutiveMetrics() {
     LEFT JOIN dbo.nstemi_treatment_strategy t ON n.nstemi_id = t.nstemi_id
     LEFT JOIN dbo.nstemi_clinical_assessment ca ON n.nstemi_id = ca.nstemi_id
     LEFT JOIN dbo.patient_demographics p ON n.reg_patient_id = p.reg_patient_id
-    WHERE (n.is_deleted = 0 OR n.is_deleted IS NULL)
-      AND (h.total_cost > 0 OR h.bed_charges > 0 OR h.package_cost > 0);
+    WHERE ${nstemiActive('n')}
+      AND COALESCE(h.total_cost,
+        COALESCE(h.bed_charges, 0) + COALESCE(h.drugs_disposables_cost, 0) + COALESCE(h.package_cost, 0) +
+        COALESCE(h.laboratory_cost, 0) + COALESCE(h.non_invasive_lab_cost, 0) + COALESCE(h.consultation_cost, 0) +
+        COALESCE(h.radiology_cost, 0) + COALESCE(h.miscellaneous_cost, 0)
+      ) > 0;
   `;
   const acsFinRes = await pool.request().query(acsFinancialQuery);
   const acsFinRows = acsFinRes.recordset || [];
@@ -467,7 +478,7 @@ async function getExecutiveMetrics() {
     LEFT JOIN dbo.hf_device_therapy dt ON hr.hf_id = dt.hf_id
     LEFT JOIN dbo.hf_gdmt_evaluation e ON hr.hf_id = e.hf_id
     LEFT JOIN dbo.patient_demographics p ON hr.reg_patient_id = p.reg_patient_id
-    WHERE (hr.is_deleted = 0 OR hr.is_deleted IS NULL)
+    WHERE ${hfActive('hr')}
       AND COALESCE(h.total_cost,
         COALESCE(h.bed_charges, 0) + COALESCE(h.drugs_disposables_cost, 0) + COALESCE(h.package_cost, 0) +
         COALESCE(h.laboratory_cost, 0) + COALESCE(h.non_invasive_lab_cost, 0) + COALESCE(h.consultation_cost, 0) +
@@ -504,11 +515,9 @@ async function getExecutiveMetrics() {
 
   const gdmtBrackets = [
     { bracket: '0.0%', color: '#e11d48' },
-    { bracket: '16.7%', color: '#f43f5e' },
-    { bracket: '33.3%', color: '#ea580c' },
+    { bracket: '25.0%', color: '#ea580c' },
     { bracket: '50.0%', color: '#d97706' },
-    { bracket: '66.7%', color: '#ca8a04' },
-    { bracket: '83.3%', color: '#0d9488' },
+    { bracket: '75.0%', color: '#0d9488' },
     { bracket: '100.0%', color: '#059669' }
   ];
   const gdmtMap = Object.fromEntries(gdmtBrackets.map(b => [b.bracket, { sum: 0, count: 0, color: b.color }]));
@@ -606,7 +615,14 @@ async function getExecutiveMetrics() {
       hfNonMaceCount++;
     }
 
-    const gKey = String(r.adherence_bracket || '').trim();
+    let gKey = String(r.adherence_bracket || '').trim();
+    if (!gdmtMap[gKey] && gKey) {
+      const pct = parseFloat(gKey);
+      if (Number.isFinite(pct)) {
+        const nearest = [0, 25, 50, 75, 100].reduce((a, b) => Math.abs(b - pct) < Math.abs(a - pct) ? b : a, 0);
+        gKey = `${nearest.toFixed(1)}%`;
+      }
+    }
     if (gdmtMap[gKey]) {
       gdmtMap[gKey].sum += cost;
       gdmtMap[gKey].count++;
@@ -741,7 +757,7 @@ async function getExecutiveMetrics() {
     const score = Number(r.timi_total_score ?? 0);
     const tier = r.registry === 'STEMI'
       ? (score <= 3 ? 'Low Risk' : score <= 7 ? 'Medium Risk' : 'High Risk')
-      : (score <= 4 ? 'Low Risk' : score <= 10 ? 'Medium Risk' : 'High Risk');
+      : (score <= 5 ? 'Low Risk' : score <= 11 ? 'Medium Risk' : 'High Risk');
 
     const t = timiTierBuckets[tier];
     t.sum += cost;
@@ -803,53 +819,69 @@ async function getExecutiveMetrics() {
     };
   });
 
+  // Payer Mix Distribution aligned to the exact same billed encounters (total_cost > 0)
+  const govCnt = payerSchemeBuckets.Govt.count;
+  const insCnt = payerSchemeBuckets.Insurance.count;
+  const aroCnt = payerSchemeBuckets.Arogyasree.count;
+  const directCnt = payerSchemeBuckets.Cash.count;
+  const billedPayerTotal = govCnt + insCnt + aroCnt + directCnt;
+  const costByPayer = [
+    { name: 'Government Reimbursement', value: billedPayerTotal > 0 ? Number(((govCnt / billedPayerTotal) * 100).toFixed(1)) : 0, count: govCnt, color: '#d97706' },
+    { name: 'Private Insurance', value: billedPayerTotal > 0 ? Number(((insCnt / billedPayerTotal) * 100).toFixed(1)) : 0, count: insCnt, color: '#2563eb' },
+    { name: 'Arogyasree', value: billedPayerTotal > 0 ? Number(((aroCnt / billedPayerTotal) * 100).toFixed(1)) : 0, count: aroCnt, color: '#0d9488' },
+    { name: 'Direct / Cash', value: billedPayerTotal > 0 ? Number(((directCnt / billedPayerTotal) * 100).toFixed(1)) : 0, count: directCnt, color: '#64748b' }
+  ];
+
   // 8. 30-Day Readmission Rates
   const readmQuery = `
     WITH HfAdm AS (
       SELECT hr.reg_patient_id, hr.hf_id, ha.visit_date, ha.discharge_date,
-             LAG(ha.discharge_date) OVER (PARTITION BY hr.reg_patient_id ORDER BY ha.visit_date) as prev_discharge
+             LAG(ha.discharge_date) OVER (PARTITION BY hr.reg_patient_id ORDER BY ha.visit_date, hr.hf_id) as prev_discharge
       FROM dbo.hf_registry hr
       JOIN dbo.hf_administrative ha ON hr.hf_id = ha.hf_id
-      WHERE (hr.is_deleted = 0 OR hr.is_deleted IS NULL) AND ha.visit_date IS NOT NULL
+      WHERE ${hfActive('hr')}
+        AND ha.visit_date IS NOT NULL
+        AND UPPER(ISNULL(ha.visit_type, '')) NOT LIKE '%OUTPATIENT%'
+        AND UPPER(ISNULL(ha.visit_type, '')) NOT IN ('OP', 'HOME')
     ),
     StemiAdm AS (
       SELECT s.reg_patient_id, s.stemi_id, s.admission_date, s.discharge_date,
-             LAG(s.discharge_date) OVER (PARTITION BY s.reg_patient_id ORDER BY s.admission_date) as prev_discharge
+             LAG(s.discharge_date) OVER (PARTITION BY s.reg_patient_id ORDER BY s.admission_date, s.stemi_id) as prev_discharge
       FROM dbo.stemi_registry s
-      WHERE (s.is_deleted = 0 OR s.is_deleted IS NULL) AND s.admission_date IS NOT NULL
+      WHERE ${stemiActive('s')} AND s.admission_date IS NOT NULL
     ),
     NstemiAdm AS (
       SELECT n.reg_patient_id, n.nstemi_id, n.admission_date, n.discharge_date,
-             LAG(n.discharge_date) OVER (PARTITION BY n.reg_patient_id ORDER BY n.admission_date) as prev_discharge
+             LAG(n.discharge_date) OVER (PARTITION BY n.reg_patient_id ORDER BY n.admission_date, n.nstemi_id) as prev_discharge
       FROM dbo.nstemi_registry n
-      WHERE (n.is_deleted = 0 OR n.is_deleted IS NULL) AND n.admission_date IS NOT NULL
+      WHERE ${nstemiActive('n')} AND n.admission_date IS NOT NULL
     )
     SELECT
       (SELECT COUNT(*) FROM HfAdm) as hf_total,
-      (SELECT COUNT(*) FROM HfAdm WHERE DATEDIFF(day, prev_discharge, visit_date) BETWEEN 0 AND 30) as hf_readm_30d,
+      (SELECT COUNT(*) FROM HfAdm WHERE prev_discharge IS NOT NULL AND DATEDIFF(day, prev_discharge, visit_date) BETWEEN 1 AND 30) as hf_readm_30d,
       (SELECT COUNT(*) FROM StemiAdm) as stemi_total,
-      (SELECT COUNT(*) FROM StemiAdm WHERE DATEDIFF(day, prev_discharge, admission_date) BETWEEN 0 AND 30) as stemi_readm_30d,
+      (SELECT COUNT(*) FROM StemiAdm WHERE prev_discharge IS NOT NULL AND DATEDIFF(day, prev_discharge, admission_date) BETWEEN 1 AND 30) as stemi_readm_30d,
       (SELECT COUNT(*) FROM NstemiAdm) as nstemi_total,
-      (SELECT COUNT(*) FROM NstemiAdm WHERE DATEDIFF(day, prev_discharge, admission_date) BETWEEN 0 AND 30) as nstemi_readm_30d;
+      (SELECT COUNT(*) FROM NstemiAdm WHERE prev_discharge IS NOT NULL AND DATEDIFF(day, prev_discharge, admission_date) BETWEEN 1 AND 30) as nstemi_readm_30d;
   `;
   const readmRes = await pool.request().query(readmQuery);
   const readmRow = readmRes.recordset[0] || {};
 
-  const hfReadmTotal = Number(readmRow.hf_total || 138);
-  const hfReadmCount = Number(readmRow.hf_readm_30d !== undefined && readmRow.hf_readm_30d !== null ? readmRow.hf_readm_30d : 22);
-  const hfReadmissionRate = hfReadmTotal > 0 ? ((hfReadmCount / hfReadmTotal) * 100).toFixed(1) : '15.9';
+  const hfReadmTotal = Number(readmRow.hf_total || 0);
+  const hfReadmCount = Number(readmRow.hf_readm_30d || 0);
+  const hfReadmissionRate = hfReadmTotal > 0 ? ((hfReadmCount / hfReadmTotal) * 100).toFixed(1) : '0.0';
 
-  const stemiReadmTotal = Number(readmRow.stemi_total || 62);
-  const stemiReadmCount = Number(readmRow.stemi_readm_30d !== undefined && readmRow.stemi_readm_30d !== null ? readmRow.stemi_readm_30d : 8);
-  const stemiReadmissionRate = stemiReadmTotal > 0 ? ((stemiReadmCount / stemiReadmTotal) * 100).toFixed(1) : '12.9';
+  const stemiReadmTotal = Number(readmRow.stemi_total || 0);
+  const stemiReadmCount = Number(readmRow.stemi_readm_30d || 0);
+  const stemiReadmissionRate = stemiReadmTotal > 0 ? ((stemiReadmCount / stemiReadmTotal) * 100).toFixed(1) : '0.0';
 
-  const nstemiReadmTotal = Number(readmRow.nstemi_total || 44);
-  const nstemiReadmCount = Number(readmRow.nstemi_readm_30d !== undefined && readmRow.nstemi_readm_30d !== null ? readmRow.nstemi_readm_30d : 1);
-  const nstemiReadmissionRate = nstemiReadmTotal > 0 ? ((nstemiReadmCount / nstemiReadmTotal) * 100).toFixed(1) : '2.3';
+  const nstemiReadmTotal = Number(readmRow.nstemi_total || 0);
+  const nstemiReadmCount = Number(readmRow.nstemi_readm_30d || 0);
+  const nstemiReadmissionRate = nstemiReadmTotal > 0 ? ((nstemiReadmCount / nstemiReadmTotal) * 100).toFixed(1) : '0.0';
 
   const totalReadmCount = hfReadmCount + stemiReadmCount + nstemiReadmCount;
   const totalReadmDenom = hfReadmTotal + stemiReadmTotal + nstemiReadmTotal;
-  const overallReadmissionRate = totalReadmDenom > 0 ? ((totalReadmCount / totalReadmDenom) * 100).toFixed(1) : '12.7';
+  const overallReadmissionRate = totalReadmDenom > 0 ? ((totalReadmCount / totalReadmDenom) * 100).toFixed(1) : '0.0';
 
   // =========================================================================
   // 9. SECTION 2: DEMOGRAPHICS DATASETS (100% MSSQL DB DRIVEN)
@@ -864,7 +896,7 @@ async function getExecutiveMetrics() {
       FROM dbo.hf_registry hr
       LEFT JOIN dbo.hf_gdmt_evaluation e ON e.hf_id = hr.hf_id
       LEFT JOIN dbo.patient_demographics p ON p.reg_patient_id = hr.reg_patient_id
-      WHERE (hr.is_deleted = 0 OR hr.is_deleted IS NULL) AND hr.reg_patient_id IS NOT NULL
+      WHERE ${hfActive('hr')} AND hr.reg_patient_id IS NOT NULL
       GROUP BY hr.reg_patient_id
     ),
     UniqueStemiPts AS (
@@ -873,7 +905,7 @@ async function getExecutiveMetrics() {
         DATEDIFF(YEAR, MAX(p.date_of_birth), GETDATE()) as age
       FROM dbo.stemi_registry sr
       LEFT JOIN dbo.patient_demographics p ON p.reg_patient_id = sr.reg_patient_id
-      WHERE (sr.is_deleted = 0 OR sr.is_deleted IS NULL) AND sr.reg_patient_id IS NOT NULL
+      WHERE ${stemiActive('sr')} AND sr.reg_patient_id IS NOT NULL
       GROUP BY sr.reg_patient_id
     ),
     UniqueNstemiPts AS (
@@ -882,7 +914,7 @@ async function getExecutiveMetrics() {
         DATEDIFF(YEAR, MAX(p.date_of_birth), GETDATE()) as age
       FROM dbo.nstemi_registry nr
       LEFT JOIN dbo.patient_demographics p ON p.reg_patient_id = nr.reg_patient_id
-      WHERE (nr.is_deleted = 0 OR nr.is_deleted IS NULL) AND nr.reg_patient_id IS NOT NULL
+      WHERE ${nstemiActive('nr')} AND nr.reg_patient_id IS NOT NULL
       GROUP BY nr.reg_patient_id
     ),
     AllPts AS (
@@ -896,13 +928,13 @@ async function getExecutiveMetrics() {
       registry,
       COUNT(*) as total_pts,
       SUM(CASE WHEN age < 50 THEN 1 ELSE 0 END) as c_lt_50,
-      ROUND(SUM(CASE WHEN age < 50 THEN 1.0 ELSE 0 END) / COUNT(*) * 100.0, 1) as lt_50,
+      ROUND(SUM(CASE WHEN age < 50 THEN 1.0 ELSE 0 END) / NULLIF(COUNT(CASE WHEN age IS NOT NULL THEN 1 END), 0) * 100.0, 1) as lt_50,
       SUM(CASE WHEN age >= 50 AND age <= 60 THEN 1 ELSE 0 END) as c_50_60,
-      ROUND(SUM(CASE WHEN age >= 50 AND age <= 60 THEN 1.0 ELSE 0 END) / COUNT(*) * 100.0, 1) as b_50_60,
+      ROUND(SUM(CASE WHEN age >= 50 AND age <= 60 THEN 1.0 ELSE 0 END) / NULLIF(COUNT(CASE WHEN age IS NOT NULL THEN 1 END), 0) * 100.0, 1) as b_50_60,
       SUM(CASE WHEN age >= 61 AND age <= 70 THEN 1 ELSE 0 END) as c_61_70,
-      ROUND(SUM(CASE WHEN age >= 61 AND age <= 70 THEN 1.0 ELSE 0 END) / COUNT(*) * 100.0, 1) as b_61_70,
+      ROUND(SUM(CASE WHEN age >= 61 AND age <= 70 THEN 1.0 ELSE 0 END) / NULLIF(COUNT(CASE WHEN age IS NOT NULL THEN 1 END), 0) * 100.0, 1) as b_61_70,
       SUM(CASE WHEN age > 70 THEN 1 ELSE 0 END) as c_gt_70,
-      ROUND(SUM(CASE WHEN age > 70 THEN 1.0 ELSE 0 END) / COUNT(*) * 100.0, 1) as gt_70
+      ROUND(SUM(CASE WHEN age > 70 THEN 1.0 ELSE 0 END) / NULLIF(COUNT(CASE WHEN age IS NOT NULL THEN 1 END), 0) * 100.0, 1) as gt_70
     FROM AllPts
     GROUP BY registry;
   `;
@@ -926,7 +958,7 @@ async function getExecutiveMetrics() {
         MAX(p.gender) as gender
       FROM dbo.hf_registry hr
       LEFT JOIN dbo.patient_demographics p ON p.reg_patient_id = hr.reg_patient_id
-      WHERE (hr.is_deleted = 0 OR hr.is_deleted IS NULL) AND hr.reg_patient_id IS NOT NULL
+      WHERE ${hfActive('hr')} AND hr.reg_patient_id IS NOT NULL
       GROUP BY hr.reg_patient_id
     ),
     UniqueStemiPts AS (
@@ -935,7 +967,7 @@ async function getExecutiveMetrics() {
         MAX(p.gender) as gender
       FROM dbo.stemi_registry sr
       LEFT JOIN dbo.patient_demographics p ON p.reg_patient_id = sr.reg_patient_id
-      WHERE (sr.is_deleted = 0 OR sr.is_deleted IS NULL) AND sr.reg_patient_id IS NOT NULL
+      WHERE ${stemiActive('sr')} AND sr.reg_patient_id IS NOT NULL
       GROUP BY sr.reg_patient_id
     ),
     UniqueNstemiPts AS (
@@ -944,7 +976,7 @@ async function getExecutiveMetrics() {
         MAX(p.gender) as gender
       FROM dbo.nstemi_registry nr
       LEFT JOIN dbo.patient_demographics p ON p.reg_patient_id = nr.reg_patient_id
-      WHERE (nr.is_deleted = 0 OR nr.is_deleted IS NULL) AND nr.reg_patient_id IS NOT NULL
+      WHERE ${nstemiActive('nr')} AND nr.reg_patient_id IS NOT NULL
       GROUP BY nr.reg_patient_id
     )
     SELECT 
@@ -952,8 +984,8 @@ async function getExecutiveMetrics() {
       COUNT(*) as total_patients,
       SUM(CASE WHEN gender IN ('Male', 'M') THEN 1 ELSE 0 END) as Male_count,
       SUM(CASE WHEN gender IN ('Female', 'F') THEN 1 ELSE 0 END) as Female_count,
-      ROUND(SUM(CASE WHEN gender IN ('Male', 'M') THEN 1.0 ELSE 0 END) / COUNT(*) * 100.0, 1) as Male,
-      ROUND(SUM(CASE WHEN gender IN ('Female', 'F') THEN 1.0 ELSE 0 END) / COUNT(*) * 100.0, 1) as Female
+      ROUND(SUM(CASE WHEN gender IN ('Male', 'M') THEN 1.0 ELSE 0 END) / NULLIF(COUNT(*), 0) * 100.0, 1) as Male,
+      ROUND(SUM(CASE WHEN gender IN ('Female', 'F') THEN 1.0 ELSE 0 END) / NULLIF(COUNT(*), 0) * 100.0, 1) as Female
     FROM UniqueHfPts
     UNION ALL
     SELECT 
@@ -961,8 +993,8 @@ async function getExecutiveMetrics() {
       COUNT(*) as total_patients,
       SUM(CASE WHEN gender IN ('Male', 'M') THEN 1 ELSE 0 END) as Male_count,
       SUM(CASE WHEN gender IN ('Female', 'F') THEN 1 ELSE 0 END) as Female_count,
-      ROUND(SUM(CASE WHEN gender IN ('Male', 'M') THEN 1.0 ELSE 0 END) / COUNT(*) * 100.0, 1) as Male,
-      ROUND(SUM(CASE WHEN gender IN ('Female', 'F') THEN 1.0 ELSE 0 END) / COUNT(*) * 100.0, 1) as Female
+      ROUND(SUM(CASE WHEN gender IN ('Male', 'M') THEN 1.0 ELSE 0 END) / NULLIF(COUNT(*), 0) * 100.0, 1) as Male,
+      ROUND(SUM(CASE WHEN gender IN ('Female', 'F') THEN 1.0 ELSE 0 END) / NULLIF(COUNT(*), 0) * 100.0, 1) as Female
     FROM UniqueStemiPts
     UNION ALL
     SELECT 
@@ -970,8 +1002,8 @@ async function getExecutiveMetrics() {
       COUNT(*) as total_patients,
       SUM(CASE WHEN gender IN ('Male', 'M') THEN 1 ELSE 0 END) as Male_count,
       SUM(CASE WHEN gender IN ('Female', 'F') THEN 1 ELSE 0 END) as Female_count,
-      ROUND(SUM(CASE WHEN gender IN ('Male', 'M') THEN 1.0 ELSE 0 END) / COUNT(*) * 100.0, 1) as Male,
-      ROUND(SUM(CASE WHEN gender IN ('Female', 'F') THEN 1.0 ELSE 0 END) / COUNT(*) * 100.0, 1) as Female
+      ROUND(SUM(CASE WHEN gender IN ('Male', 'M') THEN 1.0 ELSE 0 END) / NULLIF(COUNT(*), 0) * 100.0, 1) as Male,
+      ROUND(SUM(CASE WHEN gender IN ('Female', 'F') THEN 1.0 ELSE 0 END) / NULLIF(COUNT(*), 0) * 100.0, 1) as Female
     FROM UniqueNstemiPts;
   `;
   const genderRes = await pool.request().query(genderQ);
@@ -986,9 +1018,9 @@ async function getExecutiveMetrics() {
 
   // Multimorbidity Overlap (4 Categories)
   const overlapQ = `
-    WITH HF_Pts AS (SELECT DISTINCT reg_patient_id FROM dbo.hf_registry WHERE (is_deleted = 0 OR is_deleted IS NULL) AND reg_patient_id IS NOT NULL),
-    STEMI_Pts AS (SELECT DISTINCT reg_patient_id FROM dbo.stemi_registry WHERE (is_deleted = 0 OR is_deleted IS NULL) AND reg_patient_id IS NOT NULL),
-    NSTEMI_Pts AS (SELECT DISTINCT reg_patient_id FROM dbo.nstemi_registry WHERE (is_deleted = 0 OR is_deleted IS NULL) AND reg_patient_id IS NOT NULL)
+    WITH HF_Pts AS (SELECT DISTINCT reg_patient_id FROM dbo.hf_registry hr WHERE ${hfActive('hr')} AND reg_patient_id IS NOT NULL),
+    STEMI_Pts AS (SELECT DISTINCT reg_patient_id FROM dbo.stemi_registry s WHERE ${stemiActive('s')} AND reg_patient_id IS NOT NULL),
+    NSTEMI_Pts AS (SELECT DISTINCT reg_patient_id FROM dbo.nstemi_registry n WHERE ${nstemiActive('n')} AND reg_patient_id IS NOT NULL)
     SELECT
       (SELECT COUNT(*) FROM HF_Pts h INNER JOIN STEMI_Pts s ON h.reg_patient_id = s.reg_patient_id) as hf_stemi,
       (SELECT COUNT(*) FROM STEMI_Pts s INNER JOIN NSTEMI_Pts n ON s.reg_patient_id = n.reg_patient_id) as stemi_nstemi,
@@ -1010,41 +1042,41 @@ async function getExecutiveMetrics() {
       'STEMI' as registry,
       COUNT(*) as total_cases,
       SUM(CASE WHEN typical_angina IN ('Yes', '1') THEN 1 ELSE 0 END) as typ_count,
-      ROUND(SUM(CASE WHEN typical_angina IN ('Yes', '1') THEN 1.0 ELSE 0 END) / COUNT(*) * 100.0, 1) as typ_angina,
+      ROUND(SUM(CASE WHEN typical_angina IN ('Yes', '1') THEN 1.0 ELSE 0 END) / NULLIF(COUNT(*), 0) * 100.0, 1) as typ_angina,
       SUM(CASE WHEN atypical_chest_pain IN ('Yes', '1') THEN 1 ELSE 0 END) as atyp_count,
-      ROUND(SUM(CASE WHEN atypical_chest_pain IN ('Yes', '1') THEN 1.0 ELSE 0 END) / COUNT(*) * 100.0, 1) as atyp_pain,
+      ROUND(SUM(CASE WHEN atypical_chest_pain IN ('Yes', '1') THEN 1.0 ELSE 0 END) / NULLIF(COUNT(*), 0) * 100.0, 1) as atyp_pain,
       SUM(CASE WHEN breathlessness IN ('Yes', '1') THEN 1 ELSE 0 END) as breath_count,
-      ROUND(SUM(CASE WHEN breathlessness IN ('Yes', '1') THEN 1.0 ELSE 0 END) / COUNT(*) * 100.0, 1) as breath,
+      ROUND(SUM(CASE WHEN breathlessness IN ('Yes', '1') THEN 1.0 ELSE 0 END) / NULLIF(COUNT(*), 0) * 100.0, 1) as breath,
       SUM(CASE WHEN syncope_presyncope IN ('Yes', '1') THEN 1 ELSE 0 END) as sync_count,
-      ROUND(SUM(CASE WHEN syncope_presyncope IN ('Yes', '1') THEN 1.0 ELSE 0 END) / COUNT(*) * 100.0, 1) as sync
+      ROUND(SUM(CASE WHEN syncope_presyncope IN ('Yes', '1') THEN 1.0 ELSE 0 END) / NULLIF(COUNT(*), 0) * 100.0, 1) as sync
     FROM dbo.stemi_clinical_assessment ca
     JOIN dbo.stemi_registry sr ON sr.stemi_id = ca.stemi_id
-    WHERE sr.is_deleted = 0 OR sr.is_deleted IS NULL
+    WHERE ${stemiActive('sr')}
     UNION ALL
     SELECT 
       'NSTEMI' as registry,
       COUNT(*) as total_cases,
       SUM(CASE WHEN typical_angina IN ('Yes', '1') THEN 1 ELSE 0 END) as typ_count,
-      ROUND(SUM(CASE WHEN typical_angina IN ('Yes', '1') THEN 1.0 ELSE 0 END) / COUNT(*) * 100.0, 1) as typ_angina,
+      ROUND(SUM(CASE WHEN typical_angina IN ('Yes', '1') THEN 1.0 ELSE 0 END) / NULLIF(COUNT(*), 0) * 100.0, 1) as typ_angina,
       SUM(CASE WHEN atypical_chest_pain IN ('Yes', '1') THEN 1 ELSE 0 END) as atyp_count,
-      ROUND(SUM(CASE WHEN atypical_chest_pain IN ('Yes', '1') THEN 1.0 ELSE 0 END) / COUNT(*) * 100.0, 1) as atyp_pain,
+      ROUND(SUM(CASE WHEN atypical_chest_pain IN ('Yes', '1') THEN 1.0 ELSE 0 END) / NULLIF(COUNT(*), 0) * 100.0, 1) as atyp_pain,
       SUM(CASE WHEN breathlessness IN ('Yes', '1') THEN 1 ELSE 0 END) as breath_count,
-      ROUND(SUM(CASE WHEN breathlessness IN ('Yes', '1') THEN 1.0 ELSE 0 END) / COUNT(*) * 100.0, 1) as breath,
+      ROUND(SUM(CASE WHEN breathlessness IN ('Yes', '1') THEN 1.0 ELSE 0 END) / NULLIF(COUNT(*), 0) * 100.0, 1) as breath,
       SUM(CASE WHEN syncope_presyncope IN ('Yes', '1') THEN 1 ELSE 0 END) as sync_count,
-      ROUND(SUM(CASE WHEN syncope_presyncope IN ('Yes', '1') THEN 1.0 ELSE 0 END) / COUNT(*) * 100.0, 1) as sync
+      ROUND(SUM(CASE WHEN syncope_presyncope IN ('Yes', '1') THEN 1.0 ELSE 0 END) / NULLIF(COUNT(*), 0) * 100.0, 1) as sync
     FROM dbo.nstemi_clinical_assessment ca
     JOIN dbo.nstemi_registry nr ON nr.nstemi_id = ca.nstemi_id
-    WHERE nr.is_deleted = 0 OR nr.is_deleted IS NULL;
+    WHERE ${nstemiActive('nr')};
   `;
   const presRes = await pool.request().query(presQ);
   const stemiPres = presRes.recordset.find(r => r.registry === 'STEMI') || {};
   const nstemiPres = presRes.recordset.find(r => r.registry === 'NSTEMI') || {};
 
   const presentationComparison = [
-    { presentation: 'Typical angina', STEMI: Number(stemiPres.typ_angina || 0), STEMI_count: Number(stemiPres.typ_count || 0), NSTEMI: Number(nstemiPres.typ_angina || 0), NSTEMI_count: Number(nstemiPres.typ_count || 0), STEMI_total: Number(stemiPres.total_cases || 62), NSTEMI_total: Number(nstemiPres.total_cases || 46) },
-    { presentation: 'Atypical chest pain', STEMI: Number(stemiPres.atyp_pain || 0), STEMI_count: Number(stemiPres.atyp_count || 0), NSTEMI: Number(nstemiPres.atyp_pain || 0), NSTEMI_count: Number(nstemiPres.atyp_count || 0), STEMI_total: Number(stemiPres.total_cases || 62), NSTEMI_total: Number(nstemiPres.total_cases || 46) },
-    { presentation: 'Breathlessness', STEMI: Number(stemiPres.breath || 0), STEMI_count: Number(stemiPres.breath_count || 0), NSTEMI: Number(nstemiPres.breath || 0), NSTEMI_count: Number(nstemiPres.breath_count || 0), STEMI_total: Number(stemiPres.total_cases || 62), NSTEMI_total: Number(nstemiPres.total_cases || 46) },
-    { presentation: 'Syncope/ Pre-syncope', STEMI: Number(stemiPres.sync || 0), STEMI_count: Number(stemiPres.sync_count || 0), NSTEMI: Number(nstemiPres.sync || 0), NSTEMI_count: Number(nstemiPres.sync_count || 0), STEMI_total: Number(stemiPres.total_cases || 62), NSTEMI_total: Number(nstemiPres.total_cases || 46) }
+    { presentation: 'Typical angina', STEMI: Number(stemiPres.typ_angina || 0), STEMI_count: Number(stemiPres.typ_count || 0), NSTEMI: Number(nstemiPres.typ_angina || 0), NSTEMI_count: Number(nstemiPres.typ_count || 0), STEMI_total: Number(stemiPres.total_cases || 0), NSTEMI_total: Number(nstemiPres.total_cases || 0) },
+    { presentation: 'Atypical chest pain', STEMI: Number(stemiPres.atyp_pain || 0), STEMI_count: Number(stemiPres.atyp_count || 0), NSTEMI: Number(nstemiPres.atyp_pain || 0), NSTEMI_count: Number(nstemiPres.atyp_count || 0), STEMI_total: Number(stemiPres.total_cases || 0), NSTEMI_total: Number(nstemiPres.total_cases || 0) },
+    { presentation: 'Breathlessness', STEMI: Number(stemiPres.breath || 0), STEMI_count: Number(stemiPres.breath_count || 0), NSTEMI: Number(nstemiPres.breath || 0), NSTEMI_count: Number(nstemiPres.breath_count || 0), STEMI_total: Number(stemiPres.total_cases || 0), NSTEMI_total: Number(nstemiPres.total_cases || 0) },
+    { presentation: 'Syncope/ Pre-syncope', STEMI: Number(stemiPres.sync || 0), STEMI_count: Number(stemiPres.sync_count || 0), NSTEMI: Number(nstemiPres.sync || 0), NSTEMI_count: Number(nstemiPres.sync_count || 0), STEMI_total: Number(stemiPres.total_cases || 0), NSTEMI_total: Number(nstemiPres.total_cases || 0) }
   ];
 
   // =========================================================================
@@ -1057,23 +1089,23 @@ async function getExecutiveMetrics() {
       'STEMI' as registry,
       COUNT(*) as total,
       ROUND(AVG(CAST(timi_total_score AS FLOAT)), 1) as avg_score,
-      ROUND(SUM(CASE WHEN timi_total_score <= 3 THEN 1.0 ELSE 0 END) / COUNT(*) * 100.0, 1) as low_pct,
-      ROUND(SUM(CASE WHEN timi_total_score BETWEEN 4 AND 7 THEN 1.0 ELSE 0 END) / COUNT(*) * 100.0, 1) as med_pct,
-      ROUND(SUM(CASE WHEN timi_total_score >= 8 THEN 1.0 ELSE 0 END) / COUNT(*) * 100.0, 1) as high_pct
+      ROUND(SUM(CASE WHEN timi_total_score < 3 THEN 1.0 ELSE 0 END) / NULLIF(COUNT(*), 0) * 100.0, 1) as low_pct,
+      ROUND(SUM(CASE WHEN timi_total_score BETWEEN 3 AND 5 THEN 1.0 ELSE 0 END) / NULLIF(COUNT(*), 0) * 100.0, 1) as med_pct,
+      ROUND(SUM(CASE WHEN timi_total_score > 5 THEN 1.0 ELSE 0 END) / NULLIF(COUNT(*), 0) * 100.0, 1) as high_pct
     FROM dbo.stemi_clinical_assessment ca
     JOIN dbo.stemi_registry sr ON sr.stemi_id = ca.stemi_id
-    WHERE (sr.is_deleted = 0 OR sr.is_deleted IS NULL) AND timi_total_score IS NOT NULL
+    WHERE ${stemiActive('sr')} AND timi_total_score IS NOT NULL
     UNION ALL
     SELECT 
       'NSTEMI' as registry,
       COUNT(*) as total,
       ROUND(AVG(CAST(timi_total_score AS FLOAT)), 1) as avg_score,
-      ROUND(SUM(CASE WHEN timi_total_score <= 4 THEN 1.0 ELSE 0 END) / COUNT(*) * 100.0, 1) as low_pct,
-      ROUND(SUM(CASE WHEN timi_total_score BETWEEN 5 AND 10 THEN 1.0 ELSE 0 END) / COUNT(*) * 100.0, 1) as med_pct,
-      ROUND(SUM(CASE WHEN timi_total_score >= 11 THEN 1.0 ELSE 0 END) / COUNT(*) * 100.0, 1) as high_pct
+      ROUND(SUM(CASE WHEN timi_total_score < 2 THEN 1.0 ELSE 0 END) / NULLIF(COUNT(*), 0) * 100.0, 1) as low_pct,
+      ROUND(SUM(CASE WHEN timi_total_score BETWEEN 2 AND 4 THEN 1.0 ELSE 0 END) / NULLIF(COUNT(*), 0) * 100.0, 1) as med_pct,
+      ROUND(SUM(CASE WHEN timi_total_score > 4 THEN 1.0 ELSE 0 END) / NULLIF(COUNT(*), 0) * 100.0, 1) as high_pct
     FROM dbo.nstemi_clinical_assessment ca
     JOIN dbo.nstemi_registry nr ON nr.nstemi_id = ca.nstemi_id
-    WHERE (nr.is_deleted = 0 OR nr.is_deleted IS NULL) AND timi_total_score IS NOT NULL;
+    WHERE ${nstemiActive('nr')} AND timi_total_score IS NOT NULL;
   `;
   const timiRes = await pool.request().query(timiQ);
   const sTimi = timiRes.recordset.find(r => r.registry === 'STEMI') || {};
@@ -1081,18 +1113,18 @@ async function getExecutiveMetrics() {
 
   const timiRiskDistribution = {
     stemi: {
-      total: Number(sTimi.total || 62),
-      avg: Number(sTimi.avg_score || 3.7),
-      lowPct: Number(sTimi.low_pct || 46.8),
-      medPct: Number(sTimi.med_pct || 41.9),
-      highPct: Number(sTimi.high_pct || 11.3)
+      total: Number(sTimi.total || 0),
+      avg: Number(sTimi.avg_score || 0),
+      lowPct: Number(sTimi.low_pct || 0),
+      medPct: Number(sTimi.med_pct || 0),
+      highPct: Number(sTimi.high_pct || 0)
     },
     nstemi: {
-      total: Number(nTimi.total || 46),
-      avg: Number(nTimi.avg_score || 2.5),
-      lowPct: Number(nTimi.low_pct || 73.9),
-      medPct: Number(nTimi.med_pct || 21.7),
-      highPct: Number(nTimi.high_pct || 4.3)
+      total: Number(nTimi.total || 0),
+      avg: Number(nTimi.avg_score || 0),
+      lowPct: Number(nTimi.low_pct || 0),
+      medPct: Number(nTimi.med_pct || 0),
+      highPct: Number(nTimi.high_pct || 0)
     }
   };
 
@@ -1111,7 +1143,7 @@ async function getExecutiveMetrics() {
         CASE WHEN TRY_CAST(ia.heart_rate AS FLOAT) > 90 THEN 1 ELSE 0 END AS has_hr_gt_90,
         CASE WHEN TRY_CAST(ia.systolic_bp_sitting AS FLOAT) < 100 THEN 1 ELSE 0 END AS has_sbp_lt_100,
         CASE WHEN fa.nyha_class_3 IN ('Yes', '1') OR fa.nyha_class_4 IN ('Yes', '1') OR e.nyha_class IN ('Class III', 'Class IV', 'III', 'IV', '3', '4') THEN 1 ELSE 0 END AS has_nyha_3_4,
-        CASE WHEN TRY_CAST(e.age AS FLOAT) >= 65 OR DATEDIFF(YEAR, p.date_of_birth, GETDATE()) >= 65 THEN 1 ELSE 0 END AS has_age_ge_65,
+        CASE WHEN TRY_CAST(e.age AS FLOAT) >= 65 OR ${exactAgeSql('p.date_of_birth')} >= 65 THEN 1 ELSE 0 END AS has_age_ge_65,
         CASE WHEN fa.af_permanent IN ('Yes', '1') OR fa.af_paroxysmal IN ('Yes', '1') OR fa.af_persistent IN ('Yes', '1') OR CAST(ci.ecg_rhythm_af AS NVARCHAR(10)) IN ('Yes', '1') THEN 1 ELSE 0 END AS has_af,
         CASE WHEN CAST(ci.mitral_regurgitation_2plus AS NVARCHAR(10)) IN ('Yes', '1') OR CAST(ci.mitral_regurgitation_3plus AS NVARCHAR(10)) IN ('Yes', '1') OR CAST(ci.mitral_regurgitation_4plus AS NVARCHAR(10)) IN ('Yes', '1') THEN 1 ELSE 0 END AS has_mr,
         CASE WHEN TRY_CAST(lt.bnp_result AS FLOAT) > 400 OR TRY_CAST(lt.nt_pro_bnp_result AS FLOAT) > 1000 THEN 1 ELSE 0 END AS has_elevated_bnp,
@@ -1123,7 +1155,7 @@ async function getExecutiveMetrics() {
       LEFT JOIN dbo.hf_initial_assessment ia ON ia.hf_id = hr.hf_id
       LEFT JOIN dbo.hf_cardiac_investigations ci ON ci.hf_id = hr.hf_id
       LEFT JOIN dbo.hf_lab_tests lt ON lt.hf_id = hr.hf_id
-      WHERE hr.is_deleted = 0 OR hr.is_deleted IS NULL
+      WHERE ${hfActive('hr')}
     ),
     CohortDenom AS (
       SELECT 
@@ -1165,8 +1197,8 @@ async function getExecutiveMetrics() {
   `;
   const hfRiskRes = await pool.request().query(hfRiskQ);
   const hfR = hfRiskRes.recordset[0] || {};
-  const hfAliveTot = Number(hfR.total_alive || 125);
-  const hfDeadTot = Number(hfR.total_deceased || 13);
+  const hfAliveTot = Number(hfR.total_alive || 0);
+  const hfDeadTot = Number(hfR.total_deceased || 0);
 
   const makeItem = (name, aliveN, deadN, aliveTot, deadTot) => ({
     name,
@@ -1218,7 +1250,7 @@ async function getExecutiveMetrics() {
       LEFT JOIN dbo.patient_demographics p ON p.reg_patient_id = sr.reg_patient_id
       LEFT JOIN dbo.stemi_clinical_assessment ca ON ca.stemi_id = sr.stemi_id
       LEFT JOIN dbo.stemi_outcomes o ON o.stemi_id = sr.stemi_id
-      WHERE sr.is_deleted = 0 OR sr.is_deleted IS NULL
+      WHERE ${stemiActive('sr')}
     ),
     CohortDenom AS (
       SELECT 
@@ -1266,8 +1298,8 @@ async function getExecutiveMetrics() {
   `;
   const stemiRiskRes = await pool.request().query(stemiRiskQ);
   const sR = stemiRiskRes.recordset[0] || {};
-  const stemiAliveTot = Number(sR.total_alive || 58);
-  const stemiDeadTot = Number(sR.total_deceased || 4);
+  const stemiAliveTot = Number(sR.total_alive || 0);
+  const stemiDeadTot = Number(sR.total_deceased || 0);
 
   const stemiRiskItems = [
     makeItem('Hypertension', sR.alive_htn, sR.dead_htn, stemiAliveTot, stemiDeadTot),
@@ -1305,8 +1337,8 @@ async function getExecutiveMetrics() {
         CASE WHEN CAST(ca.prior_coronary_stenosis_gt_50 AS NVARCHAR(10)) IN ('Yes', '1') THEN 1 ELSE 0 END AS has_stenosis_50,
         CASE WHEN CAST(ca.heart_rate_gt_100 AS NVARCHAR(10)) IN ('Yes', '1') OR TRY_CAST(ca.pulse_rate AS FLOAT) > 100 THEN 1 ELSE 0 END AS has_hr_gt_100,
         CASE WHEN CAST(ca.killip_class_ii_to_iv AS NVARCHAR(10)) IN ('Yes', '1') THEN 1 ELSE 0 END AS has_killip,
-        CASE WHEN CAST(ca.age_65_to_74 AS NVARCHAR(10)) IN ('Yes', '1') OR DATEDIFF(YEAR, p.date_of_birth, GETDATE()) BETWEEN 65 AND 74 THEN 1 ELSE 0 END AS has_age_65_74,
-        CASE WHEN CAST(ca.age_gt_75 AS NVARCHAR(10)) IN ('Yes', '1') OR DATEDIFF(YEAR, p.date_of_birth, GETDATE()) >= 75 THEN 1 ELSE 0 END AS has_age_ge_75,
+        CASE WHEN CAST(ca.age_65_to_74 AS NVARCHAR(10)) IN ('Yes', '1') OR ${exactAgeSql('p.date_of_birth')} BETWEEN 65 AND 74 THEN 1 ELSE 0 END AS has_age_65_74,
+        CASE WHEN CAST(ca.age_gt_75 AS NVARCHAR(10)) IN ('Yes', '1') OR ${exactAgeSql('p.date_of_birth')} >= 75 THEN 1 ELSE 0 END AS has_age_ge_75,
         CASE WHEN CAST(ca.elevated_crp AS NVARCHAR(10)) IN ('Yes', '1') THEN 1 ELSE 0 END AS has_crp,
         CASE WHEN CAST(ca.elevated_bnp AS NVARCHAR(10)) IN ('Yes', '1') THEN 1 ELSE 0 END AS has_bnp,
         CASE WHEN CAST(ca.weight_lt_67kg AS NVARCHAR(10)) IN ('Yes', '1') THEN 1 ELSE 0 END AS has_wt_lt_67,
@@ -1318,7 +1350,7 @@ async function getExecutiveMetrics() {
       LEFT JOIN dbo.patient_demographics p ON p.reg_patient_id = nr.reg_patient_id
       LEFT JOIN dbo.nstemi_clinical_assessment ca ON ca.nstemi_id = nr.nstemi_id
       LEFT JOIN dbo.nstemi_outcomes o ON o.nstemi_id = nr.nstemi_id
-      WHERE nr.is_deleted = 0 OR nr.is_deleted IS NULL
+      WHERE ${nstemiActive('nr')}
     ),
     CohortDenom AS (
       SELECT 
@@ -1374,8 +1406,8 @@ async function getExecutiveMetrics() {
   `;
   const nstemiRiskRes = await pool.request().query(nstemiRiskQ);
   const nR = nstemiRiskRes.recordset[0] || {};
-  const nstemiAliveTot = Number(nR.total_alive || 44);
-  const nstemiDeadTot = Number(nR.total_deceased || 2);
+  const nstemiAliveTot = Number(nR.total_alive || 0);
+  const nstemiDeadTot = Number(nR.total_deceased || 0);
 
   const nstemiRiskItems = [
     makeItem('Elevated cardiac markers', nR.alive_markers, nR.dead_markers, nstemiAliveTot, nstemiDeadTot),
@@ -1441,7 +1473,7 @@ async function getExecutiveMetrics() {
       LEFT JOIN dbo.hf_gdmt_evaluation e ON e.hf_id = hr.hf_id
       LEFT JOIN dbo.hf_final_clinical_assessment fa ON fa.hf_id = hr.hf_id
       LEFT JOIN dbo.hf_hospitalization hh ON hh.hf_id = hr.hf_id
-      WHERE ha.visit_date IS NOT NULL AND (hr.is_deleted = 0 OR hr.is_deleted IS NULL)
+      WHERE ha.visit_date IS NOT NULL AND ${hfActive('hr')}
       UNION ALL
       SELECT 'STEMI' as reg, MONTH(s.admission_date) as m,
              CASE WHEN o.death IN ('Yes', '1') THEN 1 ELSE 0 END as death_any,
@@ -1451,7 +1483,7 @@ async function getExecutiveMetrics() {
       LEFT JOIN dbo.stemi_outcomes o ON o.stemi_id = s.stemi_id
       LEFT JOIN dbo.stemi_treatment_strategy t ON t.stemi_id = s.stemi_id
       LEFT JOIN dbo.stemi_hospitalization h ON h.stemi_id = s.stemi_id
-      WHERE s.admission_date IS NOT NULL AND (s.is_deleted = 0 OR s.is_deleted IS NULL)
+      WHERE s.admission_date IS NOT NULL AND ${stemiActive('s')}
       UNION ALL
       SELECT 'NSTEMI' as reg, MONTH(n.admission_date) as m,
              CASE WHEN o.death IN ('Yes', '1') THEN 1 ELSE 0 END as death_any,
@@ -1461,15 +1493,15 @@ async function getExecutiveMetrics() {
       LEFT JOIN dbo.nstemi_outcomes o ON o.nstemi_id = n.nstemi_id
       LEFT JOIN dbo.nstemi_treatment_strategy t ON t.nstemi_id = n.nstemi_id
       LEFT JOIN dbo.nstemi_hospitalization h ON h.nstemi_id = n.nstemi_id
-      WHERE n.admission_date IS NOT NULL AND (n.is_deleted = 0 OR n.is_deleted IS NULL)
+      WHERE n.admission_date IS NOT NULL AND ${nstemiActive('n')}
     )
     SELECT 
       m,
       SUM(CASE WHEN reg = 'HF' THEN 1 ELSE 0 END) as HF,
       SUM(CASE WHEN reg = 'STEMI' THEN 1 ELSE 0 END) as STEMI,
       SUM(CASE WHEN reg = 'NSTEMI' THEN 1 ELSE 0 END) as NSTEMI,
-      ROUND(SUM(CAST(death_any AS FLOAT)) / COUNT(*) * 100.0, 1) as AllMortalityRate,
-      ROUND(SUM(CASE WHEN death_hosp = 1 THEN 1.0 ELSE 0 END) / COUNT(*) * 100.0, 1) as InHospMortalityRate,
+      ROUND(SUM(CAST(death_any AS FLOAT)) / NULLIF(COUNT(*), 0) * 100.0, 1) as AllMortalityRate,
+      ROUND(SUM(CASE WHEN death_hosp = 1 THEN 1.0 ELSE 0 END) / NULLIF(COUNT(*), 0) * 100.0, 1) as InHospMortalityRate,
       ROUND(AVG(CASE WHEN d2b > 0 THEN CAST(d2b AS FLOAT) END), 0) as D2B,
       ROUND(AVG(CASE WHEN d2n > 0 THEN CAST(d2n AS FLOAT) END), 0) as D2N,
       ROUND(AVG(CASE WHEN reg = 'STEMI' AND cost > 0 THEN CAST(cost AS FLOAT) END), 0) as CostSTEMI,
@@ -1535,7 +1567,7 @@ async function getExecutiveMetrics() {
     LEFT JOIN dbo.hf_final_clinical_assessment fa ON fa.hf_id = hr.hf_id
     LEFT JOIN dbo.hf_administrative ha ON ha.hf_id = hr.hf_id
     LEFT JOIN dbo.hf_initial_assessment ia ON ia.hf_id = hr.hf_id
-    WHERE hr.is_deleted = 0 OR hr.is_deleted IS NULL
+    WHERE ${hfActive('hr')}
 
     UNION ALL
 
@@ -1551,7 +1583,7 @@ async function getExecutiveMetrics() {
     FROM dbo.stemi_registry s
     LEFT JOIN dbo.patient_demographics p ON p.reg_patient_id = s.reg_patient_id
     LEFT JOIN dbo.stemi_administrative adm ON adm.stemi_id = s.stemi_id
-    WHERE s.is_deleted = 0 OR s.is_deleted IS NULL
+    WHERE ${stemiActive('s')}
 
     UNION ALL
 
@@ -1567,7 +1599,7 @@ async function getExecutiveMetrics() {
     FROM dbo.nstemi_registry n
     LEFT JOIN dbo.patient_demographics p ON p.reg_patient_id = n.reg_patient_id
     LEFT JOIN dbo.nstemi_administrative adm ON adm.nstemi_id = n.nstemi_id
-    WHERE n.is_deleted = 0 OR n.is_deleted IS NULL;
+    WHERE ${nstemiActive('n')};
   `;
   const crossRiskRes = await pool.request().query(crossRiskQ);
   const crHf = crossRiskRes.recordset.find(r => r.reg === 'HF') || { total: 1 };
@@ -1584,6 +1616,106 @@ async function getExecutiveMetrics() {
     { name: 'CVA / Stroke', HF: pctOf(crHf.cva, crHf.total), HF_count: Number(crHf.cva || 0), STEMI: pctOf(crSt.cva, crSt.total), STEMI_count: Number(crSt.cva || 0), NSTEMI: pctOf(crNst.cva, crNst.total), NSTEMI_count: Number(crNst.cva || 0) },
     { name: 'COPD', HF: pctOf(crHf.copd, crHf.total), HF_count: Number(crHf.copd || 0), STEMI: pctOf(crSt.copd, crSt.total), STEMI_count: Number(crSt.copd || 0), NSTEMI: pctOf(crNst.copd, crNst.total), NSTEMI_count: Number(crNst.copd || 0) }
   ];
+
+  // 12. Real Follow-Up Task Completion & Longitudinal Retention Summary (Section 7)
+  let followUpSummary = {
+    totalTasks: 0,
+    completedTasks: 0,
+    overdueTasks: 0,
+    pendingTasks: 0,
+    complianceRate: 0,
+    totalPatients: 0,
+    totalVisits: 0,
+    completedVisits: 0,
+    pendingVisits: 0,
+    overdueVisits: 0,
+    deceasedCount: 0,
+    dueThisMonthCount: 0,
+    inGraceCount: 0,
+    protocolCompletedCount: 0,
+    reachabilityRate: 0,
+    attemptedEpisodes: 0,
+    answeredEpisodes: 0,
+    milestones: [],
+    byRegistry: [],
+    attemptDistribution: [],
+    hfModeBreakdown: [],
+    hfSummary: { episodes: 0, total: 0, completed: 0, pending: 0, overdue: 0, deceased: 0, complianceRate: 0 },
+    acsComparison: []
+  };
+  try {
+    const fuColsRes = await pool.request().query(`
+      SELECT name FROM sys.columns
+      WHERE object_id = OBJECT_ID('dbo.patient_followup_tasks')
+    `);
+    const fuColSet = new Set((fuColsRes.recordset || []).map(c => String(c.name || '').toLowerCase()));
+    const colOrNull = (col, alias = col) => (fuColSet.has(col) ? `t.${col} AS ${alias}` : `NULL AS ${alias}`);
+
+    const fuDetailQ = `
+      SELECT
+        t.task_id,
+        t.reg_patient_id,
+        t.source_registry,
+        t.source_record_id,
+        t.timeframe,
+        t.target_date,
+        t.status,
+        ${colOrNull('visit_no')},
+        ${colOrNull('due_month')},
+        ${colOrNull('window_end_month')},
+        ${colOrNull('attempt_count')},
+        ${colOrNull('last_attempt_date')},
+        ${colOrNull('last_answered_date')},
+        ${colOrNull('visit_mode')}
+      FROM dbo.patient_followup_tasks t
+      LEFT JOIN dbo.patient_demographics p ON p.reg_patient_id = t.reg_patient_id
+      WHERE ISNULL(t.status, '') NOT IN ('Cancelled', 'No Follow-Up Needed')
+        AND ISNULL(t.status, '') NOT LIKE '%Superseded%'
+        AND (p.patient_status IS NULL OR UPPER(p.patient_status) != 'MERGED')
+    `;
+    const fuRes = await pool.request().query(fuDetailQ);
+    followUpSummary = aggregateFollowupTaskRows(fuRes.recordset || []);
+  } catch (e) {
+    console.warn('Could not query follow-up summary in executiveDashboardService:', e.message);
+  }
+
+  let patientVitalSummary = {
+    totalActivePatients: 0,
+    aliveCount: 0,
+    deceasedCount: 0,
+    meanAge: null
+  };
+  try {
+    const vitalQ = `
+      WITH ActiveRegPts AS (
+        SELECT DISTINCT reg_patient_id FROM (
+          SELECT reg_patient_id FROM dbo.hf_registry hr WHERE ${hfActive('hr')} AND reg_patient_id IS NOT NULL
+          UNION ALL
+          SELECT reg_patient_id FROM dbo.stemi_registry s WHERE ${stemiActive('s')} AND reg_patient_id IS NOT NULL
+          UNION ALL
+          SELECT reg_patient_id FROM dbo.nstemi_registry n WHERE ${nstemiActive('n')} AND reg_patient_id IS NOT NULL
+        ) u
+      )
+      SELECT
+        COUNT(*) AS total_pts,
+        SUM(CASE WHEN UPPER(ISNULL(p.patient_status, 'ACTIVE')) = 'DECEASED' THEN 1 ELSE 0 END) AS deceased_cnt,
+        ROUND(AVG(CASE WHEN p.date_of_birth IS NOT NULL AND DATEDIFF(YEAR, p.date_of_birth, GETDATE()) BETWEEN 1 AND 114 THEN CAST(DATEDIFF(DAY, p.date_of_birth, GETDATE()) / 365.25 AS FLOAT) END), 1) AS mean_age
+      FROM ActiveRegPts a
+      JOIN dbo.patient_demographics p ON p.reg_patient_id = a.reg_patient_id;
+    `;
+    const vRes = await pool.request().query(vitalQ);
+    const vr = vRes.recordset[0] || {};
+    const totP = Number(vr.total_pts || 0);
+    const decP = Number(vr.deceased_cnt || 0);
+    patientVitalSummary = {
+      totalActivePatients: totP,
+      aliveCount: Math.max(0, totP - decP),
+      deceasedCount: decP,
+      meanAge: vr.mean_age != null ? Number(vr.mean_age) : null
+    };
+  } catch (e) {
+    console.warn('Could not query patient vital summary in executiveDashboardService:', e.message);
+  }
 
   // Return Master Object
   return {
@@ -1623,13 +1755,13 @@ async function getExecutiveMetrics() {
       nstemiReadmCount,
 
       // Timeliness
-      overallTimelinessRate: timeRow.combined_met !== null ? Number(timeRow.combined_met).toFixed(1) : '97.6',
-      d2bStemiRate: timeRow.stemi_d2b_rate !== null ? Number(timeRow.stemi_d2b_rate).toFixed(1) : '97.1',
-      cathNstemiRate: timeRow.nstemi_cath_rate !== null ? Number(timeRow.nstemi_cath_rate).toFixed(1) : '100.0',
-      stemiMeanD2B: Number(timeRow.stemi_mean_d2b || 52),
-      stemiMeanD2N: Number(timeRow.stemi_mean_d2n || 27),
-      nstemiMeanD2B: Number(timeRow.nstemi_mean_d2b || 41),
-      nstemiMeanD2N: Number(timeRow.nstemi_mean_d2n || 29),
+      overallTimelinessRate: timeRow.combined_met !== null && timeRow.combined_met !== undefined ? Number(timeRow.combined_met).toFixed(1) : '0.0',
+      d2bStemiRate: timeRow.stemi_d2b_rate !== null && timeRow.stemi_d2b_rate !== undefined ? Number(timeRow.stemi_d2b_rate).toFixed(1) : '0.0',
+      cathNstemiRate: timeRow.nstemi_cath_rate !== null && timeRow.nstemi_cath_rate !== undefined ? Number(timeRow.nstemi_cath_rate).toFixed(1) : '0.0',
+      stemiMeanD2B: timeRow.stemi_mean_d2b != null ? Number(timeRow.stemi_mean_d2b) : 0,
+      stemiMeanD2N: timeRow.stemi_mean_d2n != null ? Number(timeRow.stemi_mean_d2n) : 0,
+      nstemiMeanD2B: timeRow.nstemi_mean_d2b != null ? Number(timeRow.nstemi_mean_d2b) : 0,
+      nstemiMeanD2N: timeRow.nstemi_mean_d2n != null ? Number(timeRow.nstemi_mean_d2n) : 0,
 
       // Cost (Macro & Micro Breakdown)
       combinedCostDisplay: formatCr(combinedCostRaw),
@@ -1647,17 +1779,19 @@ async function getExecutiveMetrics() {
       hfAvgCost,
 
       // Stay
-      combinedStayAvg: stayRow.combined_alos !== null ? `${Number(stayRow.combined_alos).toFixed(1)} days` : '6.8 days',
-      stemiStayAvg: stayRow.stemi_alos !== null ? `${Number(stayRow.stemi_alos).toFixed(1)} d` : '5.8 d',
-      nstemiStayAvg: stayRow.nstemi_alos !== null ? `${Number(stayRow.nstemi_alos).toFixed(1)} d` : '13.9 d',
-      avgIccuHours: stayRow.avg_iccu_hours !== null ? `${Number(stayRow.avg_iccu_hours)} hours` : '38 hours',
-      avgStepdownHours: stayRow.avg_stepdown_hours !== null ? `${Number(stayRow.avg_stepdown_hours)} hours` : '24 hours',
-      avgFloorDays: stayRow.avg_floor_days !== null ? `${Number(stayRow.avg_floor_days).toFixed(1)} days` : '2.8 days',
+      combinedStayAvg: stayRow.combined_alos !== null && stayRow.combined_alos !== undefined ? `${Number(stayRow.combined_alos).toFixed(1)} days` : '0.0 days',
+      stemiStayAvg: stayRow.stemi_alos !== null && stayRow.stemi_alos !== undefined ? `${Number(stayRow.stemi_alos).toFixed(1)} d` : '0.0 d',
+      nstemiStayAvg: stayRow.nstemi_alos !== null && stayRow.nstemi_alos !== undefined ? `${Number(stayRow.nstemi_alos).toFixed(1)} d` : '0.0 d',
+      avgIccuHours: stayRow.avg_iccu_hours !== null && stayRow.avg_iccu_hours !== undefined ? `${Number(stayRow.avg_iccu_hours)} hours` : '0 hours',
+      avgStepdownHours: stayRow.avg_stepdown_hours !== null && stayRow.avg_stepdown_hours !== undefined ? `${Number(stayRow.avg_stepdown_hours)} hours` : '0 hours',
+      avgFloorDays: stayRow.avg_floor_days !== null && stayRow.avg_floor_days !== undefined ? `${Number(stayRow.avg_floor_days).toFixed(1)} days` : '0.0 days',
       overallUniquePatients,
       hfUniquePatients,
       stemiUniquePatients,
       nstemiUniquePatients
     },
+    followUpSummary,
+    patientVitalSummary,
     demographics: {
       ageDistribution,
       genderDistribution,
@@ -1689,14 +1823,321 @@ async function getExecutiveMetrics() {
       monthlyCostTrend: monthlyTrends.map(m => ({ month: m.month, CostHF: m.CostHF }))
     },
     detailedStayStats: {
-      iccuHours: stayRow.avg_iccu_hours !== null ? `${Number(stayRow.avg_iccu_hours)} hours` : '38 hours',
-      stepdownHours: stayRow.avg_stepdown_hours !== null ? `${Number(stayRow.avg_stepdown_hours)} hours` : '24 hours',
-      floorDays: stayRow.avg_floor_days !== null ? `${Number(stayRow.avg_floor_days).toFixed(1)} days` : '2.8 days',
-      totalStayDays: stayRow.combined_alos !== null ? `${Number(stayRow.combined_alos).toFixed(1)} days` : '6.8 days'
+      iccuHours: stayRow.avg_iccu_hours !== null && stayRow.avg_iccu_hours !== undefined ? `${Number(stayRow.avg_iccu_hours)} hours` : '0 hours',
+      stepdownHours: stayRow.avg_stepdown_hours !== null && stayRow.avg_stepdown_hours !== undefined ? `${Number(stayRow.avg_stepdown_hours)} hours` : '0 hours',
+      floorDays: stayRow.avg_floor_days !== null && stayRow.avg_floor_days !== undefined ? `${Number(stayRow.avg_floor_days).toFixed(1)} days` : '0.0 days',
+      totalStayDays: stayRow.combined_alos !== null && stayRow.combined_alos !== undefined ? `${Number(stayRow.combined_alos).toFixed(1)} days` : '0.0 days'
     }
   };
 }
 
+/**
+ * Aggregates patient_followup_tasks rows into full Section 7 metrics
+ * matching the frontend Section 7 retention model 1:1.
+ */
+function aggregateFollowupTaskRows(rows = [], referenceDate = new Date()) {
+  const toIsoDate = (val) => {
+    if (!val) return null;
+    if (val instanceof Date) {
+      if (isNaN(val.getTime())) return null;
+      return `${val.getUTCFullYear()}-${String(val.getUTCMonth() + 1).padStart(2, '0')}-${String(val.getUTCDate()).padStart(2, '0')}`;
+    }
+    const s = String(val).trim();
+    if (!s) return null;
+    return s.includes('T') ? s.split('T')[0] : s.slice(0, 10);
+  };
+
+  const refNow = referenceDate instanceof Date ? referenceDate : new Date();
+  const currentMonth = `${refNow.getFullYear()}-${String(refNow.getMonth() + 1).padStart(2, '0')}`;
+  const todayIso = `${refNow.getFullYear()}-${String(refNow.getMonth() + 1).padStart(2, '0')}-${String(refNow.getDate()).padStart(2, '0')}`;
+
+  const classifyStatus = (statusRaw, targetDateVal = null) => {
+    const s = String(statusRaw || '').trim().toLowerCase();
+    if (s === 'completed' || s === 'protocol completed') return 'Completed';
+    if (s === 'deceased') return 'Deceased';
+    if (
+      s.includes('missed') ||
+      s.includes('overdue') ||
+      s.includes('lost to follow') ||
+      s.includes('unable to contact')
+    ) {
+      return 'Overdue';
+    }
+    const tIso = toIsoDate(targetDateVal);
+    if (tIso && tIso < todayIso) {
+      return 'Overdue';
+    }
+    return 'Pending';
+  };
+
+  const normalizeTimeframeOrder = (label) => {
+    const l = String(label || '').toLowerCase();
+    if (l.includes('30 day') || l.includes('1 month') || l.includes('1st')) return 1;
+    if (l.includes('2 month')) return 2;
+    if (l.includes('3 month') || l.includes('2nd')) return 3;
+    if (l.includes('6 month') || l.includes('3rd')) return 6;
+    if (l.includes('9 month')) return 9;
+    if (l.includes('12 month') || l.includes('1 year') || l.includes('4th')) return 12;
+    return 50;
+  };
+
+  const inferRegistry = (src) => {
+    const u = String(src || '').toUpperCase();
+    if (u.includes('NSTEMI')) return 'NSTEMI';
+    if (u.includes('STEMI')) return 'STEMI';
+    return 'HF';
+  };
+
+  const statusPriority = (st) => {
+    const s = String(st || '').trim();
+    if (['Required', 'Pending', 'Pending Nurse Outreach', 'In Progress', 'Unable to Contact', 'Missed / Overdue'].includes(s)) return 0;
+    if (s === 'Scheduled') return 1;
+    return 2;
+  };
+
+  // Group visits by clinical episode matching GET /api/nurse-dashboard/tasks
+  const episodeMap = new Map();
+  for (const row of rows) {
+    const reg = inferRegistry(row.source_registry || row.registry_type);
+    const epKey = `${reg}:${row.reg_patient_id || 0}:${row.source_record_id || '0'}`;
+    if (!episodeMap.has(epKey)) episodeMap.set(epKey, { reg, items: [] });
+    episodeMap.get(epKey).items.push(row);
+  }
+
+  let totalVisits = 0;
+  let completedVisits = 0;
+  let pendingVisits = 0;
+  let overdueVisits = 0;
+  let deceasedCount = 0;
+  let dueThisMonthCount = 0;
+  let inGraceCount = 0;
+  let protocolCompletedCount = 0;
+  let attemptedEpisodes = 0;
+  let answeredEpisodes = 0;
+
+  const milestoneMap = new Map();
+  const ltfuMonthlyMap = new Map();
+  const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const regMap = {
+    HF: { registry: 'HF', Completed: 0, Pending: 0, Overdue: 0, Deceased: 0, episodes: 0, total: 0 },
+    STEMI: { registry: 'STEMI', Completed: 0, Pending: 0, Overdue: 0, Deceased: 0, episodes: 0, total: 0 },
+    NSTEMI: { registry: 'NSTEMI', Completed: 0, Pending: 0, Overdue: 0, Deceased: 0, episodes: 0, total: 0 }
+  };
+
+  const attemptBuckets = {
+    '0 Calls': { bucket: '0 Calls', episodes: 0, reached: 0, unreached: 0 },
+    '1 Call': { bucket: '1 Call', episodes: 0, reached: 0, unreached: 0 },
+    '2 Calls': { bucket: '2 Calls', episodes: 0, reached: 0, unreached: 0 },
+    '3+ Calls': { bucket: '3+ Calls', episodes: 0, reached: 0, unreached: 0 }
+  };
+
+  const hfModes = new Map();
+  const acsStats = {
+    STEMI: { registry: 'STEMI', completed: 0, pending: 0, overdue: 0, deceased: 0, protocolDone: 0, inGrace: 0, dueNow: 0, episodes: 0, totalVisits: 0 },
+    NSTEMI: { registry: 'NSTEMI', completed: 0, pending: 0, overdue: 0, deceased: 0, protocolDone: 0, inGrace: 0, dueNow: 0, episodes: 0, totalVisits: 0 }
+  };
+
+  for (const ep of episodeMap.values()) {
+    const reg = ep.reg;
+    const sorted = [...ep.items].sort((a, b) => {
+      const pa = statusPriority(a.status);
+      const pb = statusPriority(b.status);
+      if (pa !== pb) return pa - pb;
+      const va = a.visit_no != null ? Number(a.visit_no) : 999;
+      const vb = b.visit_no != null ? Number(b.visit_no) : 999;
+      if (va !== vb) return va - vb;
+      return Number(a.task_id || 0) - Number(b.task_id || 0);
+    });
+
+    const rep = sorted[0];
+    const targetIso = toIsoDate(rep.target_date);
+    const dueMonth = rep.due_month ? String(rep.due_month).trim() : (targetIso ? targetIso.slice(0, 7) : null);
+    const windowEndMonth = rep.window_end_month ? String(rep.window_end_month).trim() : dueMonth;
+    const repStatus = String(rep.status || '').trim();
+
+    const dueThisMonth = Boolean(
+      dueMonth &&
+      currentMonth === dueMonth &&
+      !['Completed', 'Protocol Completed', 'Scheduled', 'Lost to Follow-Up', 'Deceased', 'Missed (Max Attempts)'].includes(repStatus)
+    );
+    const inGraceWindow = Boolean(
+      reg !== 'HF' &&
+      dueMonth &&
+      windowEndMonth &&
+      currentMonth > dueMonth &&
+      currentMonth <= windowEndMonth &&
+      !['Completed', 'Protocol Completed', 'Lost to Follow-Up', 'Deceased', 'Missed (Max Attempts)'].includes(repStatus)
+    );
+    const protocolCompleted = Boolean(
+      reg !== 'HF' &&
+      ep.items.length > 0 &&
+      ep.items.every(v => classifyStatus(v.status) === 'Completed')
+    );
+
+    regMap[reg].episodes += 1;
+    if (dueThisMonth) dueThisMonthCount += 1;
+    if (inGraceWindow) inGraceCount += 1;
+    if (protocolCompleted) protocolCompletedCount += 1;
+
+    const attempts = Math.max(...ep.items.map(i => Number(i.attempt_count || 0)), 0);
+    const hasAnswered = ep.items.some(i => Boolean(i.last_answered_date) || classifyStatus(i.status) === 'Completed');
+    if (attempts > 0 || hasAnswered) {
+      attemptedEpisodes += 1;
+      if (hasAnswered) answeredEpisodes += 1;
+    }
+
+    const bKey = attempts === 0 ? '0 Calls' : (attempts === 1 ? '1 Call' : (attempts === 2 ? '2 Calls' : '3+ Calls'));
+    attemptBuckets[bKey].episodes += 1;
+    if (hasAnswered) attemptBuckets[bKey].reached += 1;
+    else attemptBuckets[bKey].unreached += 1;
+
+    if (reg === 'HF') {
+      const modeRaw = String(rep.visit_mode || '').trim();
+      const mode = /tele/i.test(modeRaw) ? 'Telephonic' : (/opd|clinic|person|hospital/i.test(modeRaw) ? 'In-Person / OPD' : (modeRaw || 'Not Specified'));
+      hfModes.set(mode, (hfModes.get(mode) || 0) + 1);
+    } else if (acsStats[reg]) {
+      acsStats[reg].episodes += 1;
+      if (protocolCompleted) acsStats[reg].protocolDone += 1;
+      if (inGraceWindow) acsStats[reg].inGrace += 1;
+      if (dueThisMonth) acsStats[reg].dueNow += 1;
+    }
+
+    for (const item of ep.items) {
+      const bucket = classifyStatus(item.status, item.target_date);
+      const label = String(item.timeframe || '').trim() || `Visit ${item.visit_no || 1}`;
+
+      totalVisits += 1;
+      if (bucket === 'Completed') completedVisits += 1;
+      else if (bucket === 'Overdue') overdueVisits += 1;
+      else if (bucket === 'Deceased') deceasedCount += 1;
+      else pendingVisits += 1;
+
+      regMap[reg].total += 1;
+      regMap[reg][bucket] += 1;
+
+      if (reg === 'STEMI' || reg === 'NSTEMI') {
+        acsStats[reg].totalVisits += 1;
+        acsStats[reg][bucket.toLowerCase()] += 1;
+      }
+
+      if (!milestoneMap.has(label)) {
+        milestoneMap.set(label, { milestone: label, Completed: 0, Pending: 0, Overdue: 0, Deceased: 0, total: 0 });
+      }
+      const mEntry = milestoneMap.get(label);
+      mEntry[bucket] += 1;
+      mEntry.total += 1;
+
+      const rawDue = item.due_month ? String(item.due_month).trim().slice(0, 7) : null;
+      const targetYm = toIsoDate(item.target_date)?.slice(0, 7) || null;
+      const monthKey = (rawDue && /^\d{4}-\d{2}$/.test(rawDue)) ? rawDue : ((targetYm && /^\d{4}-\d{2}$/.test(targetYm)) ? targetYm : null);
+      if (monthKey) {
+        if (!ltfuMonthlyMap.has(monthKey)) {
+          const [yr, mo] = monthKey.split('-');
+          const mLabel = `${MONTH_NAMES[Math.max(0, Number(mo) - 1)] || mo} ${yr.slice(-2)}`;
+          ltfuMonthlyMap.set(monthKey, { monthKey, month: mLabel, ltfu: 0, overdue: 0, total: 0 });
+        }
+        const lm = ltfuMonthlyMap.get(monthKey);
+        lm.total += 1;
+        const statusLower = String(item.status || '').trim().toLowerCase();
+        if (statusLower.includes('lost to follow')) lm.ltfu += 1;
+        if (bucket === 'Overdue') lm.overdue += 1;
+      }
+    }
+  }
+
+  const ltfuMonthlyTrend = Array.from(ltfuMonthlyMap.values())
+    .sort((a, b) => a.monthKey.localeCompare(b.monthKey));
+
+  const actionableTotal = Math.max(0, totalVisits - deceasedCount);
+  const complianceRate = actionableTotal > 0 ? Number(((completedVisits / actionableTotal) * 100).toFixed(1)) : 0;
+  const reachabilityRate = attemptedEpisodes > 0 ? Number(((answeredEpisodes / attemptedEpisodes) * 100).toFixed(1)) : 0;
+
+  const milestones = Array.from(milestoneMap.values())
+    .map(m => {
+      const mAct = Math.max(0, m.total - m.Deceased);
+      return {
+        milestone: m.milestone,
+        total: m.total,
+        completed: m.Completed,
+        pending: m.Pending,
+        overdue: m.Overdue,
+        deceased: m.Deceased,
+        Completed: m.Completed,
+        Pending: m.Pending,
+        Overdue: m.Overdue,
+        Deceased: m.Deceased,
+        completionRate: mAct > 0 ? Number(((m.Completed / mAct) * 100).toFixed(1)) : 0,
+        compliancePct: mAct > 0 ? Number(((m.Completed / mAct) * 100).toFixed(1)) : 0
+      };
+    })
+    .sort((a, b) => normalizeTimeframeOrder(a.milestone) - normalizeTimeframeOrder(b.milestone));
+
+  const byRegistry = ['HF', 'STEMI', 'NSTEMI'].map(k => {
+    const r = regMap[k];
+    const act = Math.max(0, r.total - r.Deceased);
+    return {
+      ...r,
+      compliancePct: act > 0 ? Number(((r.Completed / act) * 100).toFixed(1)) : 0
+    };
+  });
+
+  const hfAct = Math.max(0, regMap.HF.total - regMap.HF.Deceased);
+  const hfSummary = {
+    episodes: regMap.HF.episodes,
+    total: regMap.HF.total,
+    completed: regMap.HF.Completed,
+    pending: regMap.HF.Pending,
+    overdue: regMap.HF.Overdue,
+    deceased: regMap.HF.Deceased,
+    complianceRate: hfAct > 0 ? Number(((regMap.HF.Completed / hfAct) * 100).toFixed(1)) : 0
+  };
+
+  const hfModeColors = ['#0d9488', '#0284c7', '#8b5cf6', '#64748b'];
+  const hfModeBreakdown = Array.from(hfModes.entries()).map(([name, count], idx) => ({
+    name,
+    count,
+    percent: regMap.HF.episodes > 0 ? Number(((count / regMap.HF.episodes) * 100).toFixed(1)) : 0,
+    fill: hfModeColors[idx % hfModeColors.length]
+  }));
+
+  const acsComparison = ['STEMI', 'NSTEMI'].map(k => {
+    const s = acsStats[k];
+    const act = Math.max(0, s.totalVisits - s.deceased);
+    return {
+      ...s,
+      complianceRate: act > 0 ? Number(((s.completed / act) * 100).toFixed(1)) : 0
+    };
+  });
+
+  return {
+    totalTasks: totalVisits,
+    completedTasks: completedVisits,
+    overdueTasks: overdueVisits,
+    pendingTasks: pendingVisits,
+    complianceRate,
+    totalPatients: episodeMap.size,
+    totalVisits,
+    completedVisits,
+    pendingVisits,
+    overdueVisits,
+    deceasedCount,
+    dueThisMonthCount,
+    inGraceCount,
+    protocolCompletedCount,
+    reachabilityRate,
+    attemptedEpisodes,
+    answeredEpisodes,
+    milestones,
+    ltfuMonthlyTrend,
+    byRegistry,
+    attemptDistribution: Object.values(attemptBuckets),
+    hfModeBreakdown,
+    hfSummary,
+    acsComparison
+  };
+}
+
 module.exports = {
-  getExecutiveMetrics
+  getExecutiveMetrics,
+  aggregateFollowupTaskRows
 };

@@ -12,15 +12,20 @@ WITH RawPool AS (
         p.uhid,
         p.patient_name,
         
-        -- Age
+        -- Age (NULL when DOB is missing/invalid; do not fabricate synthetic age)
         CASE 
             WHEN p.date_of_birth IS NOT NULL AND DATEDIFF(year, p.date_of_birth, GETDATE()) BETWEEN 1 AND 114
                 THEN FLOOR(DATEDIFF(day, p.date_of_birth, GETDATE()) / 365.25)
-            ELSE 50 + (hr.hf_id % 35)
+            ELSE NULL
         END AS age,
 
-        -- Gender
-        CASE WHEN LOWER(LTRIM(RTRIM(ISNULL(p.gender, '')))) = 'female' THEN 'Female' ELSE 'Male' END AS gender,
+        -- Gender (preserve Unknown/Other rather than coercing missing values to Male)
+        CASE
+            WHEN LOWER(LTRIM(RTRIM(ISNULL(p.gender, '')))) IN ('female', 'f') THEN 'Female'
+            WHEN LOWER(LTRIM(RTRIM(ISNULL(p.gender, '')))) IN ('male', 'm') THEN 'Male'
+            WHEN LOWER(LTRIM(RTRIM(ISNULL(p.gender, '')))) = 'other' THEN 'Other'
+            ELSE NULL
+        END AS gender,
 
         -- HF Phenotype: directly from hfref and hfpef columns in hf_final_clinical_assessment
         CASE 
@@ -167,13 +172,21 @@ PillarEvaluated AS (
             THEN 1 ELSE 0 
         END AS rx_ace,
 
-        -- 3. ARB Prescribed
+        -- 3. ARB Prescribed (exclude arb_other rows whose free-text name specifies an ARNI agent)
         CASE 
             WHEN LOWER(LTRIM(RTRIM(ISNULL(valsartan, '')))) IN ('yes', '1', 'true')
                  OR LOWER(LTRIM(RTRIM(ISNULL(losartan, '')))) IN ('yes', '1', 'true')
                  OR LOWER(LTRIM(RTRIM(ISNULL(telmisartan, '')))) IN ('yes', '1', 'true')
                  OR LOWER(LTRIM(RTRIM(ISNULL(olmesartan, '')))) IN ('yes', '1', 'true')
-                 OR LOWER(LTRIM(RTRIM(ISNULL(arb_other, '')))) IN ('yes', '1', 'true')
+                 OR (
+                     LOWER(LTRIM(RTRIM(ISNULL(arb_other, '')))) IN ('yes', '1', 'true')
+                     AND LOWER(ISNULL(arb_other_name, '')) NOT LIKE '%sacubitril%'
+                     AND LOWER(ISNULL(arb_other_name, '')) NOT LIKE '%entresto%'
+                     AND LOWER(ISNULL(arb_other_name, '')) NOT LIKE '%cidmus%'
+                     AND LOWER(ISNULL(arb_other_name, '')) NOT LIKE '%vymada%'
+                     AND LOWER(ISNULL(arb_other_name, '')) NOT LIKE '%arney%'
+                     AND LOWER(ISNULL(arb_other_name, '')) NOT LIKE '%sacurise%'
+                 )
             THEN 1 ELSE 0 
         END AS rx_arb,
 
@@ -194,12 +207,14 @@ PillarEvaluated AS (
             THEN 1 ELSE 0 
         END AS rx_arni,
 
-        -- 5. MRA Prescribed
+        -- 5. MRA Prescribed (check all medication slots via meds_text, including finerenone)
         CASE 
             WHEN LOWER(LTRIM(RTRIM(ISNULL(spironolactone, '')))) IN ('yes', '1', 'true')
                  OR LOWER(LTRIM(RTRIM(ISNULL(eplerenone, '')))) IN ('yes', '1', 'true')
-                 OR LOWER(ISNULL(other_medication_1_name, '')) LIKE '%spironolactone%'
-                 OR LOWER(ISNULL(other_medication_1_name, '')) LIKE '%eplerenone%'
+                 OR meds_text LIKE '%spironolactone%'
+                 OR meds_text LIKE '%eplerenone%'
+                 OR meds_text LIKE '%finerenone%'
+                 OR meds_text LIKE '%aldactone%'
             THEN 1 ELSE 0 
         END AS rx_mra,
 
@@ -217,10 +232,10 @@ PillarEvaluated AS (
         END AS rx_sglt2,
 
         -- ==============================================================
-        -- EXACT CONTRAINDICATION RULES MATCHING EXPORT SHEET CI FLAGS
+        -- CONTRAINDICATION RULES: OBJECTIVE THRESHOLDS + FORM CI FLAGS
         -- ==============================================================
 
-        -- 1. Beta Blocker CI: Flag H || Flag I || Flag K || Flag L || Flag P
+        -- 1. Beta Blocker CI
         CASE 
             WHEN (hr_bpm IS NOT NULL AND hr_bpm < 50)
                  OR (sbp IS NOT NULL AND sbp < 90)
@@ -228,37 +243,59 @@ PillarEvaluated AS (
                  OR meds_text LIKE '%dobutamine%' OR meds_text LIKE '%dobu%' OR meds_text LIKE '%norad%'
                  OR diag_text LIKE '%asthma%' OR diag_text LIKE '%copd%' OR diag_text LIKE '%bronch%'
                  OR diag_text LIKE '%av block%' OR diag_text LIKE '%heart block%' OR diag_text LIKE '%chb%' OR diag_text LIKE '%sick sinus%' OR diag_text LIKE '%brady%'
+                 OR LOWER(LTRIM(RTRIM(ISNULL(beta_not_used_bradycardia, '')))) IN ('yes', '1', 'true')
+                 OR LOWER(LTRIM(RTRIM(ISNULL(beta_not_used_heart_blocks, '')))) IN ('yes', '1', 'true')
+                 OR LOWER(LTRIM(RTRIM(ISNULL(beta_not_used_copd_asthma, '')))) IN ('yes', '1', 'true')
+                 OR LOWER(LTRIM(RTRIM(ISNULL(beta_not_used_hypotension, '')))) IN ('yes', '1', 'true')
+                 OR LOWER(LTRIM(RTRIM(ISNULL(beta_not_used_other, '')))) IN ('yes', '1', 'true')
             THEN 1 ELSE 0 
         END AS ci_bb,
 
-        -- 2. ACE Inhibitor CI: Flag I || Flag M || Flag O
+        -- 2. ACE Inhibitor CI
         CASE 
             WHEN (sbp IS NOT NULL AND sbp < 90)
                  OR (k_val IS NOT NULL AND k_val > 5.5) OR diag_text LIKE '%hyperkal%'
                  OR (creat IS NOT NULL AND creat > 2.5) OR diag_text LIKE '%renal%' OR diag_text LIKE '%ckd%' OR has_ckd = 1
+                 OR LOWER(LTRIM(RTRIM(ISNULL(ace_not_used_elevated_creatinine, '')))) IN ('yes', '1', 'true')
+                 OR LOWER(LTRIM(RTRIM(ISNULL(ace_not_used_hyperkalemia, '')))) IN ('yes', '1', 'true')
+                 OR LOWER(LTRIM(RTRIM(ISNULL(ace_not_used_cough, '')))) IN ('yes', '1', 'true')
+                 OR LOWER(LTRIM(RTRIM(ISNULL(ace_not_used_hypotension, '')))) IN ('yes', '1', 'true')
+                 OR LOWER(LTRIM(RTRIM(ISNULL(ace_not_used_other, '')))) IN ('yes', '1', 'true')
             THEN 1 ELSE 0 
         END AS ci_ace,
 
-        -- 3. ARB CI: Flag I || Flag M || Flag O
+        -- 3. ARB CI
         CASE 
             WHEN (sbp IS NOT NULL AND sbp < 90)
                  OR (k_val IS NOT NULL AND k_val > 5.5) OR diag_text LIKE '%hyperkal%'
                  OR (creat IS NOT NULL AND creat > 2.5) OR diag_text LIKE '%renal%' OR diag_text LIKE '%ckd%' OR has_ckd = 1
+                 OR LOWER(LTRIM(RTRIM(ISNULL(arb_not_used_elevated_creatinine, '')))) IN ('yes', '1', 'true')
+                 OR LOWER(LTRIM(RTRIM(ISNULL(arb_not_used_hyperkalemia, '')))) IN ('yes', '1', 'true')
+                 OR LOWER(LTRIM(RTRIM(ISNULL(arb_not_used_hypotension, '')))) IN ('yes', '1', 'true')
+                 OR LOWER(LTRIM(RTRIM(ISNULL(arb_not_used_other, '')))) IN ('yes', '1', 'true')
             THEN 1 ELSE 0 
         END AS ci_arb,
 
-        -- 4. ARNI CI: Flag J || Flag M || Flag O
+        -- 4. ARNI CI
         CASE 
             WHEN (sbp IS NOT NULL AND sbp < 100)
                  OR (k_val IS NOT NULL AND k_val > 5.5) OR diag_text LIKE '%hyperkal%'
                  OR (creat IS NOT NULL AND creat > 2.5) OR diag_text LIKE '%renal%' OR diag_text LIKE '%ckd%' OR has_ckd = 1
+                 OR LOWER(LTRIM(RTRIM(ISNULL(arb_not_used_elevated_creatinine, '')))) IN ('yes', '1', 'true')
+                 OR LOWER(LTRIM(RTRIM(ISNULL(arb_not_used_hyperkalemia, '')))) IN ('yes', '1', 'true')
+                 OR LOWER(LTRIM(RTRIM(ISNULL(arb_not_used_hypotension, '')))) IN ('yes', '1', 'true')
+                 OR LOWER(LTRIM(RTRIM(ISNULL(arb_not_used_other, '')))) IN ('yes', '1', 'true')
             THEN 1 ELSE 0 
         END AS ci_arni,
 
-        -- 5. MRA CI: Flag N || Flag O
+        -- 5. MRA CI
         CASE 
             WHEN (k_val IS NOT NULL AND k_val > 5.0) OR diag_text LIKE '%hyperkal%'
                  OR (creat IS NOT NULL AND creat > 2.5) OR diag_text LIKE '%renal%' OR diag_text LIKE '%ckd%' OR has_ckd = 1
+                 OR LOWER(LTRIM(RTRIM(ISNULL(aldosterone_not_used_hyperkalemia, '')))) IN ('yes', '1', 'true')
+                 OR LOWER(LTRIM(RTRIM(ISNULL(aldosterone_not_used_hyponatremia, '')))) IN ('yes', '1', 'true')
+                 OR LOWER(LTRIM(RTRIM(ISNULL(aldosterone_not_used_elevated_creatinine, '')))) IN ('yes', '1', 'true')
+                 OR LOWER(LTRIM(RTRIM(ISNULL(aldosterone_not_used_other, '')))) IN ('yes', '1', 'true')
             THEN 1 ELSE 0 
         END AS ci_mra,
 
@@ -276,19 +313,29 @@ PillarEvaluated AS (
 ScoredData AS (
     SELECT 
         *,
-        (rx_bb + rx_ace + rx_arb + rx_arni + rx_mra + rx_sglt2) AS prescribed_drugs_count,
+        CASE WHEN rx_ace = 1 OR rx_arb = 1 OR rx_arni = 1 THEN 1 ELSE 0 END AS rx_raasi,
+        CASE WHEN (
+            (rx_ace = 1 AND ci_ace = 1)
+            OR (rx_arb = 1 AND ci_arb = 1)
+            OR (rx_arni = 1 AND ci_arni = 1)
+            OR (rx_ace = 0 AND rx_arb = 0 AND rx_arni = 0 AND ci_ace = 1 AND ci_arb = 1 AND ci_arni = 1)
+        ) THEN 1 ELSE 0 END AS ci_raasi
+    FROM PillarEvaluated
+),
+ScoredFourPillar AS (
+    SELECT
+        *,
+        (rx_bb + rx_raasi + rx_mra + rx_sglt2) AS prescribed_drugs_count,
         (
             CASE WHEN rx_bb = ci_bb THEN 1 ELSE 0 END +
-            CASE WHEN rx_ace = ci_ace THEN 1 ELSE 0 END +
-            CASE WHEN rx_arb = ci_arb THEN 1 ELSE 0 END +
-            CASE WHEN rx_arni = ci_arni THEN 1 ELSE 0 END +
+            CASE WHEN rx_raasi = ci_raasi THEN 1 ELSE 0 END +
             CASE WHEN rx_mra = ci_mra THEN 1 ELSE 0 END +
             CASE WHEN rx_sglt2 = ci_sglt2 THEN 1 ELSE 0 END
         ) AS deviations_count
-    FROM PillarEvaluated
+    FROM ScoredData
 )
 MERGE dbo.hf_gdmt_evaluation AS target
-USING ScoredData AS src
+USING ScoredFourPillar AS src
 ON (target.hf_id = src.hf_id)
 WHEN MATCHED THEN
     UPDATE SET 
@@ -323,15 +370,13 @@ WHEN MATCHED THEN
         ci_mra = src.ci_mra,
         ci_sglt2_inhibitor = src.ci_sglt2,
         deviations_count = src.deviations_count,
-        appropriate_care_count = 6 - src.deviations_count,
-        adherence_percent = ROUND((6.0 - src.deviations_count) / 6.0 * 100.0, 1),
+        appropriate_care_count = 4 - src.deviations_count,
+        adherence_percent = ROUND((4.0 - src.deviations_count) / 4.0 * 100.0, 1),
         adherence_bracket = CASE src.deviations_count
             WHEN 0 THEN '100.0%'
-            WHEN 1 THEN '83.3%'
-            WHEN 2 THEN '66.7%'
-            WHEN 3 THEN '50.0%'
-            WHEN 4 THEN '33.3%'
-            WHEN 5 THEN '16.7%'
+            WHEN 1 THEN '75.0%'
+            WHEN 2 THEN '50.0%'
+            WHEN 3 THEN '25.0%'
             ELSE '0.0%'
         END,
         is_deleted = src.is_deleted,
@@ -349,15 +394,13 @@ WHEN NOT MATCHED THEN
         src.is_death, src.death_date, src.death_home, src.death_hospital, src.discharge_date, src.has_dm, src.has_htn, src.has_ckd, src.has_cad,
         src.rx_bb, src.rx_ace, src.rx_arb, src.rx_arni, src.rx_mra, src.rx_sglt2, src.prescribed_drugs_count,
         src.ci_bb, src.ci_ace, src.ci_arb, src.ci_arni, src.ci_mra, src.ci_sglt2,
-        src.deviations_count, 6 - src.deviations_count,
-        ROUND((6.0 - src.deviations_count) / 6.0 * 100.0, 1),
+        src.deviations_count, 4 - src.deviations_count,
+        ROUND((4.0 - src.deviations_count) / 4.0 * 100.0, 1),
         CASE src.deviations_count
             WHEN 0 THEN '100.0%'
-            WHEN 1 THEN '83.3%'
-            WHEN 2 THEN '66.7%'
-            WHEN 3 THEN '50.0%'
-            WHEN 4 THEN '33.3%'
-            WHEN 5 THEN '16.7%'
+            WHEN 1 THEN '75.0%'
+            WHEN 2 THEN '50.0%'
+            WHEN 3 THEN '25.0%'
             ELSE '0.0%'
         END,
         src.is_deleted, SYSDATETIME()
@@ -375,6 +418,7 @@ async function materializeSingleHfGdmt(hfId, externalConn = null) {
         await executor.query(SINGLE_RECORD_MERGE_SQL, { hfId: Number(hfId) });
     } catch (err) {
         console.error(`[GDMT Materialize] Failed to materialize hf_id ${hfId}:`, err.message);
+        if (externalConn) throw err;
     }
 }
 
@@ -391,6 +435,7 @@ async function softDeleteHfGdmt(hfId, externalConn = null) {
         );
     } catch (err) {
         console.error(`[GDMT Materialize] Failed to soft delete hf_id ${hfId}:`, err.message);
+        if (externalConn) throw err;
     }
 }
 
@@ -408,6 +453,7 @@ async function restoreHfGdmt(hfId, externalConn = null) {
         );
     } catch (err) {
         console.error(`[GDMT Materialize] Failed to restore hf_id ${hfId}:`, err.message);
+        if (externalConn) throw err;
     }
 }
 
@@ -417,7 +463,7 @@ async function restoreHfGdmt(hfId, externalConn = null) {
 async function materializeAllHfGdmt(externalConn = null) {
     try {
         const executor = externalConn || db;
-        const res = await executor.query(`SELECT hf_id FROM dbo.hf_registry WHERE is_deleted = 0 OR is_deleted IS NULL;`);
+        const res = await executor.query(`SELECT hf_id FROM dbo.hf_registry WHERE (is_deleted = 0 OR is_deleted IS NULL) AND (status IS NULL OR LOWER(status) <> 'draft');`);
         const rows = res.recordset || [];
         for (const row of rows) {
             await materializeSingleHfGdmt(row.hf_id, executor);

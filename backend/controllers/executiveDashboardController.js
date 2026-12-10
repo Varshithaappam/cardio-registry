@@ -15,8 +15,7 @@ async function getExecutiveMetrics(req, res) {
     console.error('Error fetching executive dashboard metrics:', err);
     return res.status(500).json({
       success: false,
-      message: 'Failed to fetch executive dashboard metrics from database',
-      error: err.message
+      message: 'Failed to fetch executive dashboard metrics from database'
     });
   }
 }

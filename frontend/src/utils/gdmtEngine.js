@@ -1,13 +1,15 @@
 /**
  * Pure Deterministic Clinical Intelligence & GDMT Adherence Engine
- * Evaluates the 6 GDMT drug classes against clinical guidelines and contraindications.
+ * Evaluates the 4 guideline-directed HF drug pillars against clinical guidelines and contraindications:
+ *   1. Beta Blocker
+ *   2. RAASi (ACE Inhibitor / ARB / ARNI)
+ *   3. MRA (Mineralocorticoid Receptor Antagonist)
+ *   4. SGLT2 Inhibitor
  */
 
 export const GDMT_PILLARS = [
   { key: 'betaBlocker', name: 'Beta Blocker', agents: 'Bisoprolol, Metoprolol succinate, Carvedilol' },
-  { key: 'aceInhibitor', name: 'ACE Inhibitor', agents: 'Ramipril, Enalapril, Lisinopril' },
-  { key: 'arb', name: 'ARB', agents: 'Telmisartan, Losartan, Candesartan' },
-  { key: 'arni', name: 'ARNI', agents: 'Sacubitril/Valsartan' },
+  { key: 'raasi', name: 'RAASi (ACEi / ARB / ARNI)', agents: 'Ramipril, Enalapril, Telmisartan, Losartan, Sacubitril/Valsartan' },
   { key: 'mra', name: 'MRA', agents: 'Spironolactone, Eplerenone' },
   { key: 'sglt2Inhibitor', name: 'SGLT2 Inhibitor', agents: 'Dapagliflozin, Empagliflozin' }
 ];
@@ -79,16 +81,24 @@ export function evaluatePatientAdherence(patient) {
   );
 
   const contraRenal = hasRenalFlag ? 1 : 0;
+  const rxAce = Number(patient.aceInhibitor) ? 1 : 0;
+  const rxArb = Number(patient.arb) ? 1 : 0;
+  const rxArni = Number(patient.arni) ? 1 : 0;
   const contraAce = (Number(patient.contraAceInhibitor) || contraRenal) ? 1 : 0;
   const contraArb = (Number(patient.contraArb) || contraRenal) ? 1 : 0;
   const contraArni = (Number(patient.contraArni) || contraRenal) ? 1 : 0;
+  const rxRaasi = (rxAce || rxArb || rxArni) ? 1 : 0;
+  const contraRaasi = (
+    (rxAce && contraAce) ||
+    (rxArb && contraArb) ||
+    (rxArni && contraArni) ||
+    (!rxRaasi && contraAce && contraArb && contraArni)
+  ) ? 1 : 0;
   const contraMra = (Number(patient.contraMra) || contraRenal) ? 1 : 0;
 
   const drugFlags = {
     betaBlocker: { prescribed: Number(patient.betaBlocker) ? 1 : 0, contra: Number(patient.contraBetaBlocker) ? 1 : 0 },
-    aceInhibitor: { prescribed: Number(patient.aceInhibitor) ? 1 : 0, contra: contraAce },
-    arb: { prescribed: Number(patient.arb) ? 1 : 0, contra: contraArb },
-    arni: { prescribed: Number(patient.arni) ? 1 : 0, contra: contraArni },
+    raasi: { prescribed: rxRaasi, contra: contraRaasi },
     mra: { prescribed: Number(patient.mra) ? 1 : 0, contra: contraMra },
     sglt2Inhibitor: { prescribed: Number(patient.sglt2Inhibitor) ? 1 : 0, contra: Number(patient.contraSglt2Inhibitor) ? 1 : 0 }
   };
@@ -139,16 +149,14 @@ export function evaluatePatientAdherence(patient) {
     };
   });
 
-  const appropriateCareCount = 6 - deviationsCount;
-  const adherencePercent = Math.round((appropriateCareCount / 6) * 1000) / 10;
+  const appropriateCareCount = 4 - deviationsCount;
+  const adherencePercent = Math.round((appropriateCareCount / 4) * 1000) / 10;
 
   let adherenceBracket = '0.0%';
   if (deviationsCount === 0) adherenceBracket = '100.0%';
-  else if (deviationsCount === 1) adherenceBracket = '83.3%';
-  else if (deviationsCount === 2) adherenceBracket = '66.7%';
-  else if (deviationsCount === 3) adherenceBracket = '50.0%';
-  else if (deviationsCount === 4) adherenceBracket = '33.3%';
-  else if (deviationsCount === 5) adherenceBracket = '16.7%';
+  else if (deviationsCount === 1) adherenceBracket = '75.0%';
+  else if (deviationsCount === 2) adherenceBracket = '50.0%';
+  else if (deviationsCount === 3) adherenceBracket = '25.0%';
   else adherenceBracket = '0.0%';
 
   const prescribedDrugsCount = Object.values(drugFlags).reduce((sum, d) => sum + d.prescribed, 0);
@@ -360,26 +368,34 @@ export function computeAnalytics(patients) {
   let males = 0;
   let females = 0;
   let sumAge = 0;
+  let agedCount = 0;
   let ageUnder50 = 0;
   let age50to60 = 0;
   let age61to70 = 0;
   let ageOver70 = 0;
 
   uniquePatientsList.forEach(p => {
-    if (p.gender === 'Female') females++;
-    else males++;
+    const g = String(p.gender || '').trim().toLowerCase();
+    if (g === 'female' || g === 'f') females++;
+    else if (g === 'male' || g === 'm') males++;
 
-    if (p.age) {
-      sumAge += p.age;
-      if (p.age < 50) ageUnder50++;
-      else if (p.age <= 60) age50to60++;
-      else if (p.age <= 70) age61to70++;
+    const ageVal = p.age !== null && p.age !== undefined && p.age !== '' ? Number(p.age) : NaN;
+    if (!isNaN(ageVal) && ageVal > 0) {
+      sumAge += ageVal;
+      agedCount++;
+      if (ageVal < 50) ageUnder50++;
+      else if (ageVal <= 60) age50to60++;
+      else if (ageVal <= 70) age61to70++;
       else ageOver70++;
     }
   });
 
-  const meanAge = uniqueTotal > 0 ? (sumAge / uniqueTotal) : 50;
-  const varianceAge = uniquePatientsList.reduce((acc, p) => acc + Math.pow((p.age || meanAge) - meanAge, 2), 0) / uniqueTotal;
+  const meanAge = agedCount > 0 ? (sumAge / agedCount) : 0;
+  const varianceAge = agedCount > 0
+    ? uniquePatientsList
+      .filter(p => p.age !== null && p.age !== undefined && p.age !== '' && !isNaN(Number(p.age)) && Number(p.age) > 0)
+      .reduce((acc, p) => acc + Math.pow(Number(p.age) - meanAge, 2), 0) / agedCount
+    : 0;
   const sdAge = Math.sqrt(varianceAge);
 
   // 2. Admission-level clinical metrics
@@ -414,19 +430,15 @@ export function computeAnalytics(patients) {
 
   const adherenceBrackets = {
     '0.0%': 0,
-    '16.7%': 0,
-    '33.3%': 0,
+    '25.0%': 0,
     '50.0%': 0,
-    '66.7%': 0,
-    '83.3%': 0,
+    '75.0%': 0,
     '100.0%': 0
   };
 
   const pillarStats = {
     betaBlocker: { name: 'Beta Blocker', agents: 'Bisoprolol, Metoprolol, Carvedilol', onDrug: 0, withCI: 0, givenWithCI: 0, withheldWithoutCI: 0, appropCare: 0, deviations: 0 },
-    aceInhibitor: { name: 'ACE Inhibitor', agents: 'Ramipril, Enalapril, Lisinopril', onDrug: 0, withCI: 0, givenWithCI: 0, withheldWithoutCI: 0, appropCare: 0, deviations: 0 },
-    arb: { name: 'ARB', agents: 'Telmisartan, Losartan, Candesartan', onDrug: 0, withCI: 0, givenWithCI: 0, withheldWithoutCI: 0, appropCare: 0, deviations: 0 },
-    arni: { name: 'ARNI', agents: 'Sacubitril/Valsartan', onDrug: 0, withCI: 0, givenWithCI: 0, withheldWithoutCI: 0, appropCare: 0, deviations: 0 },
+    raasi: { name: 'RAASi (ACEi / ARB / ARNI)', agents: 'Ramipril, Enalapril, Telmisartan, Losartan, Sacubitril/Valsartan', onDrug: 0, withCI: 0, givenWithCI: 0, withheldWithoutCI: 0, appropCare: 0, deviations: 0 },
     mra: { name: 'MRA', agents: 'Spironolactone, Eplerenone', onDrug: 0, withCI: 0, givenWithCI: 0, withheldWithoutCI: 0, appropCare: 0, deviations: 0 },
     sglt2Inhibitor: { name: 'SGLT2 Inhibitor', agents: 'Dapagliflozin, Empagliflozin', onDrug: 0, withCI: 0, givenWithCI: 0, withheldWithoutCI: 0, appropCare: 0, deviations: 0 }
   };
@@ -443,10 +455,10 @@ export function computeAnalytics(patients) {
 
     // NYHA: strictly from nyha_class_1..4
     const nyha = String(p.functionalStatus || '').toLowerCase();
-    if (nyha.includes('class iv') || nyha.includes('class 4')) countNYHA4++;
-    else if (nyha.includes('class iii') || nyha.includes('class 3')) countNYHA3++;
-    else if (nyha.includes('class ii') || nyha.includes('class 2')) countNYHA2++;
-    else if (nyha.includes('class i') || nyha.includes('class 1')) countNYHA1++;
+    if (/\bclass\s*(iv|4)\b/.test(nyha)) countNYHA4++;
+    else if (/\bclass\s*(iii|3)\b/.test(nyha)) countNYHA3++;
+    else if (/\bclass\s*(ii|2)\b/.test(nyha)) countNYHA2++;
+    else if (/\bclass\s*(i|1)\b/.test(nyha)) countNYHA1++;
     else countUnspecifiedNYHA++;
 
     if (p.death) {
@@ -463,18 +475,14 @@ export function computeAnalytics(patients) {
         const diffDays = Math.round((new Date(p.deathDate).getTime() - new Date(p.dischargeDate).getTime()) / (1000 * 3600 * 24));
         if (diffDays >= 0 && diffDays <= 30) {
           countDeathWithin30Days++;
-        } else if (diffDays < 0 && isHosp) {
-          countDeathWithin30Days++;
         }
-      } else if (isHosp) {
-        countDeathWithin30Days++;
       }
     }
 
     const comorbStr = (p.comorbidities || []).join(' ').toLowerCase();
     if (comorbStr.includes('diabet') || comorbStr.includes('dm')) countDM++;
     if (comorbStr.includes('hyperten') || comorbStr.includes('htn')) countHTN++;
-    
+
     const hasRenal = Boolean(
       (p.creatinine !== null && p.creatinine !== undefined && Number(p.creatinine) > 2.5) ||
       p.renalFailure ||
@@ -497,7 +505,7 @@ export function computeAnalytics(patients) {
     else if (p.prescribedDrugsCount === 1) countMono++;
     else countZero++;
 
-    if (p.creatinine > 2.5) countPrimaryCI++;
+    if (p.creatinine !== null && p.creatinine !== undefined && Number(p.creatinine) > 2.5) countPrimaryCI++;
 
     if (adherenceBrackets[p.adherenceBracket] !== undefined) {
       adherenceBrackets[p.adherenceBracket]++;
@@ -516,7 +524,7 @@ export function computeAnalytics(patients) {
     });
   });
 
-  const meanEf = countEf > 0 ? (sumEf / countEf) : 36.9;
+  const meanEf = countEf > 0 ? (sumEf / countEf) : 0;
 
   const performanceMatrix = GDMT_PILLARS.map(pillar => {
     const s = pillarStats[pillar.key];
@@ -619,13 +627,13 @@ export function computeAnalytics(patients) {
       ]
     },
     ageDistribution: [
-      { bracket: '<50 yrs', count: ageUnder50, percent: Math.round((ageUnder50 / uniqueTotal) * 1000) / 10 },
-      { bracket: '50-60 yrs', count: age50to60, percent: Math.round((age50to60 / uniqueTotal) * 1000) / 10 },
-      { bracket: '61-70 yrs', count: age61to70, percent: Math.round((age61to70 / uniqueTotal) * 1000) / 10 },
-      { bracket: '>70 yrs', count: ageOver70, percent: Math.round((ageOver70 / uniqueTotal) * 1000) / 10 }
+      { bracket: '<50 yrs', count: ageUnder50, percent: agedCount > 0 ? Math.round((ageUnder50 / agedCount) * 1000) / 10 : 0 },
+      { bracket: '50-60 yrs', count: age50to60, percent: agedCount > 0 ? Math.round((age50to60 / agedCount) * 1000) / 10 : 0 },
+      { bracket: '61-70 yrs', count: age61to70, percent: agedCount > 0 ? Math.round((age61to70 / agedCount) * 1000) / 10 : 0 },
+      { bracket: '>70 yrs', count: ageOver70, percent: agedCount > 0 ? Math.round((ageOver70 / agedCount) * 1000) / 10 : 0 }
     ],
     adherenceDistribution: Object.entries(adherenceBrackets).map(([bracket, count]) => {
-      const devMap = { '0.0%': 6, '16.7%': 5, '33.3%': 4, '50.0%': 3, '66.7%': 2, '83.3%': 1, '100.0%': 0 };
+      const devMap = { '0.0%': 4, '25.0%': 3, '50.0%': 2, '75.0%': 1, '100.0%': 0 };
       return {
         bracket,
         deviations: devMap[bracket] !== undefined ? devMap[bracket] : 0,
@@ -638,7 +646,7 @@ export function computeAnalytics(patients) {
       { drugs: '1 Drug', count: countMono, percent: Math.round((countMono / total) * 1000) / 10, label: 'Monotherapy (Dominant)' },
       { drugs: '2 Drugs', count: countDual, percent: Math.round((countDual / total) * 1000) / 10, label: 'Dual Therapy' },
       { drugs: '3 Drugs', count: countTriple, percent: Math.round((countTriple / total) * 1000) / 10, label: 'Triple Therapy' },
-      { drugs: '4+ Drugs', count: countQuadruple, percent: Math.round((countQuadruple / total) * 1000) / 10, label: 'Quadruple Guideline Target' }
+      { drugs: '4 Pillars', count: countQuadruple, percent: Math.round((countQuadruple / total) * 1000) / 10, label: 'Quadruple Guideline Target' }
     ],
     performanceMatrix
   };
@@ -647,6 +655,14 @@ export function computeAnalytics(patients) {
 /**
  * Generates and triggers download of CSV report for filtered cohort
  */
+function safeCsvCell(value) {
+  if (value === null || value === undefined) return '';
+  const raw = String(value);
+  const needsPrefix = /^[=+\-@\t\r]/.test(raw);
+  const safe = needsPrefix ? `'${raw}` : raw;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
 export function exportCohortCsv(patients) {
   if (!patients || patients.length === 0) return;
 
@@ -667,22 +683,16 @@ export function exportCohortCsv(patients) {
     'Serum Creatinine (mg/dL)',
     'Serum Potassium (mEq/L)',
     'Hemoglobin (g/dL)',
-    'Prescribed GDMT Count',
+    'Prescribed GDMT Pillars',
     'Total Deviations',
     'Adherence %',
     'Adherence Bracket',
     'Beta Blocker Prescribed',
     'Beta Blocker CI',
     'Beta Blocker Status',
-    'ACEi Prescribed',
-    'ACEi CI',
-    'ACEi Status',
-    'ARB Prescribed',
-    'ARB CI',
-    'ARB Status',
-    'ARNI Prescribed',
-    'ARNI CI',
-    'ARNI Status',
+    'RAASi (ACEi/ARB/ARNI) Prescribed',
+    'RAASi CI',
+    'RAASi Status',
     'MRA Prescribed',
     'MRA CI',
     'MRA Status',
@@ -693,54 +703,51 @@ export function exportCohortCsv(patients) {
   ];
 
   const rows = patients.map(p => [
-    p.uhid,
-    p.ipNo,
-    `"${(p.name || '').replace(/"/g, '""')}"`,
-    p.age,
-    p.gender,
-    p.hfType,
-    p.registry,
-    p.admissionDate,
-    p.efPercent,
-    p.functionalStatus,
+    safeCsvCell(p.uhid),
+    safeCsvCell(p.ipNo),
+    safeCsvCell(p.name),
+    p.age ?? '',
+    safeCsvCell(p.gender),
+    safeCsvCell(p.hfType),
+    safeCsvCell(p.registry),
+    safeCsvCell(p.admissionDate),
+    p.efPercent ?? '',
+    safeCsvCell(p.functionalStatus),
     p.death ? 'YES' : 'NO',
-    p.bloodPressureSitting,
-    p.heartRate,
-    p.creatinine,
-    p.potassium,
-    p.hemoglobin,
-    p.prescribedDrugsCount,
-    p.deviationsCount,
-    `${p.adherencePercent}%`,
-    p.adherenceBracket,
-    p.pillarEvaluations.betaBlocker.prescribed,
-    p.pillarEvaluations.betaBlocker.contraindication,
-    `"${p.pillarEvaluations.betaBlocker.status}"`,
-    p.pillarEvaluations.aceInhibitor.prescribed,
-    p.pillarEvaluations.aceInhibitor.contraindication,
-    `"${p.pillarEvaluations.aceInhibitor.status}"`,
-    p.pillarEvaluations.arb.prescribed,
-    p.pillarEvaluations.arb.contraindication,
-    `"${p.pillarEvaluations.arb.status}"`,
-    p.pillarEvaluations.arni.prescribed,
-    p.pillarEvaluations.arni.contraindication,
-    `"${p.pillarEvaluations.arni.status}"`,
-    p.pillarEvaluations.mra.prescribed,
-    p.pillarEvaluations.mra.contraindication,
-    `"${p.pillarEvaluations.mra.status}"`,
-    p.pillarEvaluations.sglt2Inhibitor.prescribed,
-    p.pillarEvaluations.sglt2Inhibitor.contraindication,
-    `"${p.pillarEvaluations.sglt2Inhibitor.status}"`,
-    `"${(p.prescribedDrugsSummary || '').replace(/"/g, '""')}"`
+    safeCsvCell(p.bloodPressureSitting),
+    p.heartRate ?? '',
+    p.creatinine ?? '',
+    p.potassium ?? '',
+    p.hemoglobin ?? '',
+    p.prescribedDrugsCount ?? 0,
+    p.deviationsCount ?? 0,
+    `${p.adherencePercent ?? 0}%`,
+    safeCsvCell(p.adherenceBracket),
+    p.pillarEvaluations?.betaBlocker?.prescribed ?? 0,
+    p.pillarEvaluations?.betaBlocker?.contraindication ?? 0,
+    safeCsvCell(p.pillarEvaluations?.betaBlocker?.status),
+    p.pillarEvaluations?.raasi?.prescribed ?? 0,
+    p.pillarEvaluations?.raasi?.contraindication ?? 0,
+    safeCsvCell(p.pillarEvaluations?.raasi?.status),
+    p.pillarEvaluations?.mra?.prescribed ?? 0,
+    p.pillarEvaluations?.mra?.contraindication ?? 0,
+    safeCsvCell(p.pillarEvaluations?.mra?.status),
+    p.pillarEvaluations?.sglt2Inhibitor?.prescribed ?? 0,
+    p.pillarEvaluations?.sglt2Inhibitor?.contraindication ?? 0,
+    safeCsvCell(p.pillarEvaluations?.sglt2Inhibitor?.status),
+    safeCsvCell(p.prescribedDrugsSummary)
   ]);
 
+  const now = new Date();
+  const localDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   const csvContent = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.setAttribute('href', url);
-  link.setAttribute('download', `GDMT_Clinical_Intelligence_Cohort_${new Date().toISOString().split('T')[0]}.csv`);
+  link.setAttribute('download', `GDMT_Clinical_Intelligence_Cohort_${localDate}.csv`);
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
+  URL.revokeObjectURL(url);
 }

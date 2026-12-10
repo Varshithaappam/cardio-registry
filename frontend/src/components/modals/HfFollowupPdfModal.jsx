@@ -233,14 +233,22 @@ export default function HfFollowupPdfModal({ isOpen, onClose, logData = {}, pati
     `);
     doc.close();
 
+    const cleanupIframe = () => {
+      if (document.body.contains(iframe)) {
+        document.body.removeChild(iframe);
+      }
+    };
+
     setTimeout(() => {
+      if (!iframe.contentWindow) {
+        cleanupIframe();
+        return;
+      }
+      iframe.contentWindow.onafterprint = cleanupIframe;
       iframe.contentWindow.focus();
       iframe.contentWindow.print();
-      setTimeout(() => {
-        if (document.body.contains(iframe)) {
-          document.body.removeChild(iframe);
-        }
-      }, 1500);
+      // Fallback cleanup in case onafterprint does not fire in a browser environment
+      setTimeout(cleanupIframe, 60000);
     }, 400);
   };
 

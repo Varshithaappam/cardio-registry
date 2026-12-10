@@ -1,6 +1,8 @@
 import React, { useState, useMemo } from 'react';
 import ExcelJS from 'exceljs';
 import api from '../api/axiosInstance';
+import { usePermissions } from '../context/PermissionContext';
+import { useAlert } from '../context/AlertContext';
 import { 
   RotateCw, RotateCcw, Trash2, Shield, Clock, UserCheck, 
   Download, Calendar, Filter, Info, FileSpreadsheet 
@@ -15,7 +17,10 @@ import {
  * @param {string} patientMr - Patient MR number (e.g., 'MR6243')
  * @param {string} patientName - Patient full name (e.g., 'John Doe')
  */
-export default function AuditTimeline({ logs = [], patientMr = 'MR6243', patientName = '' }) {
+export default function AuditTimeline({ logs = [], patientMr = 'MR6243', patientName = '', onRefresh }) {
+  const { showAlert } = useAlert();
+  const { can } = usePermissions();
+  const canExportAudit = can('CLINICAL_REPORT_EXPORT', 'approve');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [actionFilter, setActionFilter] = useState('ALL');
@@ -444,7 +449,7 @@ export default function AuditTimeline({ logs = [], patientMr = 'MR6243', patient
       const normN = normalizeValue(n);
 
       if (normP === normN) continue;
-      if ((normP === '' || normP === 'No') && (normN === 'No' || normN === 'Unknown' || normN === '' || normN === '0')) continue;
+      if (normP === '' && normN === '') continue;
 
       diffs.push({
         field: formatFieldLabel(key),
@@ -533,7 +538,7 @@ export default function AuditTimeline({ logs = [], patientMr = 'MR6243', patient
       const str = String(ts).trim();
       const isoStr = str.includes(' ') && !str.includes('T') ? str.replace(' ', 'T') : str;
       dateObj = new Date(isoStr);
-      if (isNaN(dateObj.getTime())) return true;
+      if (isNaN(dateObj.getTime())) return false;
 
       const now = new Date();
       const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
@@ -747,10 +752,14 @@ export default function AuditTimeline({ logs = [], patientMr = 'MR6243', patient
     }
 
     if (filtered.length === 0) {
-      alert('No audit logs found matching the selected export filters.');
+      await showAlert({ type: 'warning', title: 'No Matching Logs', message: 'No audit logs found matching the selected export filters.' });
       return;
     }
 
+    if (!canExportAudit) {
+      await showAlert({ type: 'error', title: 'Permission Denied', message: 'You do not have permission to export audit reports.' });
+      return;
+    }
     try {
       const response = await api.post(
         '/hf-registry/export-audit-excel',
@@ -783,12 +792,16 @@ export default function AuditTimeline({ logs = [], patientMr = 'MR6243', patient
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
     } catch (err) {
+      if (err.response?.status === 401 || err.response?.status === 403) {
+        await showAlert({ type: 'error', title: 'Permission Denied', message: err.response?.data?.message || 'Permission denied: You are not authorized to export audit reports.' });
+        return;
+      }
       console.warn('Backend export failed or unreachable, generating Excel file via ExcelJS client fallback...', err);
       try {
         await generateClientSideExcel(filtered);
       } catch (fallbackErr) {
         console.error('Error generating Excel report fallback:', fallbackErr);
-        alert('Failed to download Excel report. Please try again.');
+        await showAlert({ type: 'error', title: 'Export Failed', message: 'Failed to download Excel report. Please try again.' });
       }
     }
   };
@@ -961,8 +974,14 @@ export default function AuditTimeline({ logs = [], patientMr = 'MR6243', patient
 
           <div>
             <button
-              onClick={handleDownloadExcel}
-              className="w-full bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white py-2.5 px-3 rounded-xl shadow-xs hover:shadow transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+              disabled={!canExportAudit}
+              onClick={canExportAudit ? handleDownloadExcel : undefined}
+              title={!canExportAudit ? 'Requires Clinical Reports Export & Print (Approve) permission' : 'Download filtered Audit Log Excel report'}
+              className={`w-full py-2.5 px-3 rounded-xl shadow-xs transition-all flex items-center justify-center gap-1.5 ${
+                canExportAudit
+                  ? 'bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white hover:shadow cursor-pointer'
+                  : 'bg-slate-200 text-slate-400 cursor-not-allowed opacity-70'
+              }`}
             >
               <Download className="w-4 h-4 shrink-0" />
               <span>Download Excel Report</span>
@@ -1030,6 +1049,18 @@ export default function AuditTimeline({ logs = [], patientMr = 'MR6243', patient
               ))}
             </select>
           </div>
+
+          {typeof onRefresh === 'function' && (
+            <button
+              type="button"
+              onClick={onRefresh}
+              className="px-2.5 py-1 bg-white hover:bg-purple-100 text-purple-700 border border-purple-200 rounded-lg text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer"
+              title="Refresh audit logs"
+            >
+              <RotateCw className="w-3.5 h-3.5" />
+              <span>Refresh</span>
+            </button>
+          )}
         </div>
       </div>
 

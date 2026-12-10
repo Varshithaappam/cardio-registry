@@ -13,9 +13,10 @@ export default function HFFormView() {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
-  const formType = searchParams.get('formType') || 'HF';
+  const formType = String(searchParams.get('formType') || 'HF').trim().toUpperCase();
+  const isSupportedFormType = formType === 'HF' || formType === 'STEMI' || formType === 'NSTEMI';
   const { can } = usePermissions();
-  const canPrintClinicalReport = can('CLINICAL_REPORT_EXPORT', 'view');
+  const canPrintClinicalReport = can('CLINICAL_REPORT_EXPORT', 'approve');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [assessmentData, setAssessmentData] = useState(null);
@@ -47,6 +48,9 @@ export default function HFFormView() {
     async function fetchData() {
       try {
         setLoading(true);
+        if (!isSupportedFormType) {
+          throw new Error(`Unsupported clinical form type: "${formType}".`);
+        }
         // 1. Fetch Assessment details (without '/api' prefix)
         const endpoint = formType === 'NSTEMI' ? `/nstemi/${recordId}` : (formType === 'STEMI' ? `/stemi/${recordId}` : `/hf-assessment/${recordId}`);
         const resAssessment = await api.get(endpoint);
@@ -74,6 +78,9 @@ export default function HFFormView() {
 
     if (recordId) {
       fetchData();
+    } else {
+      setError('No record ID specified for this view.');
+      setLoading(false);
     }
   }, [recordId, formType]);
 
@@ -83,22 +90,22 @@ export default function HFFormView() {
 
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-screen bg-black text-white">
-        <Loader2 className="w-10 h-10 animate-spin text-teal-400 mb-4" />
-        <p className="text-white/80 text-sm">Retrieving registry records across 13 tables...</p>
+      <div className="flex flex-col items-center justify-center min-h-screen bg-slate-50 text-slate-900">
+        <Loader2 className="w-10 h-10 animate-spin text-teal-600 mb-4" />
+        <p className="text-slate-600 text-sm font-medium">Retrieving registry records across 13 tables...</p>
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-screen bg-black text-white p-6">
-        <div className="max-w-md w-full bg-black border border-white/20 p-6 rounded-2xl shadow-xl text-center">
-          <p className="text-red-400 font-bold mb-4">Error Loading Assessment</p>
-          <p className="text-white/80 text-sm mb-6">{error}</p>
+      <div className="flex flex-col items-center justify-center min-h-screen bg-slate-50 text-slate-900 p-6">
+        <div className="max-w-md w-full bg-white border border-slate-200 p-6 rounded-2xl shadow-sm text-center">
+          <p className="text-rose-600 font-bold mb-3">Error Loading Assessment</p>
+          <p className="text-slate-600 text-sm mb-6">{error}</p>
           <button
             onClick={handleGoBack}
-            className="px-4 py-2 bg-black hover:bg-gray-900 rounded-xl transition-all inline-flex items-center gap-2 cursor-pointer border border-white/20"
+            className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl transition-all inline-flex items-center gap-2 cursor-pointer text-xs font-bold"
           >
             <ArrowLeft className="w-3.5 h-3.5" /> Return to Patient Portfolio
           </button>

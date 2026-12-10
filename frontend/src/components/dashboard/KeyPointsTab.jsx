@@ -1,15 +1,15 @@
 import React, { useState } from 'react';
-import { 
-  Users, 
+import {
+  Users,
   ClipboardList,
-  Calendar, 
-  Heart, 
-  TrendingDown, 
-  Link as LinkIcon, 
-  ShieldCheck, 
-  Info, 
-  Activity, 
-  Flame, 
+  Calendar,
+  Heart,
+  TrendingDown,
+  Link as LinkIcon,
+  ShieldCheck,
+  Info,
+  Activity,
+  Flame,
   Droplets,
   HelpCircle,
   BarChart2,
@@ -171,31 +171,31 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
 
   // Mortality Endpoints & Post-Discharge Timeline Data (% of HF Records)
   const mortalityChartData = [
-    { 
-      name: 'Total Deaths', 
-      count: kpi.deathsRecorded || 0, 
-      percent: toHfPercent(kpi.deathsRecorded || 0), 
+    {
+      name: 'Total Deaths',
+      count: kpi.deathsRecorded || 0,
+      percent: toHfPercent(kpi.deathsRecorded || 0),
       fill: UNIFIED_BAR_COLOR,
       rateLabel: `${toHfPercent(kpi.deathsRecorded || 0)}% of HF Records`
     },
-    { 
-      name: 'Deaths in Hospital', 
-      count: kpi.deathsHospital || 0, 
-      percent: toHfPercent(kpi.deathsHospital || 0), 
+    {
+      name: 'Deaths in Hospital',
+      count: kpi.deathsHospital || 0,
+      percent: toHfPercent(kpi.deathsHospital || 0),
       fill: UNIFIED_BAR_COLOR,
       rateLabel: `${toHfPercent(kpi.deathsHospital || 0)}% of HF Records`
     },
-    { 
-      name: 'Deaths in Home', 
-      count: kpi.deathsHome || 0, 
-      percent: toHfPercent(kpi.deathsHome || 0), 
+    {
+      name: 'Deaths in Home',
+      count: kpi.deathsHome || 0,
+      percent: toHfPercent(kpi.deathsHome || 0),
       fill: UNIFIED_BAR_COLOR,
       rateLabel: `${toHfPercent(kpi.deathsHome || 0)}% of HF Records`
     },
-    { 
-      name: '≤30 Days of Discharge', 
-      count: kpi.deathsWithin30Days || 0, 
-      percent: toHfPercent(kpi.deathsWithin30Days || 0), 
+    {
+      name: '≤30 Days of Discharge',
+      count: kpi.deathsWithin30Days || 0,
+      percent: toHfPercent(kpi.deathsWithin30Days || 0),
       fill: UNIFIED_BAR_COLOR,
       rateLabel: `${toHfPercent(kpi.deathsWithin30Days || 0)}% of HF Records`
     }
@@ -235,16 +235,14 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
     percent: p.prescribedRate
   }));
 
-  // Adherence Distribution Data matching Excel Rows 37-46
+  // Adherence Distribution Data (4 Guideline Pillars: 0–4 Deviations)
   const adherenceData = (adherenceDistribution || []).map(d => ({
     bracket: d.bracket,
     deviations: d.deviations !== undefined ? d.deviations : (
-      d.bracket === '0.0%' ? 6 :
-      d.bracket === '16.7%' ? 5 :
-      d.bracket === '33.3%' ? 4 :
-      d.bracket === '50.0%' ? 3 :
-      d.bracket === '66.7%' ? 2 :
-      d.bracket === '83.3%' ? 1 : 0
+      d.bracket === '0.0%' ? 4 :
+        d.bracket === '25.0%' ? 3 :
+          d.bracket === '50.0%' ? 2 :
+            d.bracket === '75.0%' ? 1 : 0
     ),
     patients: d.count,
     percent: d.percent
@@ -302,7 +300,7 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
               </div>
             </div>
             <div className="mt-2 text-2xl font-black text-slate-900 font-mono tracking-tight">
-              {kpi.uniquePatients || kpi.totalPatients} 
+              {kpi.uniquePatients || kpi.totalPatients}
             </div>
           </div>
         </div>
@@ -319,7 +317,7 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
               </div>
             </div>
             <div className="mt-2 text-2xl font-black text-indigo-600 font-mono tracking-tight">
-              {kpi.totalHfRecords || kpi.totalPatients} 
+              {kpi.totalHfRecords || kpi.totalPatients}
             </div>
           </div>
         </div>
@@ -335,7 +333,7 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
               </div>
             </div>
             <div className="mt-2 text-2xl font-black text-slate-900 font-mono tracking-tight">
-              {kpi.meanAge} yrs
+              {kpi.meanAge ? `${kpi.meanAge} yrs` : '—'}
             </div>
           </div>
         </div>
@@ -353,7 +351,7 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
               </div>
             </div>
             <div className="mt-2 text-2xl font-black text-blue-600 font-mono tracking-tight">
-              {kpi.meanEf}%
+              {kpi.meanEf ? `${kpi.meanEf}%` : '—'}
             </div>
           </div>
         </div>
@@ -387,7 +385,7 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
               </div>
             </div>
             <div className="mt-2 text-2xl font-black text-slate-900 font-mono tracking-tight">
-              {kpi.meanGdmtDrugs} / 6
+              {kpi.meanGdmtDrugs} / 4
             </div>
           </div>
         </div>
@@ -448,8 +446,8 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
                     const isSelected = chartFilters?.gender === entry.name;
                     const isDimmed = chartFilters?.gender && !isSelected;
                     return (
-                      <Cell 
-                        key={`cell-${index}`} 
+                      <Cell
+                        key={`cell-${index}`}
                         fill={entry.color}
                         opacity={isDimmed ? 0.35 : 1}
                         stroke={isSelected ? '#0f172a' : '#ffffff'}
@@ -459,7 +457,7 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
                     );
                   })}
                 </Pie>
-                <Tooltip 
+                <Tooltip
                   wrapperStyle={{ zIndex: 50 }}
                   content={({ active, payload }) => {
                     if (active && payload && payload.length) {
@@ -497,11 +495,10 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
           <div className="grid grid-cols-2 gap-2 pt-2.5 border-t border-slate-100">
             <button
               onClick={() => onChartFilterToggle?.('gender', 'Male')}
-              className={`p-2.5 rounded-xl flex flex-col justify-between gap-1 h-auto min-h-[58px] transition cursor-pointer text-left ${
-                chartFilters?.gender === 'Male'
-                  ? 'bg-sky-100 border-2 border-sky-600 ring-2 ring-sky-200'
-                  : 'bg-sky-50/70 border border-sky-200/80 hover:bg-sky-100/80'
-              }`}
+              className={`p-2.5 rounded-xl flex flex-col justify-between gap-1 h-auto min-h-[58px] transition cursor-pointer text-left ${chartFilters?.gender === 'Male'
+                ? 'bg-sky-100 border-2 border-sky-600 ring-2 ring-sky-200'
+                : 'bg-sky-50/70 border border-sky-200/80 hover:bg-sky-100/80'
+                }`}
               title="Click to cross-filter by Male"
             >
               <div className="flex items-center gap-1.5">
@@ -518,11 +515,10 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
             </button>
             <button
               onClick={() => onChartFilterToggle?.('gender', 'Female')}
-              className={`p-2.5 rounded-xl flex flex-col justify-between gap-1 h-auto min-h-[58px] transition cursor-pointer text-left ${
-                chartFilters?.gender === 'Female'
-                  ? 'bg-pink-100 border-2 border-pink-600 ring-2 ring-pink-200'
-                  : 'bg-pink-50/70 border border-pink-200/80 hover:bg-pink-100/80'
-              }`}
+              className={`p-2.5 rounded-xl flex flex-col justify-between gap-1 h-auto min-h-[58px] transition cursor-pointer text-left ${chartFilters?.gender === 'Female'
+                ? 'bg-pink-100 border-2 border-pink-600 ring-2 ring-pink-200'
+                : 'bg-pink-50/70 border border-pink-200/80 hover:bg-pink-100/80'
+                }`}
               title="Click to cross-filter by Female"
             >
               <div className="flex items-center gap-1.5">
@@ -576,9 +572,9 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
                     const isSelected = chartFilters?.phenotype === entry.name;
                     const isDimmed = chartFilters?.phenotype && !isSelected;
                     return (
-                      <Cell 
-                        key={`cell-${index}`} 
-                        fill={entry.color} 
+                      <Cell
+                        key={`cell-${index}`}
+                        fill={entry.color}
                         opacity={isDimmed ? 0.35 : 1}
                         stroke={isSelected ? '#0f172a' : '#ffffff'}
                         strokeWidth={isSelected ? 3 : 1}
@@ -587,7 +583,7 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
                     );
                   })}
                 </Pie>
-                <Tooltip 
+                <Tooltip
                   wrapperStyle={{ zIndex: 50 }}
                   content={({ active, payload }) => {
                     if (active && payload && payload.length) {
@@ -621,14 +617,53 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-1.5 pt-2.5 border-t border-slate-100">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 pt-2.5 border-t border-slate-100">
+            <button
+              onClick={() => onChartFilterToggle?.('nyha', 'Class I')}
+              className={`p-2 rounded-xl flex flex-col justify-between gap-1 h-auto min-h-[58px] transition cursor-pointer text-left ${chartFilters?.nyha === 'Class I'
+                ? 'bg-emerald-100 border-2 border-emerald-600 ring-2 ring-emerald-200'
+                : 'bg-emerald-50/70 border border-emerald-200/80 hover:bg-emerald-100/80'
+                }`}
+              title="Click to cross-filter by NYHA Class I"
+            >
+              <div className="flex items-center gap-1 flex-wrap">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
+                <span className="text-[11px] font-bold text-emerald-950 whitespace-normal leading-tight">Class I</span>
+                {chartFilters?.nyha === 'Class I' && (
+                  <span className="ml-auto text-[8px] bg-emerald-600 text-white font-bold px-1 rounded-xs">ACTIVE</span>
+                )}
+              </div>
+              <div className="text-right font-mono flex items-baseline justify-end gap-0.5">
+                <span className="text-xs font-black text-slate-900">{kpi.nyha1Count || 0}</span>
+                <span className="text-[10px] font-bold text-emerald-700">({kpi.nyha1Percent || 0}%)</span>
+              </div>
+            </button>
+            <button
+              onClick={() => onChartFilterToggle?.('nyha', 'Class II')}
+              className={`p-2 rounded-xl flex flex-col justify-between gap-1 h-auto min-h-[58px] transition cursor-pointer text-left ${chartFilters?.nyha === 'Class II'
+                ? 'bg-cyan-100 border-2 border-cyan-600 ring-2 ring-cyan-200'
+                : 'bg-cyan-50/70 border border-cyan-200/80 hover:bg-cyan-100/80'
+                }`}
+              title="Click to cross-filter by NYHA Class II"
+            >
+              <div className="flex items-center gap-1 flex-wrap">
+                <span className="w-2 h-2 rounded-full bg-cyan-500 shrink-0"></span>
+                <span className="text-[11px] font-bold text-cyan-950 whitespace-normal leading-tight">Class II</span>
+                {chartFilters?.nyha === 'Class II' && (
+                  <span className="ml-auto text-[8px] bg-cyan-600 text-white font-bold px-1 rounded-xs">ACTIVE</span>
+                )}
+              </div>
+              <div className="text-right font-mono flex items-baseline justify-end gap-0.5">
+                <span className="text-xs font-black text-slate-900">{kpi.nyha2Count || 0}</span>
+                <span className="text-[10px] font-bold text-cyan-700">({kpi.nyha2Percent || 0}%)</span>
+              </div>
+            </button>
             <button
               onClick={() => onChartFilterToggle?.('phenotype', 'HFrEF (Reduced)')}
-              className={`p-2 rounded-xl flex flex-col justify-between gap-1 h-auto min-h-[58px] transition cursor-pointer text-left ${
-                chartFilters?.phenotype === 'HFrEF (Reduced)'
-                  ? 'bg-teal-100 border-2 border-teal-600 ring-2 ring-teal-200'
-                  : 'bg-teal-50/70 border border-teal-200/80 hover:bg-teal-100/80'
-              }`}
+              className={`p-2 rounded-xl flex flex-col justify-between gap-1 h-auto min-h-[58px] transition cursor-pointer text-left ${chartFilters?.phenotype === 'HFrEF (Reduced)'
+                ? 'bg-teal-100 border-2 border-teal-600 ring-2 ring-teal-200'
+                : 'bg-teal-50/70 border border-teal-200/80 hover:bg-teal-100/80'
+                }`}
               title="Click to cross-filter by HFrEF"
             >
               <div className="flex items-center gap-1 flex-wrap">
@@ -645,11 +680,10 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
             </button>
             <button
               onClick={() => onChartFilterToggle?.('phenotype', 'HFpEF (Preserved)')}
-              className={`p-2 rounded-xl flex flex-col justify-between gap-1 h-auto min-h-[58px] transition cursor-pointer text-left ${
-                chartFilters?.phenotype === 'HFpEF (Preserved)'
-                  ? 'bg-sky-100 border-2 border-sky-600 ring-2 ring-sky-200'
-                  : 'bg-sky-50/70 border border-sky-200/80 hover:bg-sky-100/80'
-              }`}
+              className={`p-2 rounded-xl flex flex-col justify-between gap-1 h-auto min-h-[58px] transition cursor-pointer text-left ${chartFilters?.phenotype === 'HFpEF (Preserved)'
+                ? 'bg-sky-100 border-2 border-sky-600 ring-2 ring-sky-200'
+                : 'bg-sky-50/70 border border-sky-200/80 hover:bg-sky-100/80'
+                }`}
               title="Click to cross-filter by HFpEF"
             >
               <div className="flex items-center gap-1 flex-wrap">
@@ -666,11 +700,10 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
             </button>
             <button
               onClick={() => onChartFilterToggle?.('phenotype', 'Unspecified')}
-              className={`p-2 rounded-xl flex flex-col justify-between gap-1 h-auto min-h-[58px] transition cursor-pointer text-left ${
-                chartFilters?.phenotype === 'Unspecified'
-                  ? 'bg-slate-200 border-2 border-slate-600 ring-2 ring-slate-300'
-                  : 'bg-slate-50 border border-slate-200/90 hover:bg-slate-100/80'
-              }`}
+              className={`p-2 rounded-xl flex flex-col justify-between gap-1 h-auto min-h-[58px] transition cursor-pointer text-left ${chartFilters?.phenotype === 'Unspecified'
+                ? 'bg-slate-200 border-2 border-slate-600 ring-2 ring-slate-300'
+                : 'bg-slate-50 border border-slate-200/90 hover:bg-slate-100/80'
+                }`}
               title="Click to cross-filter by Unspecified"
             >
               <div className="flex items-center gap-1 flex-wrap">
@@ -706,14 +739,14 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
 
           <div className="h-48 flex items-center justify-center my-1">
             <ResponsiveContainer width="100%" height="100%">
-              <RadialBarChart 
-                cx="50%" 
-                cy="70%" 
-                innerRadius="30%" 
-                outerRadius="95%" 
-                barSize={10} 
-                data={nyhaData} 
-                startAngle={180} 
+              <RadialBarChart
+                cx="50%"
+                cy="70%"
+                innerRadius="30%"
+                outerRadius="95%"
+                barSize={10}
+                data={nyhaData}
+                startAngle={180}
                 endAngle={0}
               >
                 <RadialBar
@@ -738,7 +771,7 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
                     );
                   })}
                 </RadialBar>
-                <Tooltip 
+                <Tooltip
                   wrapperStyle={{ zIndex: 50 }}
                   content={({ active, payload }) => {
                     if (active && payload && payload.length) {
@@ -762,14 +795,53 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
             </ResponsiveContainer>
           </div>
 
-          <div className="grid grid-cols-3 gap-1.5 pt-2.5 border-t border-slate-100">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 pt-2.5 border-t border-slate-100">
+            <button
+              onClick={() => onChartFilterToggle?.('nyha', 'Class I')}
+              className={`p-2 rounded-xl flex flex-col justify-between gap-1 h-auto min-h-[58px] transition cursor-pointer text-left ${chartFilters?.nyha === 'Class I'
+                ? 'bg-emerald-100 border-2 border-emerald-600 ring-2 ring-emerald-200'
+                : 'bg-emerald-50/70 border border-emerald-200/80 hover:bg-emerald-100/80'
+                }`}
+              title="Click to cross-filter by NYHA Class I"
+            >
+              <div className="flex items-center gap-1 flex-wrap">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
+                <span className="text-[11px] font-bold text-emerald-950 whitespace-normal leading-tight">Class I</span>
+                {chartFilters?.nyha === 'Class I' && (
+                  <span className="ml-auto text-[8px] bg-emerald-600 text-white font-bold px-1 rounded-xs">ACTIVE</span>
+                )}
+              </div>
+              <div className="text-right font-mono flex items-baseline justify-end gap-0.5">
+                <span className="text-xs font-black text-slate-900">{kpi.nyha1Count || 0}</span>
+                <span className="text-[10px] font-bold text-emerald-700">({kpi.nyha1Percent || 0}%)</span>
+              </div>
+            </button>
+            <button
+              onClick={() => onChartFilterToggle?.('nyha', 'Class II')}
+              className={`p-2 rounded-xl flex flex-col justify-between gap-1 h-auto min-h-[58px] transition cursor-pointer text-left ${chartFilters?.nyha === 'Class II'
+                ? 'bg-cyan-100 border-2 border-cyan-600 ring-2 ring-cyan-200'
+                : 'bg-cyan-50/70 border border-cyan-200/80 hover:bg-cyan-100/80'
+                }`}
+              title="Click to cross-filter by NYHA Class II"
+            >
+              <div className="flex items-center gap-1 flex-wrap">
+                <span className="w-2 h-2 rounded-full bg-cyan-500 shrink-0"></span>
+                <span className="text-[11px] font-bold text-cyan-950 whitespace-normal leading-tight">Class II</span>
+                {chartFilters?.nyha === 'Class II' && (
+                  <span className="ml-auto text-[8px] bg-cyan-600 text-white font-bold px-1 rounded-xs">ACTIVE</span>
+                )}
+              </div>
+              <div className="text-right font-mono flex items-baseline justify-end gap-0.5">
+                <span className="text-xs font-black text-slate-900">{kpi.nyha2Count || 0}</span>
+                <span className="text-[10px] font-bold text-cyan-700">({kpi.nyha2Percent || 0}%)</span>
+              </div>
+            </button>
             <button
               onClick={() => onChartFilterToggle?.('nyha', 'Class III')}
-              className={`p-2 rounded-xl flex flex-col justify-between gap-1 h-auto min-h-[58px] transition cursor-pointer text-left ${
-                chartFilters?.nyha === 'Class III'
-                  ? 'bg-amber-100 border-2 border-amber-600 ring-2 ring-amber-200'
-                  : 'bg-amber-50/70 border border-amber-200/80 hover:bg-amber-100/80'
-              }`}
+              className={`p-2 rounded-xl flex flex-col justify-between gap-1 h-auto min-h-[58px] transition cursor-pointer text-left ${chartFilters?.nyha === 'Class III'
+                ? 'bg-amber-100 border-2 border-amber-600 ring-2 ring-amber-200'
+                : 'bg-amber-50/70 border border-amber-200/80 hover:bg-amber-100/80'
+                }`}
               title="Click to cross-filter by NYHA Class III"
             >
               <div className="flex items-center gap-1 flex-wrap">
@@ -786,11 +858,10 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
             </button>
             <button
               onClick={() => onChartFilterToggle?.('nyha', 'Class IV')}
-              className={`p-2 rounded-xl flex flex-col justify-between gap-1 h-auto min-h-[58px] transition cursor-pointer text-left ${
-                chartFilters?.nyha === 'Class IV'
-                  ? 'bg-rose-100 border-2 border-rose-600 ring-2 ring-rose-200'
-                  : 'bg-rose-50/70 border border-rose-200/80 hover:bg-rose-100/80'
-              }`}
+              className={`p-2 rounded-xl flex flex-col justify-between gap-1 h-auto min-h-[58px] transition cursor-pointer text-left ${chartFilters?.nyha === 'Class IV'
+                ? 'bg-rose-100 border-2 border-rose-600 ring-2 ring-rose-200'
+                : 'bg-rose-50/70 border border-rose-200/80 hover:bg-rose-100/80'
+                }`}
               title="Click to cross-filter by NYHA Class IV"
             >
               <div className="flex items-center gap-1 flex-wrap">
@@ -807,11 +878,10 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
             </button>
             <button
               onClick={() => onChartFilterToggle?.('nyha', 'Unspecified')}
-              className={`p-2 rounded-xl flex flex-col justify-between gap-1 h-auto min-h-[58px] transition cursor-pointer text-left ${
-                chartFilters?.nyha === 'Unspecified'
-                  ? 'bg-slate-200 border-2 border-slate-600 ring-2 ring-slate-300'
-                  : 'bg-slate-50 border border-slate-200/90 hover:bg-slate-100/80'
-              }`}
+              className={`p-2 rounded-xl flex flex-col justify-between gap-1 h-auto min-h-[58px] transition cursor-pointer text-left ${chartFilters?.nyha === 'Unspecified'
+                ? 'bg-slate-200 border-2 border-slate-600 ring-2 ring-slate-300'
+                : 'bg-slate-50 border border-slate-200/90 hover:bg-slate-100/80'
+                }`}
               title="Click to cross-filter by Unspecified NYHA"
             >
               <div className="flex items-center gap-1 flex-wrap">
@@ -847,8 +917,8 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
 
           <div className="h-48 my-1 flex items-center justify-center">
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart 
-                data={ageDistribution || []} 
+              <AreaChart
+                data={ageDistribution || []}
                 margin={{ top: 22, right: 15, left: -25, bottom: 0 }}
                 onClick={(entry) => {
                   const bracket = entry?.activeLabel || entry?.activePayload?.[0]?.payload?.bracket;
@@ -865,27 +935,27 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
                 <XAxis dataKey="bracket" tick={{ fontSize: 10, fill: '#64748b' }} axisLine={false} tickLine={false} />
                 <YAxis tick={{ fontSize: 10, fill: '#64748b' }} axisLine={false} tickLine={false} domain={[0, 'dataMax + 2']} />
-                <Tooltip 
+                <Tooltip
                   contentStyle={tooltipStyle.content}
                   labelStyle={tooltipStyle.label}
                   itemStyle={tooltipStyle.item}
                   cursor={tooltipStyle.cursor}
-                  formatter={(val, name) => [`${val} HF Records`, 'Enrolled']} 
+                  formatter={(val) => [`${val} Unique Patients`, 'Enrolled']}
                 />
-                <Area 
-                  type="monotone" 
-                  dataKey="count" 
-                  stroke="#0d9488" 
-                  strokeWidth={2.5} 
-                  fillOpacity={1} 
-                  fill="url(#ageGradient)" 
-                  dot={{ r: 4, fill: '#0d9488', stroke: '#ffffff', strokeWidth: 2 }} 
+                <Area
+                  type="monotone"
+                  dataKey="count"
+                  stroke="#0d9488"
+                  strokeWidth={2.5}
+                  fillOpacity={1}
+                  fill="url(#ageGradient)"
+                  dot={{ r: 4, fill: '#0d9488', stroke: '#ffffff', strokeWidth: 2 }}
                 >
-                  <LabelList 
-                    dataKey="count" 
-                    position="top" 
-                    offset={8} 
-                    style={{ fontSize: '10.5px', fontWeight: 'bold', fill: '#0f766e', fontFamily: 'ui-monospace, monospace' }} 
+                  <LabelList
+                    dataKey="count"
+                    position="top"
+                    offset={8}
+                    style={{ fontSize: '10.5px', fontWeight: 'bold', fill: '#0f766e', fontFamily: 'ui-monospace, monospace' }}
                   />
                 </Area>
               </AreaChart>
@@ -895,11 +965,10 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
           <div className="pt-2.5 border-t border-slate-100">
             <button
               onClick={() => onChartFilterToggle?.('ageGroup', peakAge?.bracket)}
-              className={`w-full p-2.5 rounded-xl flex flex-col justify-between gap-1 h-auto min-h-[58px] text-xs transition cursor-pointer text-left ${
-                chartFilters?.ageGroup === peakAge?.bracket
-                  ? 'bg-teal-100 border-2 border-teal-600 ring-2 ring-teal-200'
-                  : 'bg-teal-50/70 border border-teal-200/70 hover:bg-teal-100/80'
-              }`}
+              className={`w-full p-2.5 rounded-xl flex flex-col justify-between gap-1 h-auto min-h-[58px] text-xs transition cursor-pointer text-left ${chartFilters?.ageGroup === peakAge?.bracket
+                ? 'bg-teal-100 border-2 border-teal-600 ring-2 ring-teal-200'
+                : 'bg-teal-50/70 border border-teal-200/70 hover:bg-teal-100/80'
+                }`}
               title={`Click to filter by ${peakAge?.bracket}`}
             >
               <div className="flex items-center gap-1.5">
@@ -910,8 +979,8 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
                 )}
               </div>
               <div className="font-mono font-bold text-teal-800 text-right flex items-baseline justify-end gap-1">
-                <span>{peakAge?.bracket}</span>
-                <span className="text-[10.5px] font-medium text-slate-600 font-sans">({peakAge?.count} Records, {peakAge?.percent}%)</span>
+                <span>{peakAge?.bracket || 'N/A'}</span>
+                <span className="text-[10.5px] font-medium text-slate-600 font-sans">({peakAge?.count || 0} Records, {peakAge?.percent || 0}%)</span>
               </div>
             </button>
           </div>
@@ -943,7 +1012,7 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
                   <XAxis dataKey="name" tick={{ fontSize: 10, fill: '#334155', fontWeight: 600 }} axisLine={false} tickLine={false} />
                   <YAxis unit="%" domain={[0, 115]} tick={{ fontSize: 10, fill: '#64748b' }} axisLine={false} tickLine={false} />
-                  <Tooltip 
+                  <Tooltip
                     contentStyle={tooltipStyle.content}
                     labelStyle={tooltipStyle.label}
                     itemStyle={tooltipStyle.item}
@@ -951,9 +1020,9 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
                     formatter={(val, name, props) => [`${val}% (${props.payload.count} HF Records)`, '% HF Records']}
                   />
                   <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '4px' }} />
-                  <Bar 
-                    dataKey="percent" 
-                    name="% HF Records" 
+                  <Bar
+                    dataKey="percent"
+                    name="% HF Records"
                     fill={UNIFIED_BAR_COLOR}
                     radius={[6, 6, 0, 0]}
                     onClick={(entry) => onChartFilterToggle?.('comorbidity', entry?.name)}
@@ -963,8 +1032,8 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
                       const isSelected = chartFilters?.comorbidity === entry.name;
                       const isDimmed = chartFilters?.comorbidity && !isSelected;
                       return (
-                        <Cell 
-                          key={`bar-${index}`} 
+                        <Cell
+                          key={`bar-${index}`}
                           fill={entry.fill}
                           opacity={isDimmed ? 0.35 : 1}
                           stroke={isSelected ? '#0f172a' : 'transparent'}
@@ -973,11 +1042,11 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
                         />
                       );
                     })}
-                    <LabelList 
-                      dataKey="percent" 
-                      position="top" 
-                      formatter={(val) => `${val}%`} 
-                      style={{ fontSize: '11px', fontWeight: 'bold', fill: '#0f172a', fontFamily: 'ui-monospace, monospace' }} 
+                    <LabelList
+                      dataKey="percent"
+                      position="top"
+                      formatter={(val) => `${val}%`}
+                      style={{ fontSize: '11px', fontWeight: 'bold', fill: '#0f172a', fontFamily: 'ui-monospace, monospace' }}
                     />
                   </Bar>
                 </BarChart>
@@ -1058,21 +1127,21 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={mortalityChartData} margin={{ top: 22, right: 15, left: -15, bottom: 5 }} barSize={38}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                  <XAxis 
-                    dataKey="name" 
+                  <XAxis
+                    dataKey="name"
                     interval={0}
-                    tick={{ fontSize: 9.5, fill: '#334155', fontWeight: 600 }} 
-                    axisLine={false} 
-                    tickLine={false} 
+                    tick={{ fontSize: 9.5, fill: '#334155', fontWeight: 600 }}
+                    axisLine={false}
+                    tickLine={false}
                   />
-                  <YAxis 
+                  <YAxis
                     unit="%"
                     domain={[0, 'dataMax + 15']}
-                    tick={{ fontSize: 10, fill: '#64748b' }} 
-                    axisLine={false} 
-                    tickLine={false} 
+                    tick={{ fontSize: 10, fill: '#64748b' }}
+                    axisLine={false}
+                    tickLine={false}
                   />
-                  <Tooltip 
+                  <Tooltip
                     contentStyle={tooltipStyle.content}
                     labelStyle={tooltipStyle.label}
                     itemStyle={tooltipStyle.item}
@@ -1083,20 +1152,20 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
                     ]}
                   />
                   <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '4px' }} />
-                  <Bar 
-                    dataKey="percent" 
-                    name="% HF Records" 
+                  <Bar
+                    dataKey="percent"
+                    name="% HF Records"
                     fill={UNIFIED_BAR_COLOR}
                     radius={[6, 6, 0, 0]}
                   >
                     {mortalityChartData.map((entry, index) => (
                       <Cell key={`cell-mortality-${index}`} fill={UNIFIED_BAR_COLOR} />
                     ))}
-                    <LabelList 
-                      dataKey="percent" 
-                      position="top" 
-                      formatter={(val) => `${val}%`} 
-                      style={{ fontSize: '11px', fontWeight: 'bold', fill: '#0f172a', fontFamily: 'ui-monospace, monospace' }} 
+                    <LabelList
+                      dataKey="percent"
+                      position="top"
+                      formatter={(val) => `${val}%`}
+                      style={{ fontSize: '11px', fontWeight: 'bold', fill: '#0f172a', fontFamily: 'ui-monospace, monospace' }}
                     />
                   </Bar>
                 </BarChart>
@@ -1195,9 +1264,9 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
             {/* Clustered Column Chart */}
             <div className="h-64 my-2">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart 
-                  data={coverageData} 
-                  margin={{ top: 22, right: 15, left: -20, bottom: 5 }} 
+                <BarChart
+                  data={coverageData}
+                  margin={{ top: 22, right: 15, left: -20, bottom: 5 }}
                   barGap={4}
                   onClick={(entry) => {
                     const drug = entry?.activeLabel || entry?.name;
@@ -1206,15 +1275,15 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
                   cursor="pointer"
                 >
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                  <XAxis 
-                    dataKey="name" 
+                  <XAxis
+                    dataKey="name"
                     interval={0}
-                    tick={{ fontSize: 9.5, fill: '#334155', fontWeight: 600 }} 
-                    axisLine={false} 
-                    tickLine={false} 
+                    tick={{ fontSize: 9.5, fill: '#334155', fontWeight: 600 }}
+                    axisLine={false}
+                    tickLine={false}
                   />
                   <YAxis unit="%" domain={[0, 128]} tick={{ fontSize: 10, fill: '#64748b' }} axisLine={false} tickLine={false} />
-                  <Tooltip 
+                  <Tooltip
                     contentStyle={tooltipStyle.content}
                     labelStyle={tooltipStyle.label}
                     itemStyle={tooltipStyle.item}
@@ -1230,8 +1299,8 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
                       const isSelected = chartFilters?.drugPrescribed === entry.name;
                       const isDimmed = chartFilters?.drugPrescribed && !isSelected;
                       return (
-                        <Cell 
-                          key={`bar-ondrug-${index}`} 
+                        <Cell
+                          key={`bar-ondrug-${index}`}
                           fill="#0284c7"
                           opacity={isDimmed ? 0.35 : 1}
                           stroke={isSelected ? '#0f172a' : 'transparent'}
@@ -1240,11 +1309,11 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
                         />
                       );
                     })}
-                    <LabelList 
-                      dataKey="onDrug" 
-                      position="top" 
-                      formatter={(val) => `${val}%`} 
-                      style={{ fontSize: '9.5px', fontWeight: 'bold', fill: '#0284c7', fontFamily: 'ui-monospace, monospace' }} 
+                    <LabelList
+                      dataKey="onDrug"
+                      position="top"
+                      formatter={(val) => `${val}%`}
+                      style={{ fontSize: '9.5px', fontWeight: 'bold', fill: '#0284c7', fontFamily: 'ui-monospace, monospace' }}
                     />
                   </Bar>
                   <Bar dataKey="withCI" name="% with Contraindication" fill="#ea580c" radius={[4, 4, 0, 0]}>
@@ -1252,8 +1321,8 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
                       const isSelected = chartFilters?.drugPrescribed === entry.name;
                       const isDimmed = chartFilters?.drugPrescribed && !isSelected;
                       return (
-                        <Cell 
-                          key={`bar-withci-${index}`} 
+                        <Cell
+                          key={`bar-withci-${index}`}
                           fill="#ea580c"
                           opacity={isDimmed ? 0.35 : 1}
                           stroke={isSelected ? '#0f172a' : 'transparent'}
@@ -1262,11 +1331,11 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
                         />
                       );
                     })}
-                    <LabelList 
-                      dataKey="withCI" 
-                      position="top" 
-                      formatter={(val) => `${val}%`} 
-                      style={{ fontSize: '9.5px', fontWeight: 'bold', fill: '#ea580c', fontFamily: 'ui-monospace, monospace' }} 
+                    <LabelList
+                      dataKey="withCI"
+                      position="top"
+                      formatter={(val) => `${val}%`}
+                      style={{ fontSize: '9.5px', fontWeight: 'bold', fill: '#ea580c', fontFamily: 'ui-monospace, monospace' }}
                     />
                   </Bar>
                 </BarChart>
@@ -1319,15 +1388,15 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={complianceData} margin={{ top: 22, right: 15, left: -20, bottom: 5 }} barGap={4}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                  <XAxis 
-                    dataKey="name" 
+                  <XAxis
+                    dataKey="name"
                     interval={0}
-                    tick={{ fontSize: 9.5, fill: '#334155', fontWeight: 600 }} 
-                    axisLine={false} 
-                    tickLine={false} 
+                    tick={{ fontSize: 9.5, fill: '#334155', fontWeight: 600 }}
+                    axisLine={false}
+                    tickLine={false}
                   />
                   <YAxis unit="%" domain={[0, 128]} tick={{ fontSize: 10, fill: '#64748b' }} axisLine={false} tickLine={false} />
-                  <Tooltip 
+                  <Tooltip
                     contentStyle={tooltipStyle.content}
                     labelStyle={tooltipStyle.label}
                     itemStyle={tooltipStyle.item}
@@ -1336,19 +1405,19 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
                   />
                   <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '4px' }} />
                   <Bar dataKey="appropCare" name="% Appropriate Care" fill="#10b981" radius={[4, 4, 0, 0]}>
-                    <LabelList 
-                      dataKey="appropCare" 
-                      position="top" 
-                      formatter={(val) => `${val}%`} 
-                      style={{ fontSize: '9.5px', fontWeight: 'bold', fill: '#059669', fontFamily: 'ui-monospace, monospace' }} 
+                    <LabelList
+                      dataKey="appropCare"
+                      position="top"
+                      formatter={(val) => `${val}%`}
+                      style={{ fontSize: '9.5px', fontWeight: 'bold', fill: '#059669', fontFamily: 'ui-monospace, monospace' }}
                     />
                   </Bar>
                   <Bar dataKey="deviations" name="% Clinical Deviations" fill="#ea580c" radius={[4, 4, 0, 0]}>
-                    <LabelList 
-                      dataKey="deviations" 
-                      position="top" 
-                      formatter={(val) => `${val}%`} 
-                      style={{ fontSize: '9.5px', fontWeight: 'bold', fill: '#ea580c', fontFamily: 'ui-monospace, monospace' }} 
+                    <LabelList
+                      dataKey="deviations"
+                      position="top"
+                      formatter={(val) => `${val}%`}
+                      style={{ fontSize: '9.5px', fontWeight: 'bold', fill: '#ea580c', fontFamily: 'ui-monospace, monospace' }}
                     />
                   </Bar>
                 </BarChart>
@@ -1402,27 +1471,27 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
             {/* Vertical Column Chart */}
             <div className="h-64 my-2">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart 
-                  data={categoryProfileData} 
-                  margin={{ top: 22, right: 15, left: -20, bottom: 5 }} 
+                <BarChart
+                  data={categoryProfileData}
+                  margin={{ top: 22, right: 15, left: -20, bottom: 5 }}
                   barSize={32}
                 >
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                  <XAxis 
-                    dataKey="name" 
+                  <XAxis
+                    dataKey="name"
                     interval={0}
-                    tick={{ fontSize: 9.5, fill: '#334155', fontWeight: 600 }} 
-                    axisLine={false} 
-                    tickLine={false} 
+                    tick={{ fontSize: 9.5, fill: '#334155', fontWeight: 600 }}
+                    axisLine={false}
+                    tickLine={false}
                   />
-                  <YAxis 
-                    unit="%" 
-                    domain={[0, 115]} 
-                    tick={{ fontSize: 10, fill: '#64748b' }} 
-                    axisLine={false} 
-                    tickLine={false} 
+                  <YAxis
+                    unit="%"
+                    domain={[0, 115]}
+                    tick={{ fontSize: 10, fill: '#64748b' }}
+                    axisLine={false}
+                    tickLine={false}
                   />
-                  <Tooltip 
+                  <Tooltip
                     contentStyle={tooltipStyle.content}
                     labelStyle={tooltipStyle.label}
                     itemStyle={tooltipStyle.item}
@@ -1433,17 +1502,17 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
                     ]}
                   />
                   <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '4px' }} />
-                  <Bar 
-                    dataKey="percent" 
-                    name="% Prescribed" 
-                    fill="#0284c7" 
+                  <Bar
+                    dataKey="percent"
+                    name="% Prescribed"
+                    fill="#0284c7"
                     radius={[5, 5, 0, 0]}
                   >
-                    <LabelList 
-                      dataKey="percent" 
-                      position="top" 
-                      formatter={(val) => `${val}%`} 
-                      style={{ fontSize: '11px', fontWeight: 'bold', fill: '#0284c7', fontFamily: 'ui-monospace, monospace' }} 
+                    <LabelList
+                      dataKey="percent"
+                      position="top"
+                      formatter={(val) => `${val}%`}
+                      style={{ fontSize: '11px', fontWeight: 'bold', fill: '#0284c7', fontFamily: 'ui-monospace, monospace' }}
                     />
                   </Bar>
                 </BarChart>
@@ -1512,7 +1581,7 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
                     axisLine={false}
                     tickLine={false}
                   />
-                  <Tooltip 
+                  <Tooltip
                     contentStyle={tooltipStyle.content}
                     labelStyle={tooltipStyle.label}
                     itemStyle={tooltipStyle.item}
@@ -1529,11 +1598,11 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
                     fill="#0284c7"
                     radius={[4, 4, 0, 0]}
                   >
-                    <LabelList 
-                      dataKey="onDrug" 
-                      position="top" 
-                      formatter={(val) => `${val}%`} 
-                      style={{ fontSize: '9.5px', fontWeight: 'bold', fill: '#0284c7', fontFamily: 'ui-monospace, monospace' }} 
+                    <LabelList
+                      dataKey="onDrug"
+                      position="top"
+                      formatter={(val) => `${val}%`}
+                      style={{ fontSize: '9.5px', fontWeight: 'bold', fill: '#0284c7', fontFamily: 'ui-monospace, monospace' }}
                     />
                   </Bar>
                   <Bar
@@ -1542,11 +1611,11 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
                     fill="#ea580c"
                     radius={[4, 4, 0, 0]}
                   >
-                    <LabelList 
-                      dataKey="deviations" 
-                      position="top" 
-                      formatter={(val) => `${val}%`} 
-                      style={{ fontSize: '9.5px', fontWeight: 'bold', fill: '#ea580c', fontFamily: 'ui-monospace, monospace' }} 
+                    <LabelList
+                      dataKey="deviations"
+                      position="top"
+                      formatter={(val) => `${val}%`}
+                      style={{ fontSize: '9.5px', fontWeight: 'bold', fill: '#ea580c', fontFamily: 'ui-monospace, monospace' }}
                     />
                   </Bar>
                 </BarChart>
@@ -1597,22 +1666,20 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
                 <div className="inline-flex rounded-lg bg-slate-100 p-0.5 border border-slate-200">
                   <button
                     onClick={() => setAdherenceViewMode('bar')}
-                    className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold transition cursor-pointer ${
-                      adherenceViewMode === 'bar'
-                        ? 'bg-white text-teal-700 shadow-2xs'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
+                    className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold transition cursor-pointer ${adherenceViewMode === 'bar'
+                      ? 'bg-white text-teal-700 shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                      }`}
                   >
                     <BarChart2 className="w-3 h-3" />
                     <span>Bar</span>
                   </button>
                   <button
                     onClick={() => setAdherenceViewMode('curve')}
-                    className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold transition cursor-pointer ${
-                      adherenceViewMode === 'curve'
-                        ? 'bg-white text-teal-700 shadow-2xs'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
+                    className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold transition cursor-pointer ${adherenceViewMode === 'curve'
+                      ? 'bg-white text-teal-700 shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                      }`}
                   >
                     <Activity className="w-3 h-3" />
                     <span>Curve</span>
@@ -1630,20 +1697,20 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={adherenceData} margin={{ top: 22, right: 15, left: -15, bottom: 5 }} barSize={34}>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
-                    <XAxis 
-                      dataKey="bracket" 
-                      tick={{ fontSize: 9.5, fill: '#334155', fontWeight: 600 }} 
+                    <XAxis
+                      dataKey="bracket"
+                      tick={{ fontSize: 9.5, fill: '#334155', fontWeight: 600 }}
                       axisLine={{ stroke: '#cbd5e1' }}
-                      tickLine={false} 
+                      tickLine={false}
                     />
-                    <YAxis 
+                    <YAxis
                       unit="%"
                       domain={[0, 'dataMax + 15']}
-                      tick={{ fontSize: 10, fill: '#64748b' }} 
+                      tick={{ fontSize: 10, fill: '#64748b' }}
                       axisLine={{ stroke: '#cbd5e1' }}
-                      tickLine={false} 
+                      tickLine={false}
                     />
-                    <Tooltip 
+                    <Tooltip
                       cursor={tooltipStyle.cursor}
                       content={({ active, payload }) => {
                         if (!active || !payload || !payload.length) return null;
@@ -1664,11 +1731,11 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
                       {adherenceData.map((entry, index) => (
                         <Cell key={`cell-adh-${index}`} fill={UNIFIED_BAR_COLOR} />
                       ))}
-                      <LabelList 
-                        dataKey="percent" 
-                        position="top" 
-                        formatter={(val) => `${val}%`} 
-                        style={{ fontSize: '11px', fontWeight: 'bold', fill: '#0f172a', fontFamily: 'ui-monospace, monospace' }} 
+                      <LabelList
+                        dataKey="percent"
+                        position="top"
+                        formatter={(val) => `${val}%`}
+                        style={{ fontSize: '11px', fontWeight: 'bold', fill: '#0f172a', fontFamily: 'ui-monospace, monospace' }}
                       />
                     </Bar>
                   </BarChart>
@@ -1685,29 +1752,29 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
                     <XAxis dataKey="bracket" tick={{ fontSize: 9.5, fill: '#334155', fontWeight: 600 }} axisLine={false} tickLine={false} />
                     <YAxis unit="%" domain={[0, 'dataMax + 15']} tick={{ fontSize: 10, fill: '#64748b' }} axisLine={false} tickLine={false} />
-                    <Tooltip 
+                    <Tooltip
                       contentStyle={tooltipStyle.content}
                       labelStyle={tooltipStyle.label}
                       itemStyle={tooltipStyle.item}
                       cursor={tooltipStyle.cursor}
-                      formatter={(val, name, props) => [`${val}% (${props.payload.patients} HF Records)`, 'Percentage']} 
+                      formatter={(val, name, props) => [`${val}% (${props.payload.patients} HF Records)`, 'Percentage']}
                     />
-                    <Area 
-                      type="natural" 
-                      dataKey="percent" 
+                    <Area
+                      type="natural"
+                      dataKey="percent"
                       name="% HF Records"
-                      stroke={UNIFIED_BAR_COLOR} 
-                      strokeWidth={2.5} 
-                      fillOpacity={1} 
+                      stroke={UNIFIED_BAR_COLOR}
+                      strokeWidth={2.5}
+                      fillOpacity={1}
                       fill="url(#adherenceGrad)"
                       dot={{ r: 4, fill: UNIFIED_BAR_COLOR, strokeWidth: 2, stroke: '#ffffff' }}
                     >
-                      <LabelList 
-                        dataKey="percent" 
-                        position="top" 
-                        offset={8} 
+                      <LabelList
+                        dataKey="percent"
+                        position="top"
+                        offset={8}
                         formatter={(val) => `${val}%`}
-                        style={{ fontSize: '11px', fontWeight: 'bold', fill: '#0f766e', fontFamily: 'ui-monospace, monospace' }} 
+                        style={{ fontSize: '11px', fontWeight: 'bold', fill: '#0f766e', fontFamily: 'ui-monospace, monospace' }}
                       />
                     </Area>
                   </AreaChart>
@@ -1753,27 +1820,27 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
             {/* Vertical Column Chart for Drugs Taken */}
             <div className="h-64 my-2">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart 
-                  data={drugsTakenDistribution} 
-                  margin={{ top: 22, right: 15, left: -20, bottom: 5 }} 
+                <BarChart
+                  data={drugsTakenDistribution}
+                  margin={{ top: 22, right: 15, left: -20, bottom: 5 }}
                   barSize={32}
                 >
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                  <XAxis 
-                    dataKey="drugs" 
+                  <XAxis
+                    dataKey="drugs"
                     interval={0}
-                    tick={{ fontSize: 9.5, fill: '#334155', fontWeight: 600 }} 
-                    axisLine={false} 
-                    tickLine={false} 
+                    tick={{ fontSize: 9.5, fill: '#334155', fontWeight: 600 }}
+                    axisLine={false}
+                    tickLine={false}
                   />
-                  <YAxis 
-                    unit="%" 
-                    domain={[0, 'dataMax + 18']} 
-                    tick={{ fontSize: 10, fill: '#64748b' }} 
-                    axisLine={false} 
-                    tickLine={false} 
+                  <YAxis
+                    unit="%"
+                    domain={[0, 'dataMax + 18']}
+                    tick={{ fontSize: 10, fill: '#64748b' }}
+                    axisLine={false}
+                    tickLine={false}
                   />
-                  <Tooltip 
+                  <Tooltip
                     contentStyle={tooltipStyle.content}
                     labelStyle={tooltipStyle.label}
                     itemStyle={tooltipStyle.item}
@@ -1784,20 +1851,20 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
                     ]}
                   />
                   <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '4px' }} />
-                  <Bar 
-                    dataKey="percent" 
-                    name="% HF Records" 
+                  <Bar
+                    dataKey="percent"
+                    name="% HF Records"
                     fill={UNIFIED_BAR_COLOR}
                     radius={[5, 5, 0, 0]}
                   >
                     {drugsTakenDistribution.map((entry, index) => (
                       <Cell key={`cell-drug-${index}`} fill={UNIFIED_BAR_COLOR} />
                     ))}
-                    <LabelList 
-                      dataKey="percent" 
-                      position="top" 
-                      formatter={(val) => `${val}%`} 
-                      style={{ fontSize: '11px', fontWeight: 'bold', fill: '#0f172a', fontFamily: 'ui-monospace, monospace' }} 
+                    <LabelList
+                      dataKey="percent"
+                      position="top"
+                      formatter={(val) => `${val}%`}
+                      style={{ fontSize: '11px', fontWeight: 'bold', fill: '#0f172a', fontFamily: 'ui-monospace, monospace' }}
                     />
                   </Bar>
                 </BarChart>

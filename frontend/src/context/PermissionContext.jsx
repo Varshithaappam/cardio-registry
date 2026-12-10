@@ -42,7 +42,11 @@ export function PermissionProvider({ children }) {
         };
         setUser(nextUser);
         setPermissions(res.user.permissions || {});
-        sessionStorage.setItem('user', JSON.stringify(nextUser));
+        if (localStorage.getItem('token') && !sessionStorage.getItem('token')) {
+          localStorage.setItem('user', JSON.stringify(nextUser));
+        } else {
+          sessionStorage.setItem('user', JSON.stringify(nextUser));
+        }
         setPermissionsLoaded(true);
         return res.user.permissions || {};
       }

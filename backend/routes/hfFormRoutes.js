@@ -7,29 +7,35 @@ const { initializeScheduleForDischarge, supersedeOpenTasksForRegistry } = requir
 router.use(authenticateToken);
 
 /**
- * Task 3: POST /api/hf-form/submit (Auto-Supersede Integration)
- * Uses an mssql Transaction to:
- * 1. Mark existing active tasks for reg_patient_id as 'Superseded by new assessment'.
- * 2. Insert form assessment into hf_followup_assessments and capture followup_id.
- * 3. Insert new active task into patient_followup_tasks if is_followup_required is true.
+ * POST /api/hf-form/submit (Auto-Supersede Integration)
  */
 router.post('/submit', requireAnyPermission([['HF_REGISTRY', 'create'], ['HF_REGISTRY', 'edit'], ['FOLLOWUP_MODULE', 'create'], ['FOLLOWUP_MODULE', 'edit']]), async (req, res) => {
-  const connection = await db.getConnection();
-  try {
-    const {
-      reg_patient_id,
-      is_followup_required,
-      followup_interval,
-      scheduled_followup_date,
-      visit_mode,
-      special_instructions
-    } = req.body;
+  const {
+    reg_patient_id,
+    is_followup_required,
+    followup_interval,
+    scheduled_followup_date,
+    visit_mode,
+    special_instructions
+  } = req.body;
 
-    const pid = parseInt(reg_patient_id, 10);
+  const pid = parseInt(reg_patient_id, 10);
+  if (!Number.isInteger(pid) || pid <= 0) {
+    return res.status(400).json({
+      success: false,
+      message: 'Valid numeric reg_patient_id is required.'
+    });
+  }
+
+  let connection;
+  let begun = false;
+  try {
+    connection = await db.getConnection();
     const isRequired = is_followup_required === 1 || is_followup_required === true || is_followup_required === 'Yes';
 
     // Begin SQL Transaction
     await connection.begin();
+    begun = true;
 
     // Step 1: Auto-Supersede existing active HF tasks for this reg_patient_id (without touching ACS tasks)
     await supersedeOpenTasksForRegistry(connection, pid, 'Heart Failure Registry', 'Superseded by new encounter');
@@ -81,6 +87,7 @@ router.post('/submit', requireAnyPermission([['HF_REGISTRY', 'create'], ['HF_REG
 
     // Commit SQL Transaction
     await connection.commit();
+    begun = false;
 
     return res.status(201).json({
       success: true,
@@ -88,14 +95,26 @@ router.post('/submit', requireAnyPermission([['HF_REGISTRY', 'create'], ['HF_REG
       followup_id: followupId
     });
   } catch (error) {
-    // Rollback SQL Transaction on failure
-    await connection.rollback();
+    if (connection && begun) {
+      try {
+        await connection.rollback();
+      } catch (rollbackErr) {
+        console.warn('HF form rollback warning:', rollbackErr.message);
+      }
+    }
     console.error('Error in HF form dual-save transaction:', error);
     return res.status(500).json({
       success: false,
-      message: 'Failed to submit HF form assessment.',
-      error: error.message
+      message: 'Failed to submit HF form assessment.'
     });
+  } finally {
+    if (connection && typeof connection.release === 'function') {
+      try {
+        await connection.release();
+      } catch {
+        // ignore release error
+      }
+    }
   }
 });
 

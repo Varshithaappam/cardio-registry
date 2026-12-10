@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const db = require('../config/db');
 const { authenticateToken, requireAnyPermission } = require('../middleware/authMiddleware');
+const { getPermissionsMapForUser } = require('../services/rbacPermissionService');
 const {
   RuleValidationError,
   getRulesConfig,
@@ -18,8 +19,7 @@ router.use(authenticateToken);
 
 const canEditRules = requireAnyPermission([
   ['FOLLOWUP_MODULE', 'edit'],
-  ['FOLLOWUP_MODULE', 'approve'],
-  ['ROLE_MASTER', 'edit']
+  ['FOLLOWUP_MODULE', 'approve']
 ]);
 
 const canViewFollowup = requireAnyPermission([
@@ -42,6 +42,41 @@ const canWriteFollowup = requireAnyPermission([
   ['CABG_REGISTRY', 'create'],
   ['CABG_REGISTRY', 'edit']
 ]);
+
+function normalizeFollowupRegKey(raw) {
+  const s = String(raw || '').trim().toUpperCase();
+  if (s.includes('NSTEMI')) return 'NSTEMI';
+  if (s.includes('STEMI')) return 'STEMI';
+  if (s.includes('CABG')) return 'CABG';
+  return 'HF';
+}
+
+function canViewRegistryFollowup(perms, regKey) {
+  if (perms?.FOLLOWUP_MODULE?.can_view) return true;
+  const key = normalizeFollowupRegKey(regKey);
+  if (key === 'STEMI') return Boolean(perms?.STEMI_REGISTRY?.can_view);
+  if (key === 'NSTEMI') return Boolean(perms?.NSTEMI_REGISTRY?.can_view);
+  if (key === 'CABG') return Boolean(perms?.CABG_REGISTRY?.can_view);
+  return Boolean(perms?.HF_REGISTRY?.can_view);
+}
+
+function canWriteRegistryFollowup(perms, regKey) {
+  if (perms?.FOLLOWUP_MODULE?.can_create || perms?.FOLLOWUP_MODULE?.can_edit) return true;
+  const key = normalizeFollowupRegKey(regKey);
+  if (key === 'STEMI') return Boolean(perms?.STEMI_REGISTRY?.can_create || perms?.STEMI_REGISTRY?.can_edit);
+  if (key === 'NSTEMI') return Boolean(perms?.NSTEMI_REGISTRY?.can_create || perms?.NSTEMI_REGISTRY?.can_edit);
+  if (key === 'CABG') return Boolean(perms?.CABG_REGISTRY?.can_create || perms?.CABG_REGISTRY?.can_edit);
+  return Boolean(perms?.HF_REGISTRY?.can_create || perms?.HF_REGISTRY?.can_edit);
+}
+
+function canMarkPatientDeceasedFollowup(perms, regKey) {
+  if (perms?.DECEASED_RECTIFY?.can_approve || perms?.FOLLOWUP_MODULE?.can_approve) return true;
+  const key = normalizeFollowupRegKey(regKey);
+  if (key === 'STEMI') return Boolean(perms?.STEMI_REGISTRY?.can_approve);
+  if (key === 'NSTEMI') return Boolean(perms?.NSTEMI_REGISTRY?.can_approve);
+  if (key === 'CABG') return Boolean(perms?.CABG_REGISTRY?.can_approve);
+  return Boolean(perms?.HF_REGISTRY?.can_approve);
+}
 
 // Helper to safely parse and normalize date params (YYYY-MM-DD, DD-MM-YYYY, or ISO string)
 const parseDateParam = (val) => {
@@ -100,6 +135,9 @@ router.put('/rules/:scope', canEditRules, async (req, res) => {
   }
 });
 
+let lastAutoLtfuSyncAt = 0;
+const AUTO_LTFU_SYNC_INTERVAL_MS = 5 * 60 * 1000;
+
 const getPatientCentricTasks = async (req, res) => {
   const startTime = Date.now();
   const memBefore = process.memoryUsage();
@@ -107,14 +145,18 @@ const getPatientCentricTasks = async (req, res) => {
   try {
     const rawStartDate = req.query.startDate || req.query.fromDate || req.query.start_date || null;
     const rawEndDate = req.query.endDate || req.query.toDate || req.query.end_date || null;
-    const limit = parseInt(req.query.limit || '500', 10);
+    const rawLimit = parseInt(req.query.limit || '500', 10);
+    const limit = Number.isInteger(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 1000) : 500;
 
     const startDate = parseDateParam(rawStartDate);
     const endDate = parseDateParam(rawEndDate);
 
     const pool = await db.getPool();
-    // Auto-sync Deceased & 180-day Lost to Follow-Up transitions before loading tasks
-    await evaluateLostToFollowUp(pool);
+    // Auto-sync Deceased & 180-day Lost to Follow-Up transitions periodically (avoid 3 table-wide writes on every GET)
+    if (req.query.syncLtfu === 'true' || Date.now() - lastAutoLtfuSyncAt > AUTO_LTFU_SYNC_INTERVAL_MS) {
+      await evaluateLostToFollowUp(pool);
+      lastAutoLtfuSyncAt = Date.now();
+    }
     const rulesConfig = await getRulesConfig(pool);
 
     const request = pool.request();
@@ -126,16 +168,22 @@ const getPatientCentricTasks = async (req, res) => {
       WITH LatestNSTEMI AS (
         SELECT reg_patient_id, MAX(nstemi_id) AS max_nstemi_id
         FROM nstemi_registry WITH (NOLOCK)
+        WHERE (is_deleted = 0 OR is_deleted IS NULL)
+          AND (status IS NULL OR LOWER(CAST(status AS VARCHAR(20))) NOT IN ('1', 'draft'))
         GROUP BY reg_patient_id
       ),
       LatestSTEMI AS (
         SELECT reg_patient_id, MAX(stemi_id) AS max_stemi_id
         FROM stemi_registry WITH (NOLOCK)
+        WHERE (is_deleted = 0 OR is_deleted IS NULL)
+          AND (status IS NULL OR LOWER(CAST(status AS VARCHAR(20))) NOT IN ('1', 'draft'))
         GROUP BY reg_patient_id
       ),
       LatestMaxHF AS (
         SELECT reg_patient_id, MAX(hf_id) AS max_hf_id
         FROM hf_registry WITH (NOLOCK)
+        WHERE (is_deleted = 0 OR is_deleted IS NULL)
+          AND (status IS NULL OR LOWER(status) <> 'draft')
         GROUP BY reg_patient_id
       ),
       LatestHF AS (
@@ -152,6 +200,8 @@ const getPatientCentricTasks = async (req, res) => {
           ROW_NUMBER() OVER (PARTITION BY r.reg_patient_id ORDER BY r.hf_id DESC) AS rn
         FROM hf_registry r WITH (NOLOCK)
         INNER JOIN hf_administrative adm WITH (NOLOCK) ON r.hf_id = adm.hf_id
+        WHERE (r.is_deleted = 0 OR r.is_deleted IS NULL)
+          AND (r.status IS NULL OR LOWER(CAST(r.status AS VARCHAR(20))) != 'draft')
       ),
       LatestStemiRec AS (
         SELECT reg_patient_id, ip_no, acs_no,
@@ -320,7 +370,9 @@ const getPatientCentricTasks = async (req, res) => {
         LEFT JOIN LatestMaxHF lmh ON t.reg_patient_id = lmh.reg_patient_id
         LEFT JOIN LatestHF lhf ON t.reg_patient_id = lhf.reg_patient_id
         LEFT JOIN hf_followup_assessments fa WITH (NOLOCK) ON (
-          t.source_registry LIKE '%Heart Failure%' AND t.source_record_id = fa.followup_id
+          t.source_registry LIKE '%Heart Failure%'
+          AND fa.reg_patient_id = t.reg_patient_id
+          AND (fa.hf_id = t.source_record_id OR (fa.hf_id IS NULL AND fa.followup_id = t.source_record_id))
         )
         LEFT JOIN LatestHfAdmin adm ON (t.reg_patient_id = adm.reg_patient_id AND adm.rn = 1)
         LEFT JOIN LatestStemiRec srec ON (t.reg_patient_id = srec.reg_patient_id AND srec.rn = 1)
@@ -396,37 +448,46 @@ const getPatientCentricTasks = async (req, res) => {
     const result = await request.query(queryStr);
     const rawTasks = result.recordset || [];
 
-    // Fetch full episode visit schedules per patient/registry so UI can display Stepper & Month Ledger
-    const scheduleRes = await pool.request().query(`
-      SELECT
-        task_id, reg_patient_id, source_registry, source_record_id,
-        visit_no, timeframe, target_date, due_month, window_end_month,
-        schedule_anchor_date, attempt_count, last_attempt_date, last_answered_date, status
-      FROM dbo.patient_followup_tasks WITH (NOLOCK)
-      WHERE status NOT LIKE '%Superseded%'
-        AND status != 'No Follow-Up Needed'
-      ORDER BY reg_patient_id ASC, ISNULL(visit_no, 999) ASC, target_date ASC, task_id ASC;
-    `);
-
+    // Fetch full episode visit schedules only for returned patients
+    const uniquePatientIds = [...new Set(rawTasks.map((r) => Number(r.reg_patient_id)).filter((n) => Number.isInteger(n) && n > 0))];
     const scheduleMap = {};
-    for (const s of scheduleRes.recordset || []) {
-      const reg = inferScope(s.source_registry) === 'HF'
-        ? 'HF'
-        : (String(s.source_registry || '').toUpperCase().includes('NSTEMI') ? 'NSTEMI' : 'STEMI');
-      const key = `${s.reg_patient_id}-${reg}-${s.source_record_id || '0'}`;
-      if (!scheduleMap[key]) scheduleMap[key] = [];
-      scheduleMap[key].push({
-        task_id: s.task_id,
-        visit_no: s.visit_no,
-        timeframe: s.timeframe,
-        target_date: toIsoDate(s.target_date),
-        due_month: s.due_month ? String(s.due_month).trim() : null,
-        window_end_month: s.window_end_month ? String(s.window_end_month).trim() : null,
-        attempt_count: Number(s.attempt_count || 0),
-        last_attempt_date: toIsoDate(s.last_attempt_date),
-        last_answered_date: toIsoDate(s.last_answered_date),
-        status: s.status
+    if (uniquePatientIds.length > 0) {
+      const schedReq = pool.request();
+      const idPlaceholders = uniquePatientIds.map((idVal, idx) => {
+        schedReq.input(`pid${idx}`, db.sql.Int, idVal);
+        return `@pid${idx}`;
       });
+      const scheduleRes = await schedReq.query(`
+        SELECT
+          task_id, reg_patient_id, source_registry, source_record_id,
+          visit_no, timeframe, target_date, due_month, window_end_month,
+          schedule_anchor_date, attempt_count, last_attempt_date, last_answered_date, status
+        FROM dbo.patient_followup_tasks WITH (NOLOCK)
+        WHERE status NOT LIKE '%Superseded%'
+          AND status != 'No Follow-Up Needed'
+          AND reg_patient_id IN (${idPlaceholders.join(', ')})
+        ORDER BY reg_patient_id ASC, ISNULL(visit_no, 999) ASC, target_date ASC, task_id ASC;
+      `);
+
+      for (const s of scheduleRes.recordset || []) {
+        const reg = inferScope(s.source_registry) === 'HF'
+          ? 'HF'
+          : (String(s.source_registry || '').toUpperCase().includes('NSTEMI') ? 'NSTEMI' : 'STEMI');
+        const key = `${s.reg_patient_id}-${reg}-${s.source_record_id || '0'}`;
+        if (!scheduleMap[key]) scheduleMap[key] = [];
+        scheduleMap[key].push({
+          task_id: s.task_id,
+          visit_no: s.visit_no,
+          timeframe: s.timeframe,
+          target_date: toIsoDate(s.target_date),
+          due_month: s.due_month ? String(s.due_month).trim() : null,
+          window_end_month: s.window_end_month ? String(s.window_end_month).trim() : null,
+          attempt_count: Number(s.attempt_count || 0),
+          last_attempt_date: toIsoDate(s.last_attempt_date),
+          last_answered_date: toIsoDate(s.last_answered_date),
+          status: s.status
+        });
+      }
     }
 
     const currentMonth = toYYYYMM(getTodayIso());
@@ -500,28 +561,49 @@ const getPatientCentricTasks = async (req, res) => {
       };
     });
 
+    const perms = await getPermissionsMapForUser(req.user);
+    const scopedTasks = tasks.filter((t) => canViewRegistryFollowup(perms, t.source_registry || t.registry_type));
+
     const durationMs = Date.now() - startTime;
     const memAfter = process.memoryUsage();
     const heapUsedDeltaMb = ((memAfter.heapUsed - memBefore.heapUsed) / 1024 / 1024).toFixed(2);
-    console.log(`[PERF] GET /api/nurse-dashboard/tasks completed in ${durationMs}ms | Returned ${tasks.length} tasks | Heap Used: ${(memAfter.heapUsed / 1024 / 1024).toFixed(2)}MB (Delta: ${heapUsedDeltaMb}MB)`);
+    console.log(`[PERF] GET /api/nurse-dashboard/tasks completed in ${durationMs}ms | Returned ${scopedTasks.length} tasks | Heap Used: ${(memAfter.heapUsed / 1024 / 1024).toFixed(2)}MB (Delta: ${heapUsedDeltaMb}MB)`);
 
     return res.status(200).json({
       success: true,
-      count: tasks.length,
+      count: scopedTasks.length,
       durationMs,
-      data: tasks
+      data: scopedTasks
     });
   } catch (error) {
     console.error('Error fetching combined patient-centric tasks:', error);
     return res.status(500).json({
       success: false,
-      message: 'Failed to fetch combined follow-up tasks.',
-      error: error.message
+      message: 'Failed to fetch combined follow-up tasks.'
     });
   }
 };
 
 router.get('/tasks', canViewFollowup, getPatientCentricTasks);
+const getHfFollowupIdExpr = async (poolOrReq, alias = 'hfr') => {
+  try {
+    const req = typeof poolOrReq.request === 'function' ? poolOrReq.request() : poolOrReq;
+    const colRes = await req.query(`
+      SELECT name FROM sys.columns
+      WHERE object_id = OBJECT_ID('dbo.hf_followup_records')
+        AND name IN ('followup_record_id', 'record_id')
+    `);
+    const cols = new Set((colRes.recordset || []).map(r => r.name.toLowerCase()));
+    if (cols.has('followup_record_id') && cols.has('record_id')) {
+      return `COALESCE(${alias}.followup_record_id, ${alias}.record_id)`;
+    }
+    if (cols.has('followup_record_id')) return `${alias}.followup_record_id`;
+    return `${alias}.record_id`;
+  } catch {
+    return `${alias}.record_id`;
+  }
+};
+
 router.get('/', canViewFollowup, getPatientCentricTasks);
 
 /**
@@ -542,7 +624,17 @@ const getPatientTimelineLogs = async (req, res) => {
       });
     }
 
+    const perms = await getPermissionsMapForUser(req.user);
+    if (registryType && !canViewRegistryFollowup(perms, registryType)) {
+      return res.status(403).json({
+        success: false,
+        error: 'FORBIDDEN',
+        message: `You do not have permission to view ${registryType} follow-up logs.`
+      });
+    }
+
     const pool = await db.getPool();
+    const hfFuIdExpr = await getHfFollowupIdExpr(pool, 'hfr');
     const request = pool.request();
     request.input('pid', db.sql.Int, pid);
     request.input('registryType', db.sql.VarChar(50), registryType);
@@ -566,27 +658,25 @@ const getPatientTimelineLogs = async (req, res) => {
           nol.symptoms_status,
           nol.medication_adherence,
           nol.notes,
-          COALESCE(nol.raw_form_json, nfr.raw_form_json, sfr.raw_form_json, hfr.raw_form_json) AS raw_form_json,
+          COALESCE(nol.raw_form_json, nfr.raw_form_json) AS raw_form_json,
           CASE 
             WHEN nol.raw_form_json IS NOT NULL OR nol.outcome LIKE '%Detailed%' OR nol.notes LIKE '%Detailed%' THEN 'detailed_nstemi_log'
-            WHEN nfr.record_id IS NOT NULL THEN 'detailed_nstemi_log'
-            WHEN sfr.record_id IS NOT NULL THEN 'detailed_stemi_log'
-            WHEN hfr.record_id IS NOT NULL THEN 'detailed_hf_log'
+            WHEN nfr.followup_record_id IS NOT NULL THEN 'detailed_nstemi_log'
             ELSE 'standard_outreach'
           END AS log_type,
           COALESCE(t.timeframe, nf.followup_month, 'Follow-Up') AS timeframe,
           -- Specific Registry & Episode Tracking
-          COALESCE(nol.nstemi_id, nfr.nstemi_id, nf.nstemi_id, nr.nstemi_id, t.source_record_id, (SELECT TOP 1 n.nstemi_id FROM nstemi_registry n WHERE n.reg_patient_id = nol.reg_patient_id AND n.created_at <= ISNULL(nol.created_at, GETDATE()) ORDER BY n.created_at DESC, n.nstemi_id DESC)) AS registry_id,
+          COALESCE(nol.nstemi_id, nfr.nstemi_id, nf.nstemi_id, nr.nstemi_id, t.source_record_id, (SELECT TOP 1 n.nstemi_id FROM nstemi_registry n WHERE n.reg_patient_id = nol.reg_patient_id AND (n.is_deleted = 0 OR n.is_deleted IS NULL) AND n.created_at <= ISNULL(nol.created_at, GETDATE()) ORDER BY n.created_at DESC, n.nstemi_id DESC)) AS registry_id,
           COALESCE(
             nr.acs_no, 
             nr.ip_no, 
-            CONCAT('NSTEMI-', CAST(COALESCE(nol.nstemi_id, nfr.nstemi_id, nf.nstemi_id, nr.nstemi_id, t.source_record_id, (SELECT TOP 1 n.nstemi_id FROM nstemi_registry n WHERE n.reg_patient_id = nol.reg_patient_id AND n.created_at <= ISNULL(nol.created_at, GETDATE()) ORDER BY n.created_at DESC, n.nstemi_id DESC)) AS VARCHAR(10))),
+            CONCAT('NSTEMI-', CAST(COALESCE(nol.nstemi_id, nfr.nstemi_id, nf.nstemi_id, nr.nstemi_id, t.source_record_id, (SELECT TOP 1 n.nstemi_id FROM nstemi_registry n WHERE n.reg_patient_id = nol.reg_patient_id AND (n.is_deleted = 0 OR n.is_deleted IS NULL) AND n.created_at <= ISNULL(nol.created_at, GETDATE()) ORDER BY n.created_at DESC, n.nstemi_id DESC)) AS VARCHAR(10))),
             'NSTEMI-EPISODE'
           ) AS episode_id,
           COALESCE(t.status, 'Completed') AS episode_status,
           CASE 
-            WHEN COALESCE(nol.nstemi_id, nfr.nstemi_id, nf.nstemi_id, nr.nstemi_id, t.source_record_id, (SELECT TOP 1 n.nstemi_id FROM nstemi_registry n WHERE n.reg_patient_id = nol.reg_patient_id AND n.created_at <= ISNULL(nol.created_at, GETDATE()) ORDER BY n.created_at DESC, n.nstemi_id DESC)) = (
-              SELECT MAX(nstemi_id) FROM nstemi_registry WHERE reg_patient_id = nol.reg_patient_id
+            WHEN COALESCE(nol.nstemi_id, nfr.nstemi_id, nf.nstemi_id, nr.nstemi_id, t.source_record_id, (SELECT TOP 1 n.nstemi_id FROM nstemi_registry n WHERE n.reg_patient_id = nol.reg_patient_id AND (n.is_deleted = 0 OR n.is_deleted IS NULL) AND n.created_at <= ISNULL(nol.created_at, GETDATE()) ORDER BY n.created_at DESC, n.nstemi_id DESC)) = (
+              SELECT MAX(nstemi_id) FROM nstemi_registry WHERE reg_patient_id = nol.reg_patient_id AND (is_deleted = 0 OR is_deleted IS NULL)
             ) THEN 1 
             ELSE 0 
           END AS is_current_episode
@@ -602,32 +692,21 @@ const getPatientTimelineLogs = async (req, res) => {
         OUTER APPLY (
           SELECT TOP 1 nr.nstemi_id, nr.acs_no, nr.ip_no
           FROM nstemi_registry nr
-          WHERE (nf.nstemi_id IS NOT NULL AND nr.nstemi_id = nf.nstemi_id)
-             OR (t.source_record_id IS NOT NULL AND nr.nstemi_id = t.source_record_id)
-             OR (nr.reg_patient_id = nol.reg_patient_id)
+          WHERE (nr.is_deleted = 0 OR nr.is_deleted IS NULL)
+            AND (
+              (nf.nstemi_id IS NOT NULL AND nr.nstemi_id = nf.nstemi_id)
+              OR (t.source_record_id IS NOT NULL AND nr.nstemi_id = t.source_record_id)
+              OR (nr.reg_patient_id = nol.reg_patient_id)
+            )
           ORDER BY CASE WHEN t.source_record_id = nr.nstemi_id THEN 0 ELSE 1 END ASC, nr.nstemi_id DESC
         ) nr
         OUTER APPLY (
-          SELECT TOP 1 sfr.record_id, sfr.raw_form_json, sfr.stemi_id
-          FROM stemi_followup_records sfr
-          WHERE (nol.task_id IS NOT NULL AND sfr.task_id = nol.task_id AND ABS(DATEDIFF(SECOND, nol.created_at, sfr.created_at)) <= 10)
-             OR (nol.reg_patient_id = sfr.reg_patient_id AND ABS(DATEDIFF(SECOND, nol.created_at, sfr.created_at)) <= 60)
-          ORDER BY ABS(DATEDIFF(SECOND, nol.created_at, sfr.created_at)) ASC
-        ) sfr
-        OUTER APPLY (
-          SELECT TOP 1 nfr.record_id, nfr.raw_form_json, nfr.nstemi_id
+          SELECT TOP 1 nfr.followup_record_id AS record_id, nfr.raw_form_json, nfr.nstemi_id
           FROM nstemi_followup_records nfr
           WHERE (nol.task_id IS NOT NULL AND nfr.task_id = nol.task_id AND ABS(DATEDIFF(SECOND, nol.created_at, nfr.created_at)) <= 10)
-             OR (nol.reg_patient_id = nfr.reg_patient_id AND ABS(DATEDIFF(SECOND, nol.created_at, nfr.created_at)) <= 60)
+             OR (nol.task_id IS NULL AND nfr.task_id IS NULL AND nol.reg_patient_id = nfr.reg_patient_id AND ABS(DATEDIFF(SECOND, nol.created_at, nfr.created_at)) <= 5)
           ORDER BY ABS(DATEDIFF(SECOND, nol.created_at, nfr.created_at)) ASC
         ) nfr
-        OUTER APPLY (
-          SELECT TOP 1 hfr.followup_record_id AS record_id, hfr.raw_form_json, hfr.hf_id
-          FROM hf_followup_records hfr
-          WHERE (nol.task_id IS NOT NULL AND hfr.task_id = nol.task_id AND ABS(DATEDIFF(SECOND, nol.created_at, hfr.created_at)) <= 10)
-             OR (nol.reg_patient_id = hfr.reg_patient_id AND ABS(DATEDIFF(SECOND, nol.created_at, hfr.created_at)) <= 60)
-          ORDER BY ABS(DATEDIFF(SECOND, nol.created_at, hfr.created_at)) ASC
-        ) hfr
         WHERE nol.reg_patient_id = @pid 
           AND (
             nol.registry_type = 'NSTEMI' 
@@ -653,26 +732,24 @@ const getPatientTimelineLogs = async (req, res) => {
           nol.symptoms_status,
           nol.medication_adherence,
           nol.notes,
-          COALESCE(nol.raw_form_json, sfr.raw_form_json, nfr.raw_form_json, hfr.raw_form_json) AS raw_form_json,
+          COALESCE(nol.raw_form_json, sfr.raw_form_json) AS raw_form_json,
           CASE 
             WHEN nol.raw_form_json IS NOT NULL OR nol.outcome LIKE '%Detailed%' OR nol.notes LIKE '%Detailed%' THEN 'detailed_stemi_log'
-            WHEN sfr.record_id IS NOT NULL THEN 'detailed_stemi_log'
-            WHEN nfr.record_id IS NOT NULL THEN 'detailed_nstemi_log'
-            WHEN hfr.record_id IS NOT NULL THEN 'detailed_hf_log'
+            WHEN sfr.followup_record_id IS NOT NULL THEN 'detailed_stemi_log'
             ELSE 'standard_outreach'
           END AS log_type,
           COALESCE(t.timeframe, sf.followup_month, 'Follow-Up') AS timeframe,
-          COALESCE(nol.stemi_id, sfr.stemi_id, sf.stemi_id, sr.stemi_id, t.source_record_id, (SELECT TOP 1 s.stemi_id FROM stemi_registry s WHERE s.reg_patient_id = nol.reg_patient_id AND s.created_at <= ISNULL(nol.created_at, GETDATE()) ORDER BY s.created_at DESC, s.stemi_id DESC)) AS registry_id,
+          COALESCE(nol.stemi_id, sfr.stemi_id, sf.stemi_id, sr.stemi_id, t.source_record_id, (SELECT TOP 1 s.stemi_id FROM stemi_registry s WHERE s.reg_patient_id = nol.reg_patient_id AND (s.is_deleted = 0 OR s.is_deleted IS NULL) AND s.created_at <= ISNULL(nol.created_at, GETDATE()) ORDER BY s.created_at DESC, s.stemi_id DESC)) AS registry_id,
           COALESCE(
             sr.acs_no, 
             sr.ip_no, 
-            CONCAT('STEMI-', CAST(COALESCE(nol.stemi_id, sfr.stemi_id, sf.stemi_id, sr.stemi_id, t.source_record_id, (SELECT TOP 1 s.stemi_id FROM stemi_registry s WHERE s.reg_patient_id = nol.reg_patient_id AND s.created_at <= ISNULL(nol.created_at, GETDATE()) ORDER BY s.created_at DESC, s.stemi_id DESC)) AS VARCHAR(10))),
+            CONCAT('STEMI-', CAST(COALESCE(nol.stemi_id, sfr.stemi_id, sf.stemi_id, sr.stemi_id, t.source_record_id, (SELECT TOP 1 s.stemi_id FROM stemi_registry s WHERE s.reg_patient_id = nol.reg_patient_id AND (s.is_deleted = 0 OR s.is_deleted IS NULL) AND s.created_at <= ISNULL(nol.created_at, GETDATE()) ORDER BY s.created_at DESC, s.stemi_id DESC)) AS VARCHAR(10))),
             'STEMI-EPISODE'
           ) AS episode_id,
           COALESCE(t.status, 'Completed') AS episode_status,
           CASE 
-            WHEN COALESCE(nol.stemi_id, sfr.stemi_id, sf.stemi_id, sr.stemi_id, t.source_record_id, (SELECT TOP 1 s.stemi_id FROM stemi_registry s WHERE s.reg_patient_id = nol.reg_patient_id AND s.created_at <= ISNULL(nol.created_at, GETDATE()) ORDER BY s.created_at DESC, s.stemi_id DESC)) = (
-              SELECT MAX(stemi_id) FROM stemi_registry WHERE reg_patient_id = nol.reg_patient_id
+            WHEN COALESCE(nol.stemi_id, sfr.stemi_id, sf.stemi_id, sr.stemi_id, t.source_record_id, (SELECT TOP 1 s.stemi_id FROM stemi_registry s WHERE s.reg_patient_id = nol.reg_patient_id AND (s.is_deleted = 0 OR s.is_deleted IS NULL) AND s.created_at <= ISNULL(nol.created_at, GETDATE()) ORDER BY s.created_at DESC, s.stemi_id DESC)) = (
+              SELECT MAX(stemi_id) FROM stemi_registry WHERE reg_patient_id = nol.reg_patient_id AND (is_deleted = 0 OR is_deleted IS NULL)
             ) THEN 1 
             ELSE 0 
           END AS is_current_episode
@@ -681,30 +758,16 @@ const getPatientTimelineLogs = async (req, res) => {
         LEFT JOIN stemi_followup sf ON (t.source_record_id = sf.stemi_id AND t.timeframe = sf.followup_month)
         LEFT JOIN stemi_registry sr ON (sf.stemi_id = sr.stemi_id OR t.source_record_id = sr.stemi_id)
         OUTER APPLY (
-          SELECT TOP 1 sfr.record_id, sfr.raw_form_json, sfr.stemi_id
+          SELECT TOP 1 sfr.followup_record_id AS record_id, sfr.raw_form_json, sfr.stemi_id
           FROM stemi_followup_records sfr
           WHERE (nol.task_id IS NOT NULL AND sfr.task_id = nol.task_id AND ABS(DATEDIFF(SECOND, nol.created_at, sfr.created_at)) <= 10)
-             OR (nol.reg_patient_id = sfr.reg_patient_id AND ABS(DATEDIFF(SECOND, nol.created_at, sfr.created_at)) <= 60)
+             OR (nol.task_id IS NULL AND sfr.task_id IS NULL AND nol.reg_patient_id = sfr.reg_patient_id AND ABS(DATEDIFF(SECOND, nol.created_at, sfr.created_at)) <= 5)
           ORDER BY ABS(DATEDIFF(SECOND, nol.created_at, sfr.created_at)) ASC
         ) sfr
-        OUTER APPLY (
-          SELECT TOP 1 nfr.record_id, nfr.raw_form_json, nfr.nstemi_id
-          FROM nstemi_followup_records nfr
-          WHERE (nol.task_id IS NOT NULL AND nfr.task_id = nol.task_id AND ABS(DATEDIFF(SECOND, nol.created_at, nfr.created_at)) <= 10)
-             OR (nol.reg_patient_id = nfr.reg_patient_id AND ABS(DATEDIFF(SECOND, nol.created_at, nfr.created_at)) <= 60)
-          ORDER BY ABS(DATEDIFF(SECOND, nol.created_at, nfr.created_at)) ASC
-        ) nfr
-        OUTER APPLY (
-          SELECT TOP 1 hfr.followup_record_id AS record_id, hfr.raw_form_json, hfr.hf_id
-          FROM hf_followup_records hfr
-          WHERE (nol.task_id IS NOT NULL AND hfr.task_id = nol.task_id AND ABS(DATEDIFF(SECOND, nol.created_at, hfr.created_at)) <= 10)
-             OR (nol.reg_patient_id = hfr.reg_patient_id AND ABS(DATEDIFF(SECOND, nol.created_at, hfr.created_at)) <= 60)
-          ORDER BY ABS(DATEDIFF(SECOND, nol.created_at, hfr.created_at)) ASC
-        ) hfr
         WHERE nol.reg_patient_id = @pid 
           AND (
             nol.registry_type = 'STEMI' 
-            OR (t.source_registry LIKE '%STEMI%')
+            OR (t.source_registry LIKE '%STEMI%' AND t.source_registry NOT LIKE '%NSTEMI%')
           )
         ORDER BY COALESCE(nol.created_at, CAST(nol.contact_date AS DATETIME2)) DESC, nol.log_id DESC;
       `;
@@ -725,26 +788,24 @@ const getPatientTimelineLogs = async (req, res) => {
           nol.symptoms_status,
           nol.medication_adherence,
           nol.notes,
-          COALESCE(nol.raw_form_json, hfr.raw_form_json, sfr.raw_form_json, nfr.raw_form_json) AS raw_form_json,
+          COALESCE(nol.raw_form_json, hfr.raw_form_json) AS raw_form_json,
           CASE 
             WHEN nol.raw_form_json IS NOT NULL OR nol.outcome LIKE '%Detailed%' OR nol.notes LIKE '%Detailed%' THEN 'detailed_hf_log'
             WHEN hfr.record_id IS NOT NULL THEN 'detailed_hf_log'
-            WHEN sfr.record_id IS NOT NULL THEN 'detailed_stemi_log'
-            WHEN nfr.record_id IS NOT NULL THEN 'detailed_nstemi_log'
             ELSE 'standard_outreach'
           END AS log_type,
           COALESCE(t.timeframe, fa.followup_interval, 'Follow-Up') AS timeframe,
           -- Specific Registry & Episode Tracking
-          COALESCE(nol.hf_id, hfr.hf_id, fa.hf_id, hr.hf_id, t.source_record_id, (SELECT TOP 1 h.hf_id FROM hf_registry h WHERE h.reg_patient_id = nol.reg_patient_id AND h.created_at <= ISNULL(nol.created_at, GETDATE()) ORDER BY h.created_at DESC, h.hf_id DESC)) AS registry_id,
+          COALESCE(nol.hf_id, hfr.hf_id, fa.hf_id, hr.hf_id, t.source_record_id, (SELECT TOP 1 h.hf_id FROM hf_registry h WHERE h.reg_patient_id = nol.reg_patient_id AND (h.is_deleted = 0 OR h.is_deleted IS NULL) AND h.created_at <= ISNULL(nol.created_at, GETDATE()) ORDER BY h.created_at DESC, h.hf_id DESC)) AS registry_id,
           COALESCE(
             hr.hf_registry_no, 
-            CONCAT('HF00', CAST(COALESCE(nol.hf_id, hfr.hf_id, fa.hf_id, hr.hf_id, t.source_record_id, (SELECT TOP 1 h.hf_id FROM hf_registry h WHERE h.reg_patient_id = nol.reg_patient_id AND h.created_at <= ISNULL(nol.created_at, GETDATE()) ORDER BY h.created_at DESC, h.hf_id DESC)) AS VARCHAR(10))),
+            CONCAT('HF00', CAST(COALESCE(nol.hf_id, hfr.hf_id, fa.hf_id, hr.hf_id, t.source_record_id, (SELECT TOP 1 h.hf_id FROM hf_registry h WHERE h.reg_patient_id = nol.reg_patient_id AND (h.is_deleted = 0 OR h.is_deleted IS NULL) AND h.created_at <= ISNULL(nol.created_at, GETDATE()) ORDER BY h.created_at DESC, h.hf_id DESC)) AS VARCHAR(10))),
             'HF-EPISODE'
           ) AS episode_id,
-          COALESCE(t.status, hr.status, 'Completed') AS episode_status,
+          COALESCE(t.status, 'Completed') AS episode_status,
           CASE 
-            WHEN COALESCE(nol.hf_id, hfr.hf_id, fa.hf_id, hr.hf_id, t.source_record_id, (SELECT TOP 1 h.hf_id FROM hf_registry h WHERE h.reg_patient_id = nol.reg_patient_id AND h.created_at <= ISNULL(nol.created_at, GETDATE()) ORDER BY h.created_at DESC, h.hf_id DESC)) = (
-              SELECT MAX(hf_id) FROM hf_registry WHERE reg_patient_id = nol.reg_patient_id
+            WHEN COALESCE(nol.hf_id, hfr.hf_id, fa.hf_id, hr.hf_id, t.source_record_id, (SELECT TOP 1 h.hf_id FROM hf_registry h WHERE h.reg_patient_id = nol.reg_patient_id AND (h.is_deleted = 0 OR h.is_deleted IS NULL) AND h.created_at <= ISNULL(nol.created_at, GETDATE()) ORDER BY h.created_at DESC, h.hf_id DESC)) = (
+              SELECT MAX(hf_id) FROM hf_registry WHERE reg_patient_id = nol.reg_patient_id AND (is_deleted = 0 OR is_deleted IS NULL)
             ) THEN 1 
             ELSE 0 
           END AS is_current_episode
@@ -753,24 +814,10 @@ const getPatientTimelineLogs = async (req, res) => {
         LEFT JOIN hf_followup_assessments fa ON t.source_record_id = fa.followup_id
         LEFT JOIN hf_registry hr ON COALESCE(nol.hf_id, fa.hf_id, t.source_record_id) = hr.hf_id
         OUTER APPLY (
-          SELECT TOP 1 sfr.record_id, sfr.raw_form_json, sfr.stemi_id
-          FROM stemi_followup_records sfr
-          WHERE (nol.task_id IS NOT NULL AND sfr.task_id = nol.task_id AND ABS(DATEDIFF(SECOND, nol.created_at, sfr.created_at)) <= 10)
-             OR (nol.reg_patient_id = sfr.reg_patient_id AND ABS(DATEDIFF(SECOND, nol.created_at, sfr.created_at)) <= 60)
-          ORDER BY ABS(DATEDIFF(SECOND, nol.created_at, sfr.created_at)) ASC
-        ) sfr
-        OUTER APPLY (
-          SELECT TOP 1 nfr.record_id, nfr.raw_form_json, nfr.nstemi_id
-          FROM nstemi_followup_records nfr
-          WHERE (nol.task_id IS NOT NULL AND nfr.task_id = nol.task_id AND ABS(DATEDIFF(SECOND, nol.created_at, nfr.created_at)) <= 10)
-             OR (nol.reg_patient_id = nfr.reg_patient_id AND ABS(DATEDIFF(SECOND, nol.created_at, nfr.created_at)) <= 60)
-          ORDER BY ABS(DATEDIFF(SECOND, nol.created_at, nfr.created_at)) ASC
-        ) nfr
-        OUTER APPLY (
-          SELECT TOP 1 hfr.followup_record_id AS record_id, hfr.raw_form_json, hfr.hf_id
+          SELECT TOP 1 ${hfFuIdExpr} AS record_id, hfr.raw_form_json, hfr.hf_id
           FROM hf_followup_records hfr
           WHERE (nol.task_id IS NOT NULL AND hfr.task_id = nol.task_id AND ABS(DATEDIFF(SECOND, nol.created_at, hfr.created_at)) <= 10)
-             OR (nol.reg_patient_id = hfr.reg_patient_id AND ABS(DATEDIFF(SECOND, nol.created_at, hfr.created_at)) <= 60)
+             OR (nol.task_id IS NULL AND hfr.task_id IS NULL AND nol.reg_patient_id = hfr.reg_patient_id AND ABS(DATEDIFF(SECOND, nol.created_at, hfr.created_at)) <= 5)
           ORDER BY ABS(DATEDIFF(SECOND, nol.created_at, hfr.created_at)) ASC
         ) hfr
         WHERE nol.reg_patient_id = @pid 
@@ -789,7 +836,11 @@ const getPatientTimelineLogs = async (req, res) => {
           nol.log_id,
           nol.task_id,
           nol.nstemi_followup_id,
-          ISNULL(nol.registry_type, CASE WHEN nol.nstemi_followup_id IS NOT NULL OR t.source_registry LIKE '%NSTEMI%' THEN 'NSTEMI' ELSE 'HF' END) AS registry_type,
+          ISNULL(nol.registry_type, CASE
+            WHEN nol.nstemi_followup_id IS NOT NULL OR t.source_registry LIKE '%NSTEMI%' THEN 'NSTEMI'
+            WHEN t.source_registry LIKE '%STEMI%' THEN 'STEMI'
+            ELSE 'HF'
+          END) AS registry_type,
           nol.reg_patient_id,
           COALESCE(nol.created_at, CAST(nol.contact_date AS DATETIME2)) AS contact_date,
           nol.created_at,
@@ -799,16 +850,23 @@ const getPatientTimelineLogs = async (req, res) => {
           nol.symptoms_status,
           nol.medication_adherence,
           nol.notes,
-          COALESCE(nol.raw_form_json, sfr.raw_form_json, nfr.raw_form_json, hfr.raw_form_json) AS raw_form_json,
+          COALESCE(
+            nol.raw_form_json,
+            CASE
+              WHEN nol.registry_type = 'NSTEMI' OR nol.nstemi_followup_id IS NOT NULL OR t.source_registry LIKE '%NSTEMI%' THEN nfr.raw_form_json
+              WHEN nol.registry_type = 'STEMI' OR (t.source_registry LIKE '%STEMI%' AND t.source_registry NOT LIKE '%NSTEMI%') THEN sfr.raw_form_json
+              ELSE hfr.raw_form_json
+            END
+          ) AS raw_form_json,
           CASE 
             WHEN nol.raw_form_json IS NOT NULL OR nol.outcome LIKE '%Detailed%' OR nol.notes LIKE '%Detailed%' THEN
               CASE 
-                WHEN nol.registry_type = 'STEMI' OR t.source_registry LIKE '%STEMI%' THEN 'detailed_stemi_log'
+                WHEN nol.registry_type = 'STEMI' OR (t.source_registry LIKE '%STEMI%' AND t.source_registry NOT LIKE '%NSTEMI%') THEN 'detailed_stemi_log'
                 WHEN nol.registry_type = 'NSTEMI' OR t.source_registry LIKE '%NSTEMI%' THEN 'detailed_nstemi_log'
                 ELSE 'detailed_hf_log'
               END
-            WHEN sfr.record_id IS NOT NULL THEN 'detailed_stemi_log'
-            WHEN nfr.record_id IS NOT NULL THEN 'detailed_nstemi_log'
+            WHEN (nol.registry_type = 'STEMI' OR (t.source_registry LIKE '%STEMI%' AND t.source_registry NOT LIKE '%NSTEMI%')) AND sfr.followup_record_id IS NOT NULL THEN 'detailed_stemi_log'
+            WHEN (nol.registry_type = 'NSTEMI' OR nol.nstemi_followup_id IS NOT NULL OR t.source_registry LIKE '%NSTEMI%') AND nfr.followup_record_id IS NOT NULL THEN 'detailed_nstemi_log'
             WHEN hfr.record_id IS NOT NULL THEN 'detailed_hf_log'
             ELSE 'standard_outreach'
           END AS log_type,
@@ -816,24 +874,26 @@ const getPatientTimelineLogs = async (req, res) => {
           -- Specific Registry & Episode Tracking
           CASE 
             WHEN nol.registry_type = 'NSTEMI' OR nol.nstemi_followup_id IS NOT NULL OR t.source_registry LIKE '%NSTEMI%' THEN
-              COALESCE(nol.nstemi_id, nfr.nstemi_id, nf.nstemi_id, nr.nstemi_id, t.source_record_id, (SELECT TOP 1 n.nstemi_id FROM nstemi_registry n WHERE n.reg_patient_id = nol.reg_patient_id AND n.created_at <= ISNULL(nol.created_at, GETDATE()) ORDER BY n.created_at DESC, n.nstemi_id DESC))
-            WHEN nol.registry_type = 'STEMI' OR t.source_registry LIKE '%STEMI%' THEN
-              COALESCE(nol.stemi_id, sfr.stemi_id, sf.stemi_id, sr.stemi_id, t.source_record_id, (SELECT TOP 1 s.stemi_id FROM stemi_registry s WHERE s.reg_patient_id = nol.reg_patient_id AND s.created_at <= ISNULL(nol.created_at, GETDATE()) ORDER BY s.created_at DESC, s.stemi_id DESC))
+              COALESCE(nol.nstemi_id, nfr.nstemi_id, nf.nstemi_id, nr.nstemi_id, t.source_record_id, (SELECT TOP 1 n.nstemi_id FROM nstemi_registry n WHERE n.reg_patient_id = nol.reg_patient_id AND (n.is_deleted = 0 OR n.is_deleted IS NULL) AND n.created_at <= ISNULL(nol.created_at, GETDATE()) ORDER BY n.created_at DESC, n.nstemi_id DESC))
+            WHEN nol.registry_type = 'STEMI' OR (t.source_registry LIKE '%STEMI%' AND t.source_registry NOT LIKE '%NSTEMI%') THEN
+              COALESCE(nol.stemi_id, sfr.stemi_id, sr.stemi_id, t.source_record_id, (SELECT TOP 1 s.stemi_id FROM stemi_registry s WHERE s.reg_patient_id = nol.reg_patient_id AND (s.is_deleted = 0 OR s.is_deleted IS NULL) AND s.created_at <= ISNULL(nol.created_at, GETDATE()) ORDER BY s.created_at DESC, s.stemi_id DESC))
             ELSE
-              COALESCE(nol.hf_id, hfr.hf_id, fa.hf_id, hr.hf_id, t.source_record_id, (SELECT TOP 1 h.hf_id FROM hf_registry h WHERE h.reg_patient_id = nol.reg_patient_id AND h.created_at <= ISNULL(nol.created_at, GETDATE()) ORDER BY h.created_at DESC, h.hf_id DESC))
+              COALESCE(nol.hf_id, hfr.hf_id, fa.hf_id, hr.hf_id, t.source_record_id, (SELECT TOP 1 h.hf_id FROM hf_registry h WHERE h.reg_patient_id = nol.reg_patient_id AND (h.is_deleted = 0 OR h.is_deleted IS NULL) AND h.created_at <= ISNULL(nol.created_at, GETDATE()) ORDER BY h.created_at DESC, h.hf_id DESC))
           END AS registry_id,
           CASE 
             WHEN nol.registry_type = 'NSTEMI' OR nol.nstemi_followup_id IS NOT NULL OR t.source_registry LIKE '%NSTEMI%' THEN
               COALESCE(nr.acs_no, nr.ip_no, CONCAT('NSTEMI-', CAST(COALESCE(t.source_record_id, nf.nstemi_id, nr.nstemi_id, 1) AS VARCHAR(10))))
+            WHEN nol.registry_type = 'STEMI' OR (t.source_registry LIKE '%STEMI%' AND t.source_registry NOT LIKE '%NSTEMI%') THEN
+              COALESCE(sr.acs_no, sr.ip_no, CONCAT('STEMI-', CAST(COALESCE(sfr.stemi_id, t.source_record_id, sr.stemi_id, 1) AS VARCHAR(10))))
             ELSE
               COALESCE(hr.hf_registry_no, CONCAT('HF00', CAST(COALESCE(fa.hf_id, hr.hf_id, t.source_record_id, 1) AS VARCHAR(10))))
           END AS episode_id,
-          COALESCE(t.status, hr.status, 'Completed') AS episode_status,
+          COALESCE(t.status, 'Completed') AS episode_status,
           1 AS is_current_episode
         FROM nurse_outreach_logs nol
         LEFT JOIN patient_followup_tasks t ON nol.task_id = t.task_id
-        LEFT JOIN hf_followup_assessments fa ON t.source_record_id = fa.followup_id
-        LEFT JOIN hf_registry hr ON COALESCE(fa.hf_id, t.source_record_id) = hr.hf_id
+        LEFT JOIN hf_followup_assessments fa ON (t.source_record_id = fa.followup_id AND fa.reg_patient_id = nol.reg_patient_id)
+        LEFT JOIN hf_registry hr ON (COALESCE(nol.hf_id, fa.hf_id, t.source_record_id) = hr.hf_id AND hr.reg_patient_id = nol.reg_patient_id)
         OUTER APPLY (
           SELECT TOP 1 nf.followup_id, nf.nstemi_id, nf.followup_month
           FROM nstemi_followup nf
@@ -844,30 +904,36 @@ const getPatientTimelineLogs = async (req, res) => {
         OUTER APPLY (
           SELECT TOP 1 nr.nstemi_id, nr.acs_no, nr.ip_no
           FROM nstemi_registry nr
-          WHERE (nf.nstemi_id IS NOT NULL AND nr.nstemi_id = nf.nstemi_id)
-             OR (t.source_record_id IS NOT NULL AND nr.nstemi_id = t.source_record_id)
-             OR (nr.reg_patient_id = nol.reg_patient_id)
-          ORDER BY CASE WHEN t.source_record_id = nr.nstemi_id THEN 0 ELSE 1 END ASC, nr.nstemi_id DESC
+          WHERE nr.reg_patient_id = nol.reg_patient_id
+            AND (nr.is_deleted = 0 OR nr.is_deleted IS NULL)
+          ORDER BY CASE WHEN nf.nstemi_id = nr.nstemi_id THEN 0 WHEN t.source_record_id = nr.nstemi_id THEN 1 ELSE 2 END ASC, nr.nstemi_id DESC
         ) nr
         OUTER APPLY (
-          SELECT TOP 1 sfr.record_id, sfr.raw_form_json, sfr.stemi_id
+          SELECT TOP 1 sfr.followup_record_id AS record_id, sfr.raw_form_json, sfr.stemi_id
           FROM stemi_followup_records sfr
           WHERE (nol.task_id IS NOT NULL AND sfr.task_id = nol.task_id AND ABS(DATEDIFF(SECOND, nol.created_at, sfr.created_at)) <= 10)
-             OR (nol.reg_patient_id = sfr.reg_patient_id AND ABS(DATEDIFF(SECOND, nol.created_at, sfr.created_at)) <= 60)
+             OR (nol.task_id IS NULL AND sfr.task_id IS NULL AND nol.reg_patient_id = sfr.reg_patient_id AND ABS(DATEDIFF(SECOND, nol.created_at, sfr.created_at)) <= 5)
           ORDER BY ABS(DATEDIFF(SECOND, nol.created_at, sfr.created_at)) ASC
         ) sfr
         OUTER APPLY (
-          SELECT TOP 1 nfr.record_id, nfr.raw_form_json, nfr.nstemi_id
+          SELECT TOP 1 sr.stemi_id, sr.acs_no, sr.ip_no
+          FROM stemi_registry sr
+          WHERE sr.reg_patient_id = nol.reg_patient_id
+            AND (sr.is_deleted = 0 OR sr.is_deleted IS NULL)
+          ORDER BY CASE WHEN sr.stemi_id = COALESCE(nol.stemi_id, sfr.stemi_id, t.source_record_id) THEN 0 ELSE 1 END ASC, sr.stemi_id DESC
+        ) sr
+        OUTER APPLY (
+          SELECT TOP 1 nfr.followup_record_id AS record_id, nfr.raw_form_json, nfr.nstemi_id
           FROM nstemi_followup_records nfr
           WHERE (nol.task_id IS NOT NULL AND nfr.task_id = nol.task_id AND ABS(DATEDIFF(SECOND, nol.created_at, nfr.created_at)) <= 10)
-             OR (nol.reg_patient_id = sfr.reg_patient_id AND ABS(DATEDIFF(SECOND, nol.created_at, nfr.created_at)) <= 60)
+             OR (nol.task_id IS NULL AND nfr.task_id IS NULL AND nol.reg_patient_id = nfr.reg_patient_id AND ABS(DATEDIFF(SECOND, nol.created_at, nfr.created_at)) <= 5)
           ORDER BY ABS(DATEDIFF(SECOND, nol.created_at, nfr.created_at)) ASC
         ) nfr
         OUTER APPLY (
-          SELECT TOP 1 hfr.followup_record_id AS record_id, hfr.raw_form_json, hfr.hf_id
+          SELECT TOP 1 ${hfFuIdExpr} AS record_id, hfr.raw_form_json, hfr.hf_id
           FROM hf_followup_records hfr
           WHERE (nol.task_id IS NOT NULL AND hfr.task_id = nol.task_id AND ABS(DATEDIFF(SECOND, nol.created_at, hfr.created_at)) <= 10)
-             OR (nol.reg_patient_id = hfr.reg_patient_id AND ABS(DATEDIFF(SECOND, nol.created_at, hfr.created_at)) <= 60)
+             OR (nol.task_id IS NULL AND hfr.task_id IS NULL AND nol.reg_patient_id = hfr.reg_patient_id AND ABS(DATEDIFF(SECOND, nol.created_at, hfr.created_at)) <= 5)
           ORDER BY ABS(DATEDIFF(SECOND, nol.created_at, hfr.created_at)) ASC
         ) hfr
         WHERE nol.reg_patient_id = @pid
@@ -876,7 +942,7 @@ const getPatientTimelineLogs = async (req, res) => {
     }
 
     const result = await request.query(queryStr);
-    const logs = result.recordset || [];
+    const logs = (result.recordset || []).filter((l) => canViewRegistryFollowup(perms, l.registry_type));
 
     return res.status(200).json({
       success: true,
@@ -888,8 +954,7 @@ const getPatientTimelineLogs = async (req, res) => {
     console.error(`Error fetching timeline logs for patient ${req.params.regPatientId}:`, error);
     return res.status(500).json({
       success: false,
-      message: 'Failed to fetch patient timeline logs.',
-      error: error.message
+      message: 'Failed to fetch patient timeline logs.'
     });
   }
 };
@@ -913,25 +978,34 @@ const parseSqlDate = (val) => {
   if (!str || str === 'null' || str === 'undefined' || str === 'N/A' || str === 'None') return null;
   if (str.includes('T')) str = str.split('T')[0];
 
+  let yNum;
+  let mNum;
+  let dNum;
   if (str.includes('-') || str.includes('/')) {
     const parts = str.split(/[-/]/);
     if (parts.length === 3) {
       if (parts[0].length === 4) {
-        // YYYY-MM-DD or YYYY/MM/DD
-        const y = parts[0];
-        const m = parts[1].padStart(2, '0');
-        const d = parts[2].padStart(2, '0');
-        return `${y}-${m}-${d}`;
+        yNum = Number(parts[0]);
+        mNum = Number(parts[1]);
+        dNum = Number(parts[2]);
       } else if (parts[2].length === 4) {
-        // DD-MM-YYYY or DD/MM/YYYY
-        const d = parts[0].padStart(2, '0');
-        const m = parts[1].padStart(2, '0');
-        const y = parts[2];
-        return `${y}-${m}-${d}`;
+        dNum = Number(parts[0]);
+        mNum = Number(parts[1]);
+        yNum = Number(parts[2]);
       }
     }
   }
-  return /^\d{4}-\d{2}-\d{2}$/.test(str) ? str : null;
+  if (!Number.isInteger(yNum) || !Number.isInteger(mNum) || !Number.isInteger(dNum)) return null;
+  if (yNum < 1900 || yNum > 2100 || mNum < 1 || mNum > 12 || dNum < 1 || dNum > 31) return null;
+  const check = new Date(Date.UTC(yNum, mNum - 1, dNum));
+  if (
+    check.getUTCFullYear() !== yNum ||
+    check.getUTCMonth() !== mNum - 1 ||
+    check.getUTCDate() !== dNum
+  ) {
+    return null;
+  }
+  return `${String(yNum).padStart(4, '0')}-${String(mNum).padStart(2, '0')}-${String(dNum).padStart(2, '0')}`;
 };
 
 const parseSqlString = (val, maxLen = 100, fallback = null) => {
@@ -952,7 +1026,7 @@ const saveDetailedAcsRecord = async (transaction, reqBody, type, pid, finalTaskI
   if (!resolvedId) {
     const maxRes = await transaction.request()
       .input('pid', db.sql.Int, pid)
-      .query(`SELECT MAX(${idCol}) AS max_id FROM ${regTable} WHERE reg_patient_id = @pid;`);
+      .query(`SELECT MAX(${idCol}) AS max_id FROM ${regTable} WHERE reg_patient_id = @pid AND (is_deleted = 0 OR is_deleted IS NULL) AND (status IS NULL OR LOWER(CAST(status AS VARCHAR(20))) NOT IN ('1', 'draft'));`);
     if (maxRes.recordset.length > 0 && maxRes.recordset[0].max_id) {
       resolvedId = maxRes.recordset[0].max_id;
     }
@@ -967,7 +1041,9 @@ const saveDetailedAcsRecord = async (transaction, reqBody, type, pid, finalTaskI
   if (dateOfDeathVal) {
     const today = new Date().toISOString().split('T')[0];
     if (dateOfDeathVal > today) {
-      throw new Error("Date of death cannot be in the future.");
+      const deathErr = new Error("Date of death cannot be in the future.");
+      deathErr.statusCode = 400;
+      throw deathErr;
     }
   }
 
@@ -1069,10 +1145,11 @@ const saveDetailedAcsRecord = async (transaction, reqBody, type, pid, finalTaskI
 };
 
 const postLog = async (req, res) => {
-  const pool = await db.getPool();
-  const transaction = pool.transaction();
+  let transaction = null;
 
   try {
+    const pool = await db.getPool();
+    transaction = pool.transaction();
     const rawTaskId = req.params.taskId || req.body.task_id;
     const {
       reg_patient_id,
@@ -1101,9 +1178,43 @@ const postLog = async (req, res) => {
     }
 
     const pid = parseInt(reg_patient_id, 10);
-    const parsedTaskId = (rawTaskId && !isNaN(parseInt(rawTaskId, 10))) ? parseInt(rawTaskId, 10) : null;
+    if (!Number.isInteger(pid) || pid <= 0) {
+      return res.status(400).json({
+        success: false,
+        error: 'Valid numeric reg_patient_id is required.'
+      });
+    }
+    if (req.params.taskId !== undefined && !/^\d+$/.test(String(req.params.taskId).trim())) {
+      return res.status(400).json({
+        success: false,
+        error: 'Valid numeric taskId is required.'
+      });
+    }
+    const parsedTaskId = (rawTaskId && /^\d+$/.test(String(rawTaskId).trim())) ? (parseInt(rawTaskId, 10) || null) : null;
     const isStemi = (registry_type === 'STEMI') || (source_registry && source_registry.includes('STEMI') && !source_registry.includes('NSTEMI')) || req.body.is_detailed_stemi_form;
     const isNstemi = (registry_type === 'NSTEMI') || (source_registry && source_registry.includes('NSTEMI')) || req.body.is_detailed_nstemi_form;
+    const targetRegistry = isStemi ? 'STEMI' : (isNstemi ? 'NSTEMI' : normalizeFollowupRegKey(registry_type || source_registry || 'HF'));
+    const perms = await getPermissionsMapForUser(req.user);
+    if (!canWriteRegistryFollowup(perms, targetRegistry)) {
+      return res.status(403).json({
+        success: false,
+        error: 'FORBIDDEN',
+        message: `You do not have permission to log follow-up outreach for ${targetRegistry} Registry.`
+      });
+    }
+    const isMarkingDeceased = String(req.body.is_deceased || '').toLowerCase() === 'yes' || String(status || overall_status || task_status || '').toLowerCase() === 'deceased';
+    if (isMarkingDeceased && !canMarkPatientDeceasedFollowup(perms, targetRegistry)) {
+      return res.status(403).json({
+        success: false,
+        error: 'FORBIDDEN',
+        message: 'Approval or deceased rectification permission is required to mark a patient DECEASED via follow-up.'
+      });
+    }
+    const resolvedAssignedNurse = parseSqlString(
+      assigned_nurse || req.user?.full_name || req.user?.username,
+      100,
+      'Cardiac Care Nurse'
+    );
     const overallStatus = parseSqlString(status || overall_status || task_status, 50, 'Completed');
     const resolvedSymptomsStatus = symptoms_status || req.body.selected_symptoms;
 
@@ -1136,11 +1247,11 @@ const postLog = async (req, res) => {
       const insertRes = await transaction.request()
         .input('finalTaskId', db.sql.Int, finalTaskId || null)
         .input('pid', db.sql.Int, pid)
-        .input('assignedNurse', db.sql.NVarChar(100), parseSqlString(assigned_nurse, 100, 'Cardiac Care Nurse'))
+        .input('assignedNurse', db.sql.NVarChar(100), resolvedAssignedNurse)
         .input('contactMode', db.sql.NVarChar(50), parseSqlString(contact_mode, 50, 'Detailed Form Submission'))
         .input('outcome', db.sql.NVarChar(100), parseSqlString(outcome, 100, 'Detailed Form Logged'))
-        .input('symptomsStatus', db.sql.NVarChar(150), parseSqlString(resolvedSymptomsStatus, 150, 'Stable - No symptoms'))
-        .input('medicationAdherence', db.sql.NVarChar(150), parseSqlString(medication_adherence, 150, 'Compliant - Taking all meds as prescribed'))
+        .input('symptomsStatus', db.sql.NVarChar(150), parseSqlString(resolvedSymptomsStatus, 150, String(req.body.answering_status || '').toLowerCase() === 'no' ? 'Not Assessed (Unreachable)' : 'Not Assessed'))
+        .input('medicationAdherence', db.sql.NVarChar(150), parseSqlString(medication_adherence, 150, String(req.body.answering_status || '').toLowerCase() === 'no' ? 'Not Assessed (Unreachable)' : 'Not Assessed'))
         .input('notes', db.sql.NVarChar(db.sql.MAX), notes || '')
         .input('rawFormJson', db.sql.NVarChar(db.sql.MAX), JSON.stringify(req.body))
         .input('stemiId', db.sql.Int, stemiRecordId || null)
@@ -1200,7 +1311,7 @@ const postLog = async (req, res) => {
           answeringStatus: inferredAnswering,
           isDeceased: req.body.is_deceased || (rawFormStatus === 'Deceased' ? 'Yes' : 'No'),
           rawFormStatus,
-          assignedNurse: parseSqlString(assigned_nurse, 100, 'Cardiac Care Nurse'),
+          assignedNurse: resolvedAssignedNurse,
           targetDateOverride: parseSqlDate(target_date),
           notes: notes || ''
         });
@@ -1208,7 +1319,7 @@ const postLog = async (req, res) => {
 
       // Step 3: Insert detailed STEMI follow-up record if detailed form
       if (isDetailedStemi) {
-        await saveDetailedAcsRecord(transaction, req.body, 'STEMI', pid, finalTaskId, stemiRecordId, contact_mode, assigned_nurse);
+        await saveDetailedAcsRecord(transaction, req.body, 'STEMI', pid, finalTaskId, stemiRecordId, contact_mode, resolvedAssignedNurse);
       }
 
       // Step 4: Update stemi_followup record if stemiRecordId and timeframe present
@@ -1246,13 +1357,26 @@ const postLog = async (req, res) => {
         }
       }
 
+      if (req.body.is_deceased === 'Yes' || stemiRuleResult.status === 'Deceased') {
+        await transaction.request()
+          .input('pid', db.sql.Int, pid)
+          .input('dod', db.sql.Date, parseSqlDate(req.body.date_of_death))
+          .query(`
+            UPDATE dbo.patient_demographics
+            SET patient_status = 'DECEASED',
+                date_of_death = COALESCE(@dod, date_of_death),
+                updated_at = GETDATE()
+            WHERE reg_patient_id = @pid;
+          `);
+      }
+
       await transaction.commit();
 
       return res.status(201).json({
         success: true,
         message: 'STEMI outreach log recorded and synced successfully.',
         log_id: insertRes.recordset[0]?.log_id,
-        status: overallStatus
+        status: stemiRuleResult.status || overallStatus
       });
 
     } else if (isNstemi) {
@@ -1275,19 +1399,26 @@ const postLog = async (req, res) => {
         }
       }
 
-      const nstemiFollowupId = source_record_id 
-        ? parseInt(source_record_id, 10) 
+      const nstemiRegistryId = source_record_id ? parseInt(source_record_id, 10) : null;
+      const explicitFollowupId = req.body.nstemi_followup_id
+        ? parseInt(req.body.nstemi_followup_id, 10)
         : (finalTaskId && finalTaskId >= 100000 ? finalTaskId - 100000 : null);
       const isDetailedNstemi = req.body.is_detailed_nstemi_form || req.body.is_detailed_acs_form || req.body.drug_grid || req.body.selected_symptoms;
 
       let validNstemiFollowupId = null;
-      if (nstemiFollowupId) {
+      if (explicitFollowupId) {
         try {
           const checkFkRes = await transaction.request()
-            .input('checkFkId', db.sql.Int, nstemiFollowupId)
-            .query(`SELECT 1 FROM dbo.nstemi_followup WHERE followup_id = @checkFkId;`);
+            .input('checkFkId', db.sql.Int, explicitFollowupId)
+            .input('pid', db.sql.Int, pid)
+            .query(`
+              SELECT nf.followup_id
+              FROM dbo.nstemi_followup nf
+              INNER JOIN dbo.nstemi_registry nr ON nf.nstemi_id = nr.nstemi_id
+              WHERE nf.followup_id = @checkFkId AND nr.reg_patient_id = @pid;
+            `);
           if (checkFkRes.recordset && checkFkRes.recordset.length > 0) {
-            validNstemiFollowupId = nstemiFollowupId;
+            validNstemiFollowupId = explicitFollowupId;
           }
         } catch (_) {}
       }
@@ -1297,14 +1428,14 @@ const postLog = async (req, res) => {
         .input('finalTaskId', db.sql.Int, finalTaskId || null)
         .input('nstemiFollowupId', db.sql.Int, validNstemiFollowupId)
         .input('pid', db.sql.Int, pid)
-        .input('assignedNurse', db.sql.NVarChar(100), parseSqlString(assigned_nurse, 100, 'Cardiac Care Nurse'))
+        .input('assignedNurse', db.sql.NVarChar(100), resolvedAssignedNurse)
         .input('contactMode', db.sql.NVarChar(50), parseSqlString(contact_mode, 50, 'Detailed Form Submission'))
         .input('outcome', db.sql.NVarChar(100), parseSqlString(outcome, 100, 'Detailed Form Logged'))
-        .input('symptomsStatus', db.sql.NVarChar(150), parseSqlString(resolvedSymptomsStatus, 150, 'Stable - No symptoms'))
-        .input('medicationAdherence', db.sql.NVarChar(150), parseSqlString(medication_adherence, 150, 'Compliant - Taking all meds as prescribed'))
+        .input('symptomsStatus', db.sql.NVarChar(150), parseSqlString(resolvedSymptomsStatus, 150, String(req.body.answering_status || '').toLowerCase() === 'no' ? 'Not Assessed (Unreachable)' : 'Not Assessed'))
+        .input('medicationAdherence', db.sql.NVarChar(150), parseSqlString(medication_adherence, 150, String(req.body.answering_status || '').toLowerCase() === 'no' ? 'Not Assessed (Unreachable)' : 'Not Assessed'))
         .input('notes', db.sql.NVarChar(db.sql.MAX), notes || '')
         .input('rawFormJson', db.sql.NVarChar(db.sql.MAX), JSON.stringify(req.body))
-        .input('nstemiId', db.sql.Int, nstemiFollowupId || null)
+        .input('nstemiId', db.sql.Int, nstemiRegistryId || null)
         .input('targetDate', db.sql.Date, parseSqlDate(target_date))
         .query(`
           INSERT INTO nurse_outreach_logs (
@@ -1361,7 +1492,7 @@ const postLog = async (req, res) => {
           answeringStatus: inferredAnsweringNstemi,
           isDeceased: req.body.is_deceased || (rawFormStatusNstemi === 'Deceased' ? 'Yes' : 'No'),
           rawFormStatus: rawFormStatusNstemi,
-          assignedNurse: parseSqlString(assigned_nurse, 100, 'Cardiac Care Nurse'),
+          assignedNurse: resolvedAssignedNurse,
           targetDateOverride: parseSqlDate(target_date),
           notes: notes || ''
         });
@@ -1369,13 +1500,13 @@ const postLog = async (req, res) => {
 
       // Step 3: Insert detailed NSTEMI follow-up record if detailed form
       if (isDetailedNstemi) {
-        await saveDetailedAcsRecord(transaction, req.body, 'NSTEMI', pid, finalTaskId, source_record_id, contact_mode, assigned_nurse);
+        await saveDetailedAcsRecord(transaction, req.body, 'NSTEMI', pid, finalTaskId, source_record_id, contact_mode, resolvedAssignedNurse);
       }
 
-      // Step 4: Update nstemi_followup record if present
-      if (nstemiFollowupId) {
+      // Step 4: Update nstemi_followup record only when explicitly verified for this patient
+      if (validNstemiFollowupId) {
         await transaction.request()
-          .input('nstemiFollowupId', db.sql.Int, nstemiFollowupId)
+          .input('nstemiFollowupId', db.sql.Int, validNstemiFollowupId)
           .input('visitMode', db.sql.NVarChar(50), parseSqlString(visit_mode, 50, null))
           .input('instructions', db.sql.NVarChar(500), parseSqlString(notes, 500, null))
           .query(`
@@ -1388,13 +1519,26 @@ const postLog = async (req, res) => {
           `);
       }
 
+      if (req.body.is_deceased === 'Yes' || nstemiRuleResult.status === 'Deceased') {
+        await transaction.request()
+          .input('pid', db.sql.Int, pid)
+          .input('dod', db.sql.Date, parseSqlDate(req.body.date_of_death))
+          .query(`
+            UPDATE dbo.patient_demographics
+            SET patient_status = 'DECEASED',
+                date_of_death = COALESCE(@dod, date_of_death),
+                updated_at = GETDATE()
+            WHERE reg_patient_id = @pid;
+          `);
+      }
+
       await transaction.commit();
 
       return res.status(201).json({
         success: true,
         message: 'NSTEMI outreach log recorded and synced successfully.',
         log_id: insertRes.recordset[0]?.log_id,
-        status: overallStatus
+        status: nstemiRuleResult.status || overallStatus
       });
 
     } else {
@@ -1437,7 +1581,7 @@ const postLog = async (req, res) => {
       if (!resolvedHfId) {
         const maxHfRes = await transaction.request()
           .input('pid', db.sql.Int, pid)
-          .query(`SELECT MAX(hf_id) AS max_hf_id FROM hf_registry WHERE reg_patient_id = @pid;`);
+          .query(`SELECT MAX(hf_id) AS max_hf_id FROM hf_registry WHERE reg_patient_id = @pid AND (is_deleted = 0 OR is_deleted IS NULL) AND (status IS NULL OR LOWER(status) <> 'draft');`);
         if (maxHfRes.recordset.length > 0 && maxHfRes.recordset[0].max_hf_id) {
           resolvedHfId = maxHfRes.recordset[0].max_hf_id;
         }
@@ -1453,11 +1597,11 @@ const postLog = async (req, res) => {
         .input('finalTaskId', db.sql.Int, finalTaskId || null)
         .input('pid', db.sql.Int, pid)
         .input('hfId', db.sql.Int, resolvedHfId || null)
-        .input('assignedNurse', db.sql.NVarChar(100), parseSqlString(assigned_nurse, 100, 'Staff Nurse'))
+        .input('assignedNurse', db.sql.NVarChar(100), parseSqlString(assigned_nurse || req.user?.full_name || req.user?.username, 100, 'Staff Nurse'))
         .input('contactMode', db.sql.NVarChar(50), parseSqlString(contact_mode, 50, 'Detailed Form Submission'))
         .input('outcome', db.sql.NVarChar(100), parseSqlString(outcome, 100, 'Detailed Form Logged'))
         .input('symptomsStatus', db.sql.NVarChar(150), parseSqlString(resolvedSymptomsStatus, 150, 'Stable - No worsening shortness of breath'))
-        .input('medicationAdherence', db.sql.NVarChar(150), parseSqlString(medication_adherence, 150, 'Compliant - Taking all meds as prescribed'))
+        .input('medicationAdherence', db.sql.NVarChar(150), parseSqlString(medication_adherence, 150, String(req.body.answering_status || '').toLowerCase() === 'no' ? 'Not Assessed (Unreachable)' : 'Not Assessed'))
         .input('notes', db.sql.NVarChar(db.sql.MAX), formattedNotes)
         .input('rawFormJson', db.sql.NVarChar(db.sql.MAX), JSON.stringify(req.body))
         .input('targetDate', db.sql.Date, parseSqlDate(target_date))
@@ -1516,23 +1660,24 @@ const postLog = async (req, res) => {
           answeringStatus: inferredAnsweringHf,
           isDeceased: req.body.is_deceased || (rawFormStatusHf === 'Deceased' ? 'Yes' : 'No'),
           rawFormStatus: rawFormStatusHf,
-          assignedNurse: parseSqlString(assigned_nurse, 100, 'Staff Nurse'),
+          assignedNurse: parseSqlString(assigned_nurse || req.user?.full_name || req.user?.username, 100, 'Staff Nurse'),
           targetDateOverride: parseSqlDate(target_date),
           notes: formattedNotes
         });
       }
 
+      // Validate future date of death OUTSIDE optional catch so invalid death dates reject transaction cleanly
+      const hfDateOfDeathVal = parseSqlDate(req.body.date_of_death);
+      if (hfDateOfDeathVal) {
+        const today = getTodayIso();
+        if (hfDateOfDeathVal > today) {
+          throw new RuleValidationError('Date of death cannot be in the future.', 'INVALID_DATE_OF_DEATH');
+        }
+      }
+
       // Step 3: Record into hf_followup_records if table exists in database
       if (isDetailedHf) {
         try {
-          const hfDateOfDeathVal = parseSqlDate(req.body.date_of_death);
-          if (hfDateOfDeathVal) {
-            const today = new Date().toISOString().split('T')[0];
-            if (hfDateOfDeathVal > today) {
-              throw new Error("Date of death cannot be in the future.");
-            }
-          }
-
           // Resolve admission and discharge dates if missing in payload
           let admDate = parseSqlDate(req.body.date_of_admission);
           let disDate = parseSqlDate(req.body.date_of_discharge);
@@ -1623,8 +1768,22 @@ const postLog = async (req, res) => {
               `);
           }
         } catch (hfErr) {
-          console.warn('Optional hf_followup_records save skipped:', hfErr.message);
+          console.error('Failed to persist detailed hf_followup_records row:', hfErr.message);
+          throw hfErr;
         }
+      }
+
+      if (req.body.is_deceased === 'Yes' || hfRuleResult.status === 'Deceased') {
+        await transaction.request()
+          .input('pid', db.sql.Int, pid)
+          .input('dod', db.sql.Date, hfDateOfDeathVal)
+          .query(`
+            UPDATE dbo.patient_demographics
+            SET patient_status = 'DECEASED',
+                date_of_death = COALESCE(@dod, date_of_death),
+                updated_at = GETDATE()
+            WHERE reg_patient_id = @pid;
+          `);
       }
 
       await transaction.commit();
@@ -1634,35 +1793,36 @@ const postLog = async (req, res) => {
         message: 'Heart Failure outreach log recorded and parent task status synced successfully.',
         log_id: insertRes.recordset[0]?.log_id,
         task_id: finalTaskId,
-        status: overallStatus
+        status: hfRuleResult.status || overallStatus
       });
     }
 
   } catch (error) {
     try {
-      await transaction.rollback();
+      if (transaction) {
+        await transaction.rollback();
+      }
     } catch (rollbackErr) {
       console.warn('[DB Rollback Notice]: Could not rollback transaction:', rollbackErr.message);
     }
-    if (error instanceof RuleValidationError) {
+    if (error instanceof RuleValidationError || error.statusCode === 400) {
       return res.status(400).json({
         success: false,
-        code: error.code,
+        code: error.code || 'VALIDATION_ERROR',
         message: error.message
       });
     }
     console.error('Error recording nurse outreach log:', error);
     return res.status(500).json({
       success: false,
-      message: 'Failed to record outreach log.',
-      error: error.message
+      message: 'Failed to record outreach log.'
     });
   }
 };
 
+router.post('/tasks/log', canWriteFollowup, postLog);
+router.post('/logs', canWriteFollowup, postLog);
 router.post('/tasks/:taskId/log', canWriteFollowup, postLog);
 router.post('/:taskId/log', canWriteFollowup, postLog);
-router.post('/logs', canWriteFollowup, postLog);
-router.post('/tasks/log', canWriteFollowup, postLog);
 
 module.exports = router;

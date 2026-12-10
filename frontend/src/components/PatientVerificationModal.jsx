@@ -17,6 +17,7 @@ import {
   ChevronDown,
   ChevronUp
 } from 'lucide-react';
+import { usePermissions } from '../context/PermissionContext';
 
 /**
  * Patient Verification & Deduplication Interceptor Modal
@@ -33,6 +34,8 @@ export default function PatientVerificationModal({
   const [safetyConfirmed, setSafetyConfirmed] = useState(false);
   const [loading, setLoading] = useState(false);
   const [showBreakdown, setShowBreakdown] = useState(false);
+  const { can } = usePermissions();
+  const canApproveMerge = can('PATIENT_REGISTRATION', 'approve');
 
   if (!isOpen || !verificationData) return null;
 
@@ -403,16 +406,18 @@ export default function PatientVerificationModal({
           </button>
 
           <div className="flex items-center gap-3">
-            {/* Primary Action: Use Existing File */}
-            <button
-              type="button"
-              onClick={handleUseExisting}
-              disabled={loading || !activeCandidate}
-              className="px-4.5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl shadow-md flex items-center gap-2 transition-all hover:shadow-lg disabled:opacity-50"
-            >
-              <UserCheck className="w-4 h-4" />
-              Use Existing Patient File ({activeCandidate?.mr_no || 'Candidate'})
-            </button>
+            {/* Primary Action: Use Existing File (requires PATIENT_REGISTRATION:approve) */}
+            {canApproveMerge && (
+              <button
+                type="button"
+                onClick={handleUseExisting}
+                disabled={loading || !activeCandidate}
+                className="px-4.5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl shadow-md flex items-center gap-2 transition-all hover:shadow-lg disabled:opacity-50"
+              >
+                <UserCheck className="w-4 h-4" />
+                Use Existing Patient File ({activeCandidate?.mr_no || 'Candidate'})
+              </button>
+            )}
 
             {/* Secondary Action: Force / Confirm Registration (Requires Safety Override) */}
             {isHighConfidence ? (

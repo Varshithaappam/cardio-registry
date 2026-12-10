@@ -1,4 +1,5 @@
 import React, { useRef } from 'react';
+import { formatDateForDisplay } from '../../utils/dateUtils';
 import {
   X,
   Printer,
@@ -38,12 +39,12 @@ export default function PatientCaseSummaryModal({ isOpen, onClose, record }) {
 
   // Patient Core Attributes
   const name = patient.name || 'Patient';
-  const age = patient.age || (patient.dob ? calculateAge(patient.dob) : 58);
-  const gender = patient.gender || 'Male';
-  const mrn = patient.mrNo || 'DDH.0001';
-  const uhid = patient.uhid || patient.uhi || 'DDCH.40001';
-  const bloodGroup = patient.bloodGroup || patient.blood_group || 'O+';
-  const consultant = patient.primaryConsultant || patient.primary_consultant || 'Dr. K. Sridhar, MD, DM (Cardiology)';
+  const age = patient.age ?? (patient.dob ? calculateAge(patient.dob) : null);
+  const gender = patient.gender || 'Not documented';
+  const mrn = patient.mrNo || patient.mr_no || 'Not recorded';
+  const uhid = patient.uhid || patient.uhi || 'Not recorded';
+  const bloodGroup = patient.bloodGroup || patient.blood_group || 'Not recorded';
+  const consultant = patient.primaryConsultant || patient.primary_consultant || 'Not recorded';
   const status = patient.status || patient.patient_status || 'ACTIVE';
 
   // Clinical Presentation Extraction / Synthesis
@@ -52,22 +53,22 @@ export default function PatientCaseSummaryModal({ isOpen, onClose, record }) {
   const hasHf = hfAssessments.length > 0;
 
   const primaryDiagnosis = isStemi
-    ? 'Acute ST-Elevation Myocardial Infarction (STEMI) - Anterolateral Wall'
+    ? 'ST-Elevation Myocardial Infarction (STEMI)'
     : isNstemi
-      ? 'Acute Non-ST-Elevation Myocardial Infarction (NSTEMI) - High Risk'
+      ? 'Non-ST-Elevation Myocardial Infarction (NSTEMI)'
       : hasHf
-        ? 'Decompensated Heart Failure with Reduced Ejection Fraction (HFrEF)'
-        : 'Acute Coronary Syndrome (ACS) with Multivessel Coronary Artery Disease';
+        ? 'Heart Failure Registry Pathway'
+        : 'Cardiovascular Registry Case';
 
-  // Vitals
-  const bpSys = latestHf.systolicBp || latestAcs.systolicBp || 134;
-  const bpDia = latestHf.diastolicBp || latestAcs.diastolicBp || 84;
-  const heartRate = latestHf.heartRate || latestAcs.heartRate || 82;
-  const respiratoryRate = latestHf.respiratoryRate || 18;
-  const spo2 = latestHf.spo2 || 98;
-  const killipClass = latestAcs.killipClass || (isStemi ? 'Class I' : 'Class II');
-  const nyhaClass = latestHf.nyhaClass || 'Class II';
-  const lvef = latestHf.lvef || latestAcs.lvef || 38;
+  // Vitals & Clinical Measurements (strictly from recorded fields, no synthetic defaults)
+  const bpSys = latestHf.systolicBp ?? latestAcs.systolicBp ?? null;
+  const bpDia = latestHf.diastolicBp ?? latestAcs.diastolicBp ?? null;
+  const heartRate = latestHf.heartRate ?? latestAcs.heartRate ?? null;
+  const respiratoryRate = latestHf.respiratoryRate ?? latestAcs.respiratoryRate ?? null;
+  const spo2 = latestHf.spo2 ?? latestAcs.spo2 ?? null;
+  const killipClass = latestAcs.killipClass || null;
+  const nyhaClass = latestHf.nyhaClass || null;
+  const lvef = latestHf.lvef ?? latestAcs.lvef ?? null;
 
   // Comorbidities Flags
   const hasHtn = comorbidities.hypertension === true || comorbidities.hypertension === 'Yes' || comorbidities.hypertension === 1 || patient.hypertension === true || patient.hypertension === 'Yes';
@@ -76,18 +77,83 @@ export default function PatientCaseSummaryModal({ isOpen, onClose, record }) {
   const hasRf = comorbidities.renalFailure === true || comorbidities.renalFailure === 'Yes' || comorbidities.renal_failure === true || patient.renalFailure === true || patient.renalFailure === 'Yes';
   const hasCopd = comorbidities.copd === true || comorbidities.copd === 'Yes';
   const hasCva = comorbidities.cva === true || comorbidities.cva === 'Yes';
-  const hasPriorCad = comorbidities.priorCad || comorbidities.priorAcs || comorbidities.priorPtca;
 
-  // Angiography / Interventions
-  const culpritVessel = latestAcs.culpritVessel || (isStemi ? 'LAD (Left Anterior Descending)' : 'RCA (Right Coronary Artery)');
-  const d2bTime = latestAcs.doorToBalloon || (isStemi ? 68 : null);
-  const d2nTime = latestAcs.doorToNeedle || null;
-  const timiFlow = latestAcs.postProcTimiFlow || 'Grade 3 (Complete Normal Perfusion)';
-  const stentDetails = latestAcs.stentDetails || 'Resolute Onyx 3.0 x 28 mm Everolimus-Eluting Stent (DES)';
+  // Angiography / Interventions (strictly from recorded fields)
+  const culpritVessel = latestAcs.culpritVessel || latestAcs.culpritArtery || null;
+  const d2bTime = latestAcs.doorToBalloon ?? null;
+  const d2nTime = latestAcs.doorToNeedle ?? null;
+  const timiFlow = latestAcs.postProcTimiFlow || null;
+  const stentDetails = latestAcs.stentDetails || null;
+  const lesionSeverity = latestAcs.lesionSeverity || latestAcs.stenosisPercent || null;
 
-  // Print Handler
+  // Diagnostics & Narrative fields
+  const chiefComplaint = latestAcs.chiefComplaint || latestHf.chiefComplaint || latestAcs.presentingSymptoms || null;
+  const ecgFindings = latestAcs.ecgFindings || latestHf.ecgFindings || null;
+  const troponinValue = latestAcs.troponin ?? latestAcs.troponinI ?? null;
+  const bnpValue = latestHf.ntProBnp ?? latestHf.bnp ?? null;
+  const creatinineValue = latestHf.creatinine ?? latestAcs.creatinine ?? null;
+
+  // Outcomes & MACE flags
+  const maceRecorded = acsEvents.length > 0 || hfAssessments.length > 0;
+  const isDeceased = String(status).toUpperCase() === 'DECEASED' || latestAcs.death === 'Yes' || latestHf.maceDeath === 'Yes';
+  const hasReinfarction = latestAcs.reinfarction === 'Yes' || latestHf.maceReinfarction === 'Yes';
+  const hasStroke = latestAcs.stroke === 'Yes' || latestHf.maceStroke === 'Yes';
+  const hasMajorBleeding = latestAcs.majorBleeding === 'Yes' || latestHf.maceBleeding === 'Yes';
+
+  // Extract recorded discharge medications without fabricating defaults
+  const rawMeds = []
+    .concat(Array.isArray(latestHf.medications) ? latestHf.medications : [])
+    .concat(Array.isArray(latestAcs.medications) ? latestAcs.medications : [])
+    .filter(Boolean)
+    .map((m) => (typeof m === 'string' ? m : (m.drugName || m.name || m.medication || [m.class, m.dose].filter(Boolean).join(' '))))
+    .filter(Boolean);
+  const recordedMeds = Array.from(new Set(rawMeds));
+
+  // Isolated Iframe Print Handler (prevents printing background app shell)
   const handlePrint = () => {
-    window.print();
+    const contentEl = printRef.current;
+    if (!contentEl) {
+      window.print();
+      return;
+    }
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    document.body.appendChild(iframe);
+
+    const doc = iframe.contentDocument || iframe.contentWindow?.document;
+    if (!doc) {
+      document.body.removeChild(iframe);
+      window.print();
+      return;
+    }
+
+    const styles = Array.from(document.querySelectorAll('style, link[rel="stylesheet"]'))
+      .map((node) => node.outerHTML)
+      .join('\n');
+
+    doc.open();
+    doc.write(`<!DOCTYPE html><html><head><title>Clinical Case Summary</title>${styles}</head><body class="bg-white p-4">${contentEl.outerHTML}</body></html>`);
+    doc.close();
+
+    const cleanup = () => {
+      try { document.body.removeChild(iframe); } catch (_) {}
+    };
+    const win = iframe.contentWindow;
+    if (win) {
+      win.onafterprint = cleanup;
+      setTimeout(() => {
+        win.focus();
+        win.print();
+        setTimeout(cleanup, 1500);
+      }, 250);
+    } else {
+      cleanup();
+    }
   };
 
   return (
@@ -150,13 +216,13 @@ export default function PatientCaseSummaryModal({ isOpen, onClose, record }) {
                 <div className="flex items-center gap-2 flex-wrap">
                   <h2 className="text-lg sm:text-xl font-black text-slate-900">{name}</h2>
                   <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-teal-100 text-teal-800 border border-teal-300">
-                    {gender}, {age} Years
+                    {gender}, {age !== null && age !== undefined ? `${age} Years` : 'Age Not Recorded'}
                   </span>
                   <span className="px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-rose-50 text-rose-700 border border-rose-200">
                     Blood: {bloodGroup}
                   </span>
-                  <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                    {status}
+                  <span className={`px-2 py-0.5 rounded text-[11px] font-bold border ${isDeceased ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'}`}>
+                    {isDeceased ? 'DECEASED' : status}
                   </span>
                 </div>
                 <p className="text-xs text-slate-500 mt-1 font-medium">
@@ -203,13 +269,20 @@ export default function PatientCaseSummaryModal({ isOpen, onClose, record }) {
               </div>
               <div className="space-y-2 text-xs leading-relaxed text-slate-700">
                 <p>
-                  <strong className="text-slate-900">Chief Complaint:</strong> Acute retrosternal chest pain with diaphoresis, retrosternal heaviness radiating to left shoulder and jaw, accompanied by progressive exertional breathlessness for 3 hours prior to presentation.
+                  <strong className="text-slate-900">Recorded Presentation / Diagnosis:</strong> {chiefComplaint || primaryDiagnosis}
                 </p>
                 <p>
-                  <strong className="text-slate-900">History of Present Illness (HPI):</strong> Patient experienced sudden-onset crushing chest discomfort while resting at home, not relieved by sublingual rest. Associated with autonomic symptoms including profuse sweating, nausea, and orthopnea. No reported history of syncope, hemoptysis, or focal neurological deficits. Presented promptly to the Emergency Department within early reperfusion window.
+                  <strong className="text-slate-900">Index Admission / Encounter:</strong>{' '}
+                  {(latestAcs.admissionDate || latestHf.admissionDate || latestAcs.eventDate)
+                    ? `Admitted / Recorded on ${formatDateForDisplay(latestAcs.admissionDate || latestHf.admissionDate || latestAcs.eventDate)}.`
+                    : 'Admission date not recorded in structured summary.'}
+                  {(latestAcs.dischargeDate || latestHf.dischargeDate)
+                    ? ` Discharged on ${formatDateForDisplay(latestAcs.dischargeDate || latestHf.dischargeDate)}.`
+                    : ''}
                 </p>
                 <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-100 text-[11px] text-slate-600">
-                  <span className="font-bold text-slate-800">Review of Systems (ROS):</span> Positive for acute chest tightness, dyspnea, and diaphoresis. Negative for fever, cough, palpitation, lower limb asymmetric swelling, or active bleeding.
+                  <span className="font-bold text-slate-800">Registry Records Available:</span>{' '}
+                  {acsEvents.length} ACS event(s), {hfAssessments.length} Heart Failure assessment(s). Free-text HPI and ROS are not captured in structured registry tables.
                 </div>
               </div>
             </div>
@@ -218,32 +291,32 @@ export default function PatientCaseSummaryModal({ isOpen, onClose, record }) {
             <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs space-y-3">
               <div className="flex items-center gap-2 text-teal-800 font-black border-b border-slate-100 pb-2">
                 <Stethoscope className="w-4 h-4 text-teal-600" />
-                <span className="uppercase text-xs tracking-wider">2. Physical Examination & Vitals</span>
+                <span className="uppercase text-xs tracking-wider">2. Recorded Vitals & Acuity</span>
               </div>
               <div className="grid grid-cols-3 gap-2 text-center text-xs">
                 <div className="bg-slate-50 p-2 rounded-lg border border-slate-100">
                   <span className="text-[10px] text-slate-500 font-semibold block">Blood Pressure</span>
-                  <span className="text-slate-900 font-black text-sm">{bpSys}/{bpDia}</span>
+                  <span className="text-slate-900 font-black text-sm">{bpSys !== null && bpDia !== null ? `${bpSys}/${bpDia}` : 'Not recorded'}</span>
                   <span className="text-[9px] text-slate-400 block">mmHg</span>
                 </div>
                 <div className="bg-slate-50 p-2 rounded-lg border border-slate-100">
                   <span className="text-[10px] text-slate-500 font-semibold block">Heart Rate</span>
-                  <span className="text-slate-900 font-black text-sm">{heartRate}</span>
-                  <span className="text-[9px] text-slate-400 block">bpm regular</span>
+                  <span className="text-slate-900 font-black text-sm">{heartRate ?? 'Not recorded'}</span>
+                  <span className="text-[9px] text-slate-400 block">bpm</span>
                 </div>
                 <div className="bg-slate-50 p-2 rounded-lg border border-slate-100">
                   <span className="text-[10px] text-slate-500 font-semibold block">Oxygen Sat (SpO2)</span>
-                  <span className="text-slate-900 font-black text-sm">{spo2}%</span>
-                  <span className="text-[9px] text-slate-400 block">ambient air</span>
+                  <span className="text-slate-900 font-black text-sm">{spo2 !== null ? `${spo2}%` : 'Not recorded'}</span>
+                  <span className="text-[9px] text-slate-400 block">documented</span>
                 </div>
               </div>
 
               <div className="space-y-1.5 text-xs text-slate-700 pt-1">
-                <p><strong className="text-slate-900">Cardiovascular Exam:</strong> S1 and S2 audible, regular rate and rhythm. No audible S3 gallop, pericardial rub, or pathognomonic murmurs. Peripheral pulses palpable and symmetric.</p>
-                <p><strong className="text-slate-900">Respiratory Exam:</strong> Bilateral vesicular breath sounds; mild bibasilar end-inspiratory crackles extending to lower 1/3 lung fields. Respiratory rate {respiratoryRate}/min without accessory muscle use.</p>
+                <p><strong className="text-slate-900">Respiratory Rate:</strong> {respiratoryRate !== null ? `${respiratoryRate}/min` : 'Not recorded'}</p>
+                <p><strong className="text-slate-900">LVEF (Echocardiogram):</strong> {lvef !== null ? `${lvef}%` : 'Not recorded'}</p>
                 <div className="flex items-center justify-between bg-teal-50/70 p-2 rounded-lg border border-teal-200/80 text-[11px] text-teal-900 font-bold">
                   <span>Acuity Stratification:</span>
-                  <span>Killip {killipClass} | NYHA {nyhaClass}</span>
+                  <span>Killip {killipClass || 'N/A'} | NYHA {nyhaClass || 'N/A'}</span>
                 </div>
               </div>
             </div>
@@ -292,7 +365,7 @@ export default function PatientCaseSummaryModal({ isOpen, onClose, record }) {
                 </div>
               </div>
               <div className="text-[11px] text-slate-600 bg-slate-50 p-2 rounded-lg border border-slate-100">
-                <span className="font-bold text-slate-800">Allergies & ADRs:</span> No known drug allergies (NKDA) recorded. Negative history of contrast nephropathy or adverse antiplatelet reactions.
+                <span className="font-bold text-slate-800">Allergies & ADRs:</span> Not systematically recorded in structured registry data; verify allergies in clinical chart prior to prescribing.
               </div>
             </div>
 
@@ -305,23 +378,23 @@ export default function PatientCaseSummaryModal({ isOpen, onClose, record }) {
               <div className="space-y-2 text-xs">
                 <div className="flex items-center justify-between border-b border-slate-100 pb-1">
                   <span className="text-slate-600 font-medium">12-Lead Electrocardiogram (ECG):</span>
-                  <span className="font-bold text-slate-900 text-right">{isStemi ? 'ST elevations V1-V4 (Anterior MI)' : 'ST depressions V4-V6, T-wave inversion'}</span>
+                  <span className="font-bold text-slate-900 text-right">{ecgFindings || 'Not recorded'}</span>
                 </div>
                 <div className="flex items-center justify-between border-b border-slate-100 pb-1">
                   <span className="text-slate-600 font-medium">High-Sensitivity Troponin-I:</span>
-                  <span className="font-bold text-rose-600">{isStemi ? '18.4 ng/mL (Peak Elevated)' : '3.2 ng/mL (Positive)'}</span>
+                  <span className="font-bold text-slate-900">{troponinValue !== null ? troponinValue : 'Not recorded'}</span>
                 </div>
                 <div className="flex items-center justify-between border-b border-slate-100 pb-1">
-                  <span className="text-slate-600 font-medium">NT-proBNP / Biomarkers:</span>
-                  <span className="font-bold text-slate-900">1,480 pg/mL (Elevated cardiac strain)</span>
+                  <span className="text-slate-600 font-medium">NT-proBNP / BNP Biomarker:</span>
+                  <span className="font-bold text-slate-900">{bnpValue !== null ? `${bnpValue} pg/mL` : 'Not recorded'}</span>
                 </div>
                 <div className="flex items-center justify-between border-b border-slate-100 pb-1">
-                  <span className="text-slate-600 font-medium">Serum Creatinine / eGFR:</span>
-                  <span className="font-bold text-slate-900">1.18 mg/dL | eGFR ~68 mL/min/1.73m&sup2;</span>
+                  <span className="text-slate-600 font-medium">Serum Creatinine:</span>
+                  <span className="font-bold text-slate-900">{creatinineValue !== null ? `${creatinineValue} mg/dL` : 'Not recorded'}</span>
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-slate-600 font-medium">Transthoracic Echocardiogram (Echo):</span>
-                  <span className="font-bold text-teal-700 font-mono">LVEF: {lvef}% (RWMA in LAD territory)</span>
+                  <span className="font-bold text-teal-700 font-mono">{lvef !== null ? `LVEF: ${lvef}%` : 'Not recorded'}</span>
                 </div>
               </div>
             </div>
@@ -336,31 +409,45 @@ export default function PatientCaseSummaryModal({ isOpen, onClose, record }) {
                 <Clock className="w-4 h-4 text-teal-600" />
                 <span className="uppercase text-xs tracking-wider">5. Hospital Clinical Course & Procedural Interventions</span>
               </div>
-              <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                Primary PCI Benchmark Met
+              <span className={`text-[11px] font-bold px-2 py-0.5 rounded border ${
+                d2bTime !== null && Number(d2bTime) <= 90
+                  ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
+                  : 'text-slate-600 bg-slate-50 border-slate-200'
+              }`}>
+                {d2bTime !== null
+                  ? (Number(d2bTime) <= 90 ? 'Primary PCI <= 90m Met' : 'Primary PCI > 90m')
+                  : 'Structured Intervention Summary'}
               </span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
               <div className="bg-slate-50 p-3 rounded-lg border border-slate-100">
                 <span className="text-[10px] text-slate-500 font-bold block uppercase">Reperfusion Strategy</span>
-                <span className="text-sm font-black text-slate-900 mt-0.5 block">{isStemi ? 'Primary PCI (PAMI)' : 'Early Invasive Angiography'}</span>
-                <span className="text-[11px] text-slate-500 mt-1 block">Door-to-Balloon: <strong>{d2bTime ? `${d2bTime} mins` : 'N/A'}</strong> (Target &le; 90m)</span>
+                <span className="text-sm font-black text-slate-900 mt-0.5 block">
+                  {latestAcs.reperfusionStrategy || (isStemi ? 'STEMI Pathway' : isNstemi ? 'NSTEMI Pathway' : hasHf ? 'HF Medical Pathway' : 'Not recorded')}
+                </span>
+                <span className="text-[11px] text-slate-500 mt-1 block">
+                  Door-to-Balloon: <strong>{d2bTime !== null ? `${d2bTime} mins` : 'Not recorded'}</strong>
+                  {d2nTime !== null ? ` | D2N: ${d2nTime} mins` : ''}
+                </span>
               </div>
               <div className="bg-slate-50 p-3 rounded-lg border border-slate-100">
                 <span className="text-[10px] text-slate-500 font-bold block uppercase">Culprit Anatomy</span>
-                <span className="text-sm font-black text-slate-900 mt-0.5 block">{culpritVessel}</span>
-                <span className="text-[11px] text-slate-500 mt-1 block">Lesion Severity: <strong>95% Thrombotic Subtotal Occlusion</strong></span>
+                <span className="text-sm font-black text-slate-900 mt-0.5 block">{culpritVessel || 'Not recorded'}</span>
+                <span className="text-[11px] text-slate-500 mt-1 block">Lesion Severity: <strong>{lesionSeverity || 'Not recorded'}</strong></span>
               </div>
               <div className="bg-slate-50 p-3 rounded-lg border border-slate-100">
                 <span className="text-[10px] text-slate-500 font-bold block uppercase">Flow Restoration</span>
-                <span className="text-sm font-black text-emerald-600 mt-0.5 block">{timiFlow}</span>
-                <span className="text-[11px] text-slate-500 mt-1 block">DES Implanted: <strong>{stentDetails}</strong></span>
+                <span className="text-sm font-black text-slate-900 mt-0.5 block">{timiFlow || 'Not recorded'}</span>
+                <span className="text-[11px] text-slate-500 mt-1 block">Stent / Device: <strong>{stentDetails || 'Not recorded'}</strong></span>
               </div>
             </div>
 
             <p className="text-xs text-slate-600 leading-relaxed pt-1">
-              <strong>Procedural Narrative:</strong> Emergent coronary angiography was performed via right radial access. Selective cannulation revealed critical thrombotic lesion in {culpritVessel}. Successful wire crossing, aspiration thrombectomy, and lesion pre-dilation performed. Successfully deployed drug-eluting stent with optimal post-dilation. Immediate restoration of TIMI 3 flow achieved with no dissection, distal embolization, or no-reflow phenomenon. Patient transitioned safely to Coronary Care Unit for hemodynamic monitoring.
+              <strong>Recorded Procedural Summary:</strong>{' '}
+              {acsEvents.length === 0
+                ? 'No ACS procedural record is logged for this patient.'
+                : `Pathway: ${primaryDiagnosis}. ${culpritVessel ? `Culprit vessel: ${culpritVessel}. ` : ''}${d2bTime !== null ? `Door-to-Balloon: ${d2bTime} mins. ` : ''}${timiFlow ? `Post-procedure TIMI flow: ${timiFlow}. ` : ''}${stentDetails ? `Implanted stent: ${stentDetails}.` : 'Procedural details limited to fields entered in the registry.'}`}
             </p>
           </div>
 
@@ -379,13 +466,13 @@ export default function PatientCaseSummaryModal({ isOpen, onClose, record }) {
                   <strong className="text-slate-900">Primary Diagnosis:</strong> {primaryDiagnosis}
                 </li>
                 <li>
-                  <strong className="text-slate-900">Cardiovascular Acuity:</strong> Post-procedural Killip {killipClass}, NYHA {nyhaClass}, Left Ventricular Ejection Fraction {lvef}%.
+                  <strong className="text-slate-900">Cardiovascular Acuity:</strong> Killip {killipClass || 'N/A'}, NYHA {nyhaClass || 'N/A'}, LVEF {lvef !== null ? `${lvef}%` : 'Not recorded'}.
                 </li>
                 <li>
-                  <strong className="text-slate-900">Vascular Risk & Metabolic Status:</strong> {hasHtn ? 'Essential Systemic Hypertension' : 'Normotensive'}, {hasDm ? 'Type 2 Diabetes Mellitus' : 'Non-diabetic'}, {hasSmoking ? 'Active Tobacco Use' : 'Non-smoker'}.
+                  <strong className="text-slate-900">Vascular Risk & Metabolic Status:</strong> Hypertension: {hasHtn ? 'Yes' : 'No'}, Diabetes: {hasDm ? 'Yes' : 'No'}, Smoking: {hasSmoking ? 'Yes' : 'No'}, Renal Failure: {hasRf ? 'Yes' : 'No'}.
                 </li>
                 <li>
-                  <strong className="text-slate-900">Goal Adherence Comparison:</strong> Blood pressure within target range (&lt; 130/80 mmHg), LDL cholesterol target &lt; 55 mg/dL on high-intensity statin, optimal dual antiplatelet therapy (DAPT) initiated.
+                  <strong className="text-slate-900">Clinical Follow-Up Targets:</strong> Review outpatient BP control, lipid management, and guideline medication adherence during scheduled follow-up contacts.
                 </li>
               </ol>
             </div>
@@ -397,25 +484,41 @@ export default function PatientCaseSummaryModal({ isOpen, onClose, record }) {
                 <span className="uppercase text-xs tracking-wider">7. In-Hospital MACE Endpoints Surveillance</span>
               </div>
               <div className="grid grid-cols-2 gap-2 text-xs">
-                <div className="p-2 rounded-lg bg-emerald-50 border border-emerald-100">
-                  <span className="text-[10px] text-emerald-800 font-bold block uppercase">Mortality Endpoint</span>
-                  <span className="text-emerald-900 font-black text-sm">Survived</span>
-                  <span className="text-[9px] text-emerald-700 block mt-0.5">Discharged Hemodynamically Stable</span>
+                <div className={`p-2 rounded-lg border ${isDeceased ? 'bg-rose-50 border-rose-200' : maceRecorded ? 'bg-emerald-50 border-emerald-100' : 'bg-slate-50 border-slate-200'}`}>
+                  <span className={`text-[10px] font-bold block uppercase ${isDeceased ? 'text-rose-800' : maceRecorded ? 'text-emerald-800' : 'text-slate-600'}`}>Mortality Endpoint</span>
+                  <span className={`font-black text-sm ${isDeceased ? 'text-rose-900' : maceRecorded ? 'text-emerald-900' : 'text-slate-700'}`}>
+                    {isDeceased ? 'Deceased' : maceRecorded ? 'Survived' : 'Not recorded'}
+                  </span>
+                  <span className={`text-[9px] block mt-0.5 ${isDeceased ? 'text-rose-700' : maceRecorded ? 'text-emerald-700' : 'text-slate-500'}`}>
+                    {isDeceased ? 'Death flag / DECEASED status recorded' : maceRecorded ? 'No in-hospital death flagged' : 'No clinical event records'}
+                  </span>
                 </div>
-                <div className="p-2 rounded-lg bg-emerald-50 border border-emerald-100">
-                  <span className="text-[10px] text-emerald-800 font-bold block uppercase">Target Vessel Re-MI</span>
-                  <span className="text-emerald-900 font-black text-sm">0 (None)</span>
-                  <span className="text-[9px] text-emerald-700 block mt-0.5">No Recurrent Ischemia</span>
+                <div className={`p-2 rounded-lg border ${hasReinfarction ? 'bg-rose-50 border-rose-200' : maceRecorded ? 'bg-emerald-50 border-emerald-100' : 'bg-slate-50 border-slate-200'}`}>
+                  <span className={`text-[10px] font-bold block uppercase ${hasReinfarction ? 'text-rose-800' : maceRecorded ? 'text-emerald-800' : 'text-slate-600'}`}>Target Vessel Re-MI</span>
+                  <span className={`font-black text-sm ${hasReinfarction ? 'text-rose-900' : maceRecorded ? 'text-emerald-900' : 'text-slate-700'}`}>
+                    {hasReinfarction ? 'Recorded (Yes)' : maceRecorded ? 'No' : 'Not recorded'}
+                  </span>
+                  <span className={`text-[9px] block mt-0.5 ${hasReinfarction ? 'text-rose-700' : maceRecorded ? 'text-emerald-700' : 'text-slate-500'}`}>
+                    {hasReinfarction ? 'Reinfarction logged' : maceRecorded ? 'No recurrent MI logged' : 'Awaiting clinical event log'}
+                  </span>
                 </div>
-                <div className="p-2 rounded-lg bg-emerald-50 border border-emerald-100">
-                  <span className="text-[10px] text-emerald-800 font-bold block uppercase">Cerebrovascular Event</span>
-                  <span className="text-emerald-900 font-black text-sm">0 (None)</span>
-                  <span className="text-[9px] text-emerald-700 block mt-0.5">No Stroke / CVA</span>
+                <div className={`p-2 rounded-lg border ${hasStroke ? 'bg-rose-50 border-rose-200' : maceRecorded ? 'bg-emerald-50 border-emerald-100' : 'bg-slate-50 border-slate-200'}`}>
+                  <span className={`text-[10px] font-bold block uppercase ${hasStroke ? 'text-rose-800' : maceRecorded ? 'text-emerald-800' : 'text-slate-600'}`}>Cerebrovascular Event</span>
+                  <span className={`font-black text-sm ${hasStroke ? 'text-rose-900' : maceRecorded ? 'text-emerald-900' : 'text-slate-700'}`}>
+                    {hasStroke ? 'Recorded (Yes)' : maceRecorded ? 'No' : 'Not recorded'}
+                  </span>
+                  <span className={`text-[9px] block mt-0.5 ${hasStroke ? 'text-rose-700' : maceRecorded ? 'text-emerald-700' : 'text-slate-500'}`}>
+                    {hasStroke ? 'Stroke / CVA logged' : maceRecorded ? 'No stroke / CVA logged' : 'Awaiting clinical event log'}
+                  </span>
                 </div>
-                <div className="p-2 rounded-lg bg-emerald-50 border border-emerald-100">
-                  <span className="text-[10px] text-emerald-800 font-bold block uppercase">Major Bleeding (BARC 3-5)</span>
-                  <span className="text-emerald-900 font-black text-sm">0 (None)</span>
-                  <span className="text-[9px] text-emerald-700 block mt-0.5">Access Site Hemostasis Intact</span>
+                <div className={`p-2 rounded-lg border ${hasMajorBleeding ? 'bg-rose-50 border-rose-200' : maceRecorded ? 'bg-emerald-50 border-emerald-100' : 'bg-slate-50 border-slate-200'}`}>
+                  <span className={`text-[10px] font-bold block uppercase ${hasMajorBleeding ? 'text-rose-800' : maceRecorded ? 'text-emerald-800' : 'text-slate-600'}`}>Major Bleeding</span>
+                  <span className={`font-black text-sm ${hasMajorBleeding ? 'text-rose-900' : maceRecorded ? 'text-emerald-900' : 'text-slate-700'}`}>
+                    {hasMajorBleeding ? 'Recorded (Yes)' : maceRecorded ? 'No' : 'Not recorded'}
+                  </span>
+                  <span className={`text-[9px] block mt-0.5 ${hasMajorBleeding ? 'text-rose-700' : maceRecorded ? 'text-emerald-700' : 'text-slate-500'}`}>
+                    {hasMajorBleeding ? 'Bleeding event logged' : maceRecorded ? 'No major bleeding logged' : 'Awaiting clinical event log'}
+                  </span>
                 </div>
               </div>
             </div>
@@ -428,37 +531,27 @@ export default function PatientCaseSummaryModal({ isOpen, onClose, record }) {
             <div className="flex items-center justify-between border-b border-slate-100 pb-2">
               <div className="flex items-center gap-2 text-teal-800 font-black">
                 <Pill className="w-4 h-4 text-teal-600" />
-                <span className="uppercase text-xs tracking-wider">8. Discharge Guideline-Directed Medical Regimen (GDMT)</span>
+                <span className="uppercase text-xs tracking-wider">8. Recorded Guideline / Discharge Medications</span>
               </div>
               <span className="text-[11px] font-bold text-purple-700 bg-purple-50 px-2 py-0.5 rounded border border-purple-200">
-                Secondary Prevention Protocol
+                Registry Medication Log
               </span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 text-xs">
-              <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200/80">
-                <span className="text-[10px] font-bold text-teal-700 uppercase block">Dual Antiplatelet (DAPT)</span>
-                <span className="font-extrabold text-slate-900 text-xs block mt-1">Tab. Aspirin 75 mg OD</span>
-                <span className="font-extrabold text-slate-900 text-xs block">Tab. Ticagrelor 90 mg BD</span>
-                <span className="text-[10px] text-slate-500 block mt-1">Class I Indication for 12 months</span>
+            {recordedMeds.length > 0 ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+                {recordedMeds.map((med, idx) => (
+                  <div key={`${med}-${idx}`} className="p-2.5 rounded-lg bg-slate-50 border border-slate-200/80">
+                    <span className="text-[10px] font-bold text-teal-700 uppercase block">Documented Therapy</span>
+                    <span className="font-extrabold text-slate-900 text-xs block mt-1">{med}</span>
+                  </div>
+                ))}
               </div>
-              <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200/80">
-                <span className="text-[10px] font-bold text-sky-700 uppercase block">High-Intensity Statin</span>
-                <span className="font-extrabold text-slate-900 text-xs block mt-1">Tab. Atorvastatin 80 mg HS</span>
-                <span className="text-[10px] text-slate-500 block mt-1">Lipid lowering (LDL target &lt; 55 mg/dL)</span>
+            ) : (
+              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-600 italic">
+                No structured discharge medication entries were attached to this summary record.
               </div>
-              <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200/80">
-                <span className="text-[10px] font-bold text-purple-700 uppercase block">Hemodynamic / Beta-Blocker</span>
-                <span className="font-extrabold text-slate-900 text-xs block mt-1">Tab. Metoprolol Succinate 25 mg OD</span>
-                <span className="text-[10px] text-slate-500 block mt-1">Target resting HR 55-65 bpm</span>
-              </div>
-              <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200/80">
-                <span className="text-[10px] font-bold text-emerald-700 uppercase block">Neurohormonal / SGLT2i</span>
-                <span className="font-extrabold text-slate-900 text-xs block mt-1">Tab. Ramipril 2.5 mg OD</span>
-                <span className="font-extrabold text-slate-900 text-xs block">Tab. Dapagliflozin 10 mg OD</span>
-                <span className="text-[10px] text-slate-500 block mt-1">Cardiac remodeling & renal preservation</span>
-              </div>
-            </div>
+            )}
           </div>
 
           {/* =========================================================================
@@ -468,42 +561,45 @@ export default function PatientCaseSummaryModal({ isOpen, onClose, record }) {
             <div className="flex items-center justify-between border-b border-slate-700 print:border-slate-400 pb-2">
               <div className="flex items-center gap-2 font-black text-teal-400 print:text-teal-800">
                 <Award className="w-4 h-4" />
-                <span className="uppercase text-xs tracking-wider">9. Follow-Up Plan & 3 Key Case Presentation Takeaways</span>
+                <span className="uppercase text-xs tracking-wider">9. Case Summary Highlights & Follow-Up Plan</span>
               </div>
               <span className="text-[10px] font-mono text-slate-400 font-bold print:text-slate-600">
-                Evidence-Based Medicine Standards
+                Registry-Derived Record
               </span>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs leading-relaxed">
               <div className="bg-slate-800/80 print:bg-white p-3 rounded-lg border border-slate-700 print:border-slate-300">
                 <span className="text-teal-300 print:text-teal-700 font-black block text-xs mb-1">
-                  Takeaway 1: Timely Reperfusion
+                  1. Pathway & Reperfusion
                 </span>
                 <p className="text-slate-300 print:text-slate-700 text-[11px]">
-                  Rapid primary PCI with door-to-balloon time within benchmark (&le; 90 min) successfully aborted widespread myocardial necrosis, achieving post-procedural TIMI 3 flow and preserving left ventricular ejection fraction.
+                  {primaryDiagnosis}. {d2bTime !== null ? `Door-to-Balloon recorded at ${d2bTime} mins.` : 'No Door-to-Balloon time recorded.'} {lvef !== null ? `Documented LVEF: ${lvef}%.` : 'LVEF not documented.'}
                 </p>
               </div>
               <div className="bg-slate-800/80 print:bg-white p-3 rounded-lg border border-slate-700 print:border-slate-300">
                 <span className="text-teal-300 print:text-teal-700 font-black block text-xs mb-1">
-                  Takeaway 2: Quadruple GDMT
+                  2. Medications & Outcome
                 </span>
                 <p className="text-slate-300 print:text-slate-700 text-[11px]">
-                  Initiation of guideline-directed medical therapy prior to discharge (DAPT, high-intensity statin, beta-blocker, ACEi, and SGLT2i) demonstrates 100% adherence to international secondary prevention guidelines with documented clinical safety.
+                  {recordedMeds.length > 0 ? `${recordedMeds.length} medication item(s) recorded in summary.` : 'No medication items attached in summary.'}{' '}
+                  Vital status: {isDeceased ? 'Deceased.' : status}.
                 </p>
               </div>
               <div className="bg-slate-800/80 print:bg-white p-3 rounded-lg border border-slate-700 print:border-slate-300">
                 <span className="text-teal-300 print:text-teal-700 font-black block text-xs mb-1">
-                  Takeaway 3: Multidisciplinary Care
+                  3. Follow-Up Continuum
                 </span>
                 <p className="text-slate-300 print:text-slate-700 text-[11px]">
-                  Outpatient continuum entails scheduled cardiology review at 14 days, repeat echocardiography at 3 months, enrollment in structured Phase-II cardiac rehabilitation, and aggressive glycemic / lipid surveillance.
+                  {isDeceased
+                    ? 'Outpatient follow-up schedule closed due to recorded deceased status.'
+                    : 'Track scheduled cardiology outpatient milestones, lab surveillance, and guideline medication adherence in the Follow-Up tab.'}
                 </p>
               </div>
             </div>
 
             <div className="text-[11px] text-slate-400 print:text-slate-600 pt-1 border-t border-slate-700/60 print:border-slate-300 flex flex-wrap items-center justify-between gap-2">
-              <span>Case Document Generated on: <strong>{new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}</strong></span>
+              <span>Case Document Generated on: <strong>{formatDateForDisplay(new Date())}</strong></span>
               <span>Prepared for: <strong>Academic Clinical Case Conference & Hospital Quality Audit</strong></span>
             </div>
           </div>

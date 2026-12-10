@@ -70,6 +70,7 @@ async function indexPatient(regPatientId, patientData, externalTransaction = nul
   request.input('regPatientId', db.sql.Int, regPatientId);
   request.input('normName', db.sql.NVarChar(250), normalized_name);
   request.input('namePhonetic', db.sql.VarChar(50), name_phonetic);
+  request.input('nameSoundex', db.sql.VarChar(5), name_soundex);
   request.input('normPhone', db.sql.VarChar(30), normalized_phone);
   request.input('phoneHash', db.sql.Char(64), phone_hash);
   request.input('normEmail', db.sql.VarChar(320), normalized_email);
@@ -92,6 +93,7 @@ async function indexPatient(regPatientId, patientData, externalTransaction = nul
       SET
         [normalized_name] = @normName,
         [name_phonetic] = @namePhonetic,
+        [name_soundex] = @nameSoundex,
         [normalized_phone] = @normPhone,
         [phone_hash] = @phoneHash,
         [normalized_email] = @normEmail,
@@ -115,6 +117,7 @@ async function indexPatient(regPatientId, patientData, externalTransaction = nul
         [reg_patient_id],
         [normalized_name],
         [name_phonetic],
+        [name_soundex],
         [normalized_phone],
         [phone_hash],
         [normalized_email],
@@ -135,6 +138,7 @@ async function indexPatient(regPatientId, patientData, externalTransaction = nul
         @regPatientId,
         @normName,
         @namePhonetic,
+        @nameSoundex,
         @normPhone,
         @phoneHash,
         @normEmail,

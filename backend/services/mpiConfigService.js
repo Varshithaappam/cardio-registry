@@ -103,17 +103,17 @@ async function getAllConfigs() {
 /**
  * Updates a specific scoring rule parameter in the database and flushes cache
  */
-async function updateConfig(configKey, configValue, isActive = 1) {
+async function updateConfig(configKey, configValue, isActive) {
   const pool = await db.getPool();
   const req = pool.request();
   req.input('configKey', db.sql.VarChar(50), configKey);
-  req.input('configValue', db.sql.Decimal(6, 2), configValue);
-  req.input('isActive', db.sql.Bit, isActive ? 1 : 0);
+  req.input('configValue', db.sql.Decimal(6, 2), configValue !== undefined ? configValue : null);
+  req.input('isActive', db.sql.Bit, isActive !== undefined ? (isActive ? 1 : 0) : null);
 
   const result = await req.query(`
     UPDATE [dbo].[mpi_scoring_config]
-    SET [config_value] = @configValue,
-        [is_active] = @isActive,
+    SET [config_value] = COALESCE(@configValue, [config_value]),
+        [is_active] = COALESCE(@isActive, [is_active]),
         [updated_at] = GETDATE()
     WHERE [config_key] = @configKey;
   `);

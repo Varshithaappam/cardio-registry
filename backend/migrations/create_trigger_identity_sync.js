@@ -12,6 +12,13 @@ async function createTrigger() {
     BEGIN
         SET NOCOUNT ON;
 
+        -- Preserve Double Metaphone name_phonetic computed by identityIndexService
+        DECLARE @ExistingPhonetic TABLE (reg_patient_id INT PRIMARY KEY, name_phonetic VARCHAR(50));
+        INSERT INTO @ExistingPhonetic (reg_patient_id, name_phonetic)
+        SELECT idx.reg_patient_id, idx.name_phonetic
+        FROM dbo.patient_identity_index idx
+        INNER JOIN inserted ins ON idx.reg_patient_id = ins.reg_patient_id;
+
         -- Delete any existing index rows for modified patients to ensure clean upsert
         DELETE FROM dbo.patient_identity_index
         WHERE reg_patient_id IN (SELECT reg_patient_id FROM inserted);
@@ -21,6 +28,7 @@ async function createTrigger() {
             reg_patient_id,
             normalized_name,
             name_phonetic,
+            name_soundex,
             normalized_phone,
             phone_hash,
             normalized_email,
@@ -41,6 +49,7 @@ async function createTrigger() {
         SELECT
             i.reg_patient_id,
             LOWER(LTRIM(RTRIM(ISNULL(i.patient_name, '')))),
+            ep.name_phonetic,
             SOUNDEX(ISNULL(i.patient_name, '')),
             -- Normalized phone: clean non-digits, format +91
             CASE 
@@ -86,7 +95,8 @@ async function createTrigger() {
             i.district,
             GETDATE(),
             GETDATE()
-        FROM inserted i;
+        FROM inserted i
+        LEFT JOIN @ExistingPhonetic ep ON ep.reg_patient_id = i.reg_patient_id;
     END;
   `);
 

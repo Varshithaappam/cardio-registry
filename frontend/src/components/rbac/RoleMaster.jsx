@@ -834,7 +834,7 @@ export default function RoleMaster() {
                   <span>{isCreate ? 'Creating Role...' : 'Saving...'}</span>
                 </>
               ) : (
-                <span>{isCreate ? 'Save Role' : 'Save Role'}</span>
+                <span>{isCreate ? 'Save Role' : 'Update Role'}</span>
               )}
             </button>
 

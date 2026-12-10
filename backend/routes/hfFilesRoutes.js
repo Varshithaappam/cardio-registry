@@ -7,7 +7,13 @@ router.use(authenticateToken);
 
 // PUT Endpoint: Edit Health Facility
 router.put("/:id", requirePermission('HF_REGISTRY', 'edit'), async (req, res) => {
-    const id = req.params.id;
+    const id = Number.parseInt(req.params.id, 10);
+    if (!Number.isInteger(id) || id <= 0) {
+        return res.status(400).json({
+            success: false,
+            message: "Invalid health facility ID."
+        });
+    }
     const { facility_code, facility_name } = req.body;
 
     if (!facility_code || !facility_name) {
@@ -36,23 +42,48 @@ router.put("/:id", requirePermission('HF_REGISTRY', 'edit'), async (req, res) =>
             facility_name: rows[0].facility_name
         };
 
-        // 2. Update record
-        await db.query(
-            'UPDATE [hf_files] SET [facility_code] = @facilityCode, [facility_name] = @facilityName WHERE [id] = @id;',
-            { facilityCode: facility_code, facilityName: facility_name, id }
-        );
+        const changedBy = req.user?.userId || req.user?.id;
+        if (!changedBy) {
+            return res.status(401).json({
+                success: false,
+                message: "Authenticated user required."
+            });
+        }
 
-        // 3. Insert audit log
         const after = { facility_code, facility_name };
         const changedFieldsJson = JSON.stringify({ before, after });
-        const ipAddress = req.ip || req.connection.remoteAddress || "127.0.0.1";
-        const changedBy = req.user?.id || 1; // Default to 1 as specified
+        const ipAddress = req.ip || req.connection?.remoteAddress || "127.0.0.1";
 
-        await db.query(
-            `INSERT INTO hf_files_audit (file_id, action, changed_by, changed_fields, ip_address) 
-             VALUES (@fileId, @action, @changedBy, @changedFields, @ipAddress);`,
-            { fileId: id, action: 'EDIT', changedBy, changedFields: changedFieldsJson, ipAddress }
-        );
+        const pool = await db.getPool();
+        const transaction = new db.sql.Transaction(pool);
+        await transaction.begin();
+        let committed = false;
+        try {
+            await new db.sql.Request(transaction)
+                .input('facilityCode', facility_code)
+                .input('facilityName', facility_name)
+                .input('id', id)
+                .query('UPDATE [hf_files] SET [facility_code] = @facilityCode, [facility_name] = @facilityName WHERE [id] = @id;');
+
+            await new db.sql.Request(transaction)
+                .input('fileId', id)
+                .input('action', 'EDIT')
+                .input('changedBy', changedBy)
+                .input('changedFields', changedFieldsJson)
+                .input('ipAddress', ipAddress)
+                .query(
+                    `INSERT INTO hf_files_audit (file_id, action, changed_by, changed_fields, ip_address) 
+                     VALUES (@fileId, @action, @changedBy, @changedFields, @ipAddress);`
+                );
+
+            await transaction.commit();
+            committed = true;
+        } catch (txErr) {
+            if (!committed) {
+                try { await transaction.rollback(); } catch (_) {}
+            }
+            throw txErr;
+        }
 
         return res.status(200).json({
             success: true,
@@ -62,7 +93,7 @@ router.put("/:id", requirePermission('HF_REGISTRY', 'edit'), async (req, res) =>
         console.error("Error editing health facility:", error);
         return res.status(500).json({
             success: false,
-            message: error.message || "Failed to update Health Facility details."
+            message: "Failed to update Health Facility details."
         });
     }
 });

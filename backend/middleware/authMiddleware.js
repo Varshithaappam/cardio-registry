@@ -1,22 +1,19 @@
 const jwt = require('jsonwebtoken');
 const {
+  resolveUserRoleIdentity,
   getPermissionsMapForUser,
-  checkPermissionInMap
+  checkPermissionInMap,
+  isTokenRevokedForUser
 } = require('../services/rbacPermissionService');
 
 const authenticateToken = (req, res, next) => {
   const authHeader = req.headers['authorization'] || req.headers['Authorization'];
-  let token = authHeader && authHeader.startsWith('Bearer ') ? authHeader.split(' ')[1] : authHeader;
-
-  // Support token passed via query parameter (essential for authenticated direct media/document viewing)
-  if (!token && req.query && req.query.token) {
-    token = req.query.token;
-  }
+  const token = authHeader && authHeader.startsWith('Bearer ') ? authHeader.split(' ')[1] : authHeader;
 
   if (!token) {
-    return res.status(401).json({ 
-      success: false, 
-      message: 'Access token missing or unauthorized.' 
+    return res.status(401).json({
+      success: false,
+      message: 'Access token missing or unauthorized.'
     });
   }
 
@@ -26,42 +23,63 @@ const authenticateToken = (req, res, next) => {
     return res.status(500).json({ success: false, message: 'Server security configuration error.' });
   }
 
-  jwt.verify(token, secret, (err, decoded) => {
+  jwt.verify(token, secret, { algorithms: ['HS256'] }, async (err, decoded) => {
     if (err) {
-      return res.status(401).json({ 
-        success: false, 
-        message: 'Invalid or expired token.' 
+      return res.status(401).json({
+        success: false,
+        message: 'Invalid or expired token.'
       });
     }
 
-    req.user = {
-      id: decoded.userId || decoded.id,
-      userId: decoded.userId || decoded.id,
-      role: decoded.role,
-      role_id: decoded.role_id,
-      role_code: decoded.role_code,
-      username: decoded.username,
-      facility: decoded.facility,
-      full_name: decoded.full_name
-    };
+    try {
+      const tokenUserId = decoded?.userId || decoded?.id;
+      if (isTokenRevokedForUser(tokenUserId, decoded?.iat)) {
+        return res.status(401).json({
+          success: false,
+          message: 'Session has been invalidated. Please sign in again.'
+        });
+      }
 
-    next();
+      const liveIdentity = await resolveUserRoleIdentity(decoded);
+      if (!liveIdentity) {
+        return res.status(401).json({
+          success: false,
+          message: 'User account or role is inactive or no longer valid.'
+        });
+      }
+
+      req.user = {
+        id: tokenUserId,
+        userId: tokenUserId,
+        role: liveIdentity.role_name || decoded.role,
+        role_id: liveIdentity.role_id,
+        role_code: liveIdentity.role_code,
+        username: liveIdentity.username || decoded.username,
+        facility: liveIdentity.facility ?? decoded.facility,
+        full_name: liveIdentity.full_name || decoded.full_name
+      };
+
+      next();
+    } catch (verifyErr) {
+      console.error('Active user verification failed:', verifyErr);
+      return res.status(500).json({ success: false, message: 'Authentication verification failed.' });
+    }
   });
 };
 
 const requireRole = (...allowedRoles) => {
   return (req, res, next) => {
     if (!req.user || !req.user.role) {
-      return res.status(401).json({ 
-        success: false, 
-        message: 'Unauthorized access.' 
+      return res.status(401).json({
+        success: false,
+        message: 'Unauthorized access.'
       });
     }
 
     if (!allowedRoles.includes(req.user.role)) {
-      return res.status(403).json({ 
-        success: false, 
-        message: `Forbidden: This action requires one of the following roles: ${allowedRoles.join(', ')}` 
+      return res.status(403).json({
+        success: false,
+        message: `Forbidden: This action requires one of the following roles: ${allowedRoles.join(', ')}`
       });
     }
 

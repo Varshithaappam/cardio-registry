@@ -5,6 +5,7 @@ const { logAudit } = require("../utils/auditLogger");
 const identityIndexService = require("./identityIndexService");
 const identityResolutionEngine = require("./identityResolutionEngine");
 const patientMatchAuditService = require("./patientMatchAuditService");
+const { materializeSingleHfGdmt } = require("./gdmtEvaluationService");
 
 /**
  * Generate MR Number
@@ -25,7 +26,7 @@ function generateIPNumber(regPatientId) {
 /**
  * Register New Patient
  */
-async function registerPatient(patientData, userId = 1) {
+async function registerPatient(patientData, userId = 1, externalConn = null) {
     const normalizedData = normalizePatientInput(patientData);
 
     const mr_no = normalizedData.mr_no;
@@ -35,99 +36,142 @@ async function registerPatient(patientData, userId = 1) {
         throw error;
     }
 
-    // Validate uniqueness of user-entered MR No
-    const { recordset: existingMr } = await db.query(
-        'SELECT [reg_patient_id] FROM [patient_demographics] WHERE [mr_no] = @mr_no;',
-        { mr_no }
-    );
-    if (existingMr.length > 0) {
-        const error = new Error(`A patient with MR Number "${mr_no}" already exists.`);
-        error.status = 409;
-        error.code = 2627;
-        throw error;
-    }
+    const ownsConnection = !externalConn;
+    const conn = externalConn || await db.getConnection();
+    let regPatientId;
+    try {
+        if (ownsConnection) {
+            await conn.begin();
+        }
 
-    // Validate uniqueness of UHID if provided
-    if (normalizedData.uhid) {
-        const { recordset: existingUhid } = await db.query(
-            'SELECT [reg_patient_id] FROM [patient_demographics] WHERE [uhid] = @uhid;',
-            { uhid: normalizedData.uhid }
+        const { recordset: existingMr } = await conn.query(
+            'SELECT [reg_patient_id] FROM [patient_demographics] WHERE [mr_no] = @mr_no;',
+            { mr_no }
         );
-        if (existingUhid.length > 0) {
-            const error = new Error(`A patient with UHID "${normalizedData.uhid}" already exists.`);
+        if (existingMr.length > 0) {
+            const error = new Error(`A patient with MR Number "${mr_no}" already exists.`);
             error.status = 409;
             error.code = 2627;
             throw error;
         }
-    }
 
-    // Validate uniqueness of ABHA Number if provided
-    if (normalizedData.national_id_type === 'ABHA' && normalizedData.abha_number) {
-        const { recordset: existingAbha } = await db.query(
-            'SELECT [reg_patient_id] FROM [patient_demographics] WHERE [abha_number] = @abha_number;',
-            { abha_number: normalizedData.abha_number }
+        if (normalizedData.uhid) {
+            const { recordset: existingUhid } = await conn.query(
+                'SELECT [reg_patient_id] FROM [patient_demographics] WHERE [uhid] = @uhid;',
+                { uhid: normalizedData.uhid }
+            );
+            if (existingUhid.length > 0) {
+                const error = new Error(`A patient with UHID "${normalizedData.uhid}" already exists.`);
+                error.status = 409;
+                error.code = 2627;
+                throw error;
+            }
+        }
+
+        if (String(normalizedData.national_id_type || '').toUpperCase() === 'ABHA' && normalizedData.abha_number) {
+            const { recordset: existingAbha } = await conn.query(
+                'SELECT [reg_patient_id] FROM [patient_demographics] WHERE [abha_number] = @abha_number;',
+                { abha_number: normalizedData.abha_number }
+            );
+            if (existingAbha.length > 0) {
+                const error = new Error(`A patient with ABHA Number "${normalizedData.abha_number}" already exists.`);
+                error.status = 409;
+                error.code = 2627;
+                throw error;
+            }
+        }
+
+        if (String(normalizedData.national_id_type || '').toUpperCase() === 'AADHAAR' && normalizedData.aadhaar_number) {
+            const { recordset: existingAadhaar } = await conn.query(
+                'SELECT [reg_patient_id] FROM [patient_demographics] WHERE [aadhaar_number] = @aadhaar_number;',
+                { aadhaar_number: normalizedData.aadhaar_number }
+            );
+            if (existingAadhaar.length > 0) {
+                const error = new Error(`A patient with Aadhaar Number "${normalizedData.aadhaar_number}" already exists.`);
+                error.status = 409;
+                error.code = 2627;
+                throw error;
+            }
+        }
+
+        const insertRes = await conn.query(
+            `INSERT INTO [patient_demographics] (
+                [mr_no], [ip_no], [patient_name], [date_of_birth], [gender], [blood_group],
+                [insurance_mode], [phone_no], [secondary_contact_phone], [email], [hypertension], [smoking], [diabetes],
+                [diabetes_control_type], [renal_failure], [active_dialysis_status], [address],
+                [house_flat_no], [street_locality], [village_town], [mandal], [district], [state], [pincode],
+                [higher_education], [occupation], [uhid], [abha_number],
+                [national_id_type], [aadhaar_number], [abha_address],
+                [patient_status], [date_of_death], [merged_into_patient_id],
+                [created_at], [updated_at]
+            )
+            OUTPUT INSERTED.[reg_patient_id]
+            VALUES (
+                @mr_no, @ip_no, @patient_name, @date_of_birth, @gender, @blood_group,
+                @insurance_mode, @phone_no, @secondary_contact_phone, @email, @hypertension, @smoking, @diabetes,
+                @diabetes_control_type, @renal_failure, @active_dialysis_status, @address,
+                @house_flat_no, @street_locality, @village_town, @mandal, @district, @state, @pincode,
+                @higher_education, @occupation, @uhid, @abha_number,
+                @national_id_type, @aadhaar_number, @abha_address,
+                ISNULL(@patient_status, 'ACTIVE'), @date_of_death, @merged_into_patient_id,
+                SYSDATETIME(), SYSDATETIME()
+            );`,
+            {
+                ...normalizedData,
+                mr_no,
+                ip_no: normalizedData.ip_no || null
+            }
         );
-        if (existingAbha.length > 0) {
-            const error = new Error(`A patient with ABHA Number "${normalizedData.abha_number}" already exists.`);
-            error.status = 409;
-            error.code = 2627;
-            throw error;
+
+        regPatientId = insertRes.recordset[0].reg_patient_id;
+        const ip_no = normalizedData.ip_no || generateIPNumber(regPatientId);
+
+        await conn.query(
+            'UPDATE [patient_demographics] SET [mr_no] = @mr_no, [ip_no] = @ip_no WHERE [reg_patient_id] = @regPatientId;',
+            { regPatientId, mr_no, ip_no }
+        );
+
+        if (ownsConnection) {
+            await conn.commit();
+        }
+    } catch (txErr) {
+        if (ownsConnection) {
+            try { await conn.rollback(); } catch { }
+        }
+        throw txErr;
+    } finally {
+        if (ownsConnection && typeof conn.release === 'function') {
+            try { await conn.release(); } catch { }
         }
     }
 
-    // Validate uniqueness of Aadhaar Number if provided
-    if (normalizedData.national_id_type === 'Aadhaar' && normalizedData.aadhaar_number) {
-        const { recordset: existingAadhaar } = await db.query(
-            'SELECT [reg_patient_id] FROM [patient_demographics] WHERE [aadhaar_number] = @aadhaar_number;',
-            { aadhaar_number: normalizedData.aadhaar_number }
+    let registeredPatient;
+    if (ownsConnection) {
+        registeredPatient = await patientModel.getPatientById(regPatientId);
+    } else {
+        const { recordset: createdRows } = await conn.query(
+            'SELECT * FROM [patient_demographics] WHERE [reg_patient_id] = @regPatientId;',
+            { regPatientId }
         );
-        if (existingAadhaar.length > 0) {
-            const error = new Error(`A patient with Aadhaar Number "${normalizedData.aadhaar_number}" already exists.`);
-            error.status = 409;
-            error.code = 2627;
-            throw error;
-        }
+        registeredPatient = createdRows && createdRows[0] ? createdRows[0] : { reg_patient_id: regPatientId, ...normalizedData, mr_no };
     }
-
-    console.log("Registering patient:", {
-        mr_no: mr_no,
-        patient_name: normalizedData.patient_name,
-        date_of_birth: normalizedData.date_of_birth,
-        gender: normalizedData.gender,
-        insurance_mode: normalizedData.insurance_mode
-    });
-
-    const result = await patientModel.createPatient({
-        ...normalizedData,
-        mr_no: mr_no,
-        ip_no: normalizedData.ip_no || null
-    });
-
-    const regPatientId = result.recordset[0].reg_patient_id;
-    const ip_no = normalizedData.ip_no || generateIPNumber(regPatientId);
-
-    await patientModel.updatePatientNumbers(
-        regPatientId,
-        mr_no,
-        ip_no
-    );
-
-    const registeredPatient = await patientModel.getPatientById(regPatientId);
 
     // Automatically synchronize shadow identity index
     try {
-        await identityIndexService.indexPatient(regPatientId, registeredPatient);
+        await identityIndexService.indexPatient(regPatientId, registeredPatient, ownsConnection ? null : conn);
     } catch (indexErr) {
         console.error("Failed to index patient in patient_identity_index:", indexErr);
     }
 
-    try {
-        const { recordset: regRows } = await db.query('SELECT [hf_id] FROM [hf_registry] WHERE [reg_patient_id] = @regPatientId;', { regPatientId });
-        for (const reg of regRows) {
-            await logAudit(reg.hf_id, userId, 'CREATE', null, registeredPatient);
+    if (ownsConnection) {
+        try {
+            const { recordset: regRows } = await db.query('SELECT [hf_id] FROM [hf_registry] WHERE [reg_patient_id] = @regPatientId;', { regPatientId });
+            for (const reg of regRows) {
+                await logAudit(reg.hf_id, userId, 'CREATE', null, registeredPatient);
+            }
+        } catch (auditErr) {
+            console.error("Failed to log audit for patient registration:", auditErr);
         }
-    } catch (auditErr) {
-        console.error("Failed to log audit for patient registration:", auditErr);
     }
 
     return registeredPatient;
@@ -180,7 +224,7 @@ async function updatePatient(regPatientId, patientData, userId = 1) {
         }
     }
 
-    if (normalizedData.national_id_type === 'ABHA' && normalizedData.abha_number) {
+    if (normalizedData.abha_number) {
         const { recordset: existingAbha } = await db.query(
             'SELECT [reg_patient_id] FROM [patient_demographics] WHERE [abha_number] = @abha_number AND [reg_patient_id] != @regPatientId;',
             { abha_number: normalizedData.abha_number, regPatientId }
@@ -193,7 +237,7 @@ async function updatePatient(regPatientId, patientData, userId = 1) {
         }
     }
 
-    if (normalizedData.national_id_type === 'Aadhaar' && normalizedData.aadhaar_number) {
+    if (normalizedData.aadhaar_number) {
         const { recordset: existingAadhaar } = await db.query(
             'SELECT [reg_patient_id] FROM [patient_demographics] WHERE [aadhaar_number] = @aadhaar_number AND [reg_patient_id] != @regPatientId;',
             { aadhaar_number: normalizedData.aadhaar_number, regPatientId }
@@ -209,25 +253,35 @@ async function updatePatient(regPatientId, patientData, userId = 1) {
     console.log(`Updating reg_patient_id=${regPatientId}`);
 
     const previousPatient = await patientModel.getPatientById(regPatientId);
-
-    await patientModel.updatePatient(regPatientId, normalizedData);
-
-    const updatedPatient = await patientModel.getPatientById(regPatientId);
-
-    // Automatically synchronize shadow identity index
+    const conn = await db.getConnection();
+    let begun = false;
+    let updatedPatient = null;
     try {
-        await identityIndexService.indexPatient(regPatientId, updatedPatient);
-    } catch (indexErr) {
-        console.error("Failed to update index in patient_identity_index:", indexErr);
-    }
+        await conn.begin();
+        begun = true;
 
-    try {
-        const { recordset: regRows } = await db.query('SELECT [hf_id] FROM [hf_registry] WHERE [reg_patient_id] = @regPatientId;', { regPatientId });
+        await patientModel.updatePatient(regPatientId, normalizedData, conn);
+        updatedPatient = await patientModel.getPatientById(regPatientId, conn);
+
+        // Synchronize shadow identity index atomically
+        await identityIndexService.indexPatient(regPatientId, updatedPatient, conn);
+
+        const { recordset: regRows } = await conn.query('SELECT [hf_id] FROM [hf_registry] WHERE [reg_patient_id] = @regPatientId;', { regPatientId });
         for (const reg of regRows) {
             await logAudit(reg.hf_id, userId, 'UPDATE', previousPatient, updatedPatient);
         }
-    } catch (auditErr) {
-        console.error("Failed to log audit for patient update:", auditErr);
+
+        await conn.commit();
+        begun = false;
+    } catch (err) {
+        if (begun) {
+            try { await conn.rollback(); } catch (_) {}
+        }
+        throw err;
+    } finally {
+        if (conn) {
+            try { conn.release(); } catch (_) {}
+        }
     }
 
     return updatedPatient;
@@ -239,22 +293,34 @@ async function updatePatient(regPatientId, patientData, userId = 1) {
 async function deletePatient(regPatientId, userId = 1) {
     console.log(`Deleting reg_patient_id=${regPatientId}`);
     const previousPatient = await patientModel.getPatientById(regPatientId);
-
+    const conn = await db.getConnection();
+    let begun = false;
+    let delRes = null;
     try {
-        await identityIndexService.deleteIndex(regPatientId);
-    } catch (indexErr) {
-        console.error("Failed to delete index from patient_identity_index:", indexErr);
-    }
+        await conn.begin();
+        begun = true;
 
-    try {
-        const { recordset: regRows } = await db.query('SELECT [hf_id] FROM [hf_registry] WHERE [reg_patient_id] = @regPatientId;', { regPatientId });
+        delRes = await patientModel.deletePatient(regPatientId, conn);
+        await identityIndexService.deleteIndex(regPatientId, conn);
+
+        const { recordset: regRows } = await conn.query('SELECT [hf_id] FROM [hf_registry] WHERE [reg_patient_id] = @regPatientId;', { regPatientId });
         for (const reg of regRows) {
             await logAudit(reg.hf_id, userId, 'DELETE', previousPatient, null);
         }
-    } catch (auditErr) {
-        console.error("Failed to log audit for patient deletion:", auditErr);
+
+        await conn.commit();
+        begun = false;
+    } catch (err) {
+        if (begun) {
+            try { await conn.rollback(); } catch (_) {}
+        }
+        throw err;
+    } finally {
+        if (conn) {
+            try { conn.release(); } catch (_) {}
+        }
     }
-    return await patientModel.deletePatient(regPatientId);
+    return delRes;
 }
 
 async function getPatientCounts(regPatientId) {
@@ -444,8 +510,29 @@ async function registerWithStagingIntercept(patientData, user = { id: 1, usernam
 
     // 3. If score < 80%: Auto-create in patient_demographics, update existing staging row to RESOLVED / AUTO_CREATED
     if (confidence < 80.0) {
-        const createdPatient = await registerPatient(patientData, userId);
-        await updatePatientStaging(stagingId, 'RESOLVED', 'AUTO_CREATED', createdPatient.reg_patient_id);
+        const conn = await db.getConnection();
+        let createdPatient;
+        try {
+            await conn.begin();
+            createdPatient = await registerPatient(patientData, userId, conn);
+            await conn.query(
+                `UPDATE [patient_staging]
+                 SET [match_status] = 'RESOLVED',
+                     [final_action] = 'AUTO_CREATED',
+                     [resolved_patient_id] = @resolvedId,
+                     [updated_at] = GETDATE()
+                 WHERE [staging_id] = @stagingId;`,
+                { resolvedId: createdPatient.reg_patient_id, stagingId }
+            );
+            await conn.commit();
+        } catch (txErr) {
+            try { await conn.rollback(); } catch { }
+            throw txErr;
+        } finally {
+            if (typeof conn.release === 'function') {
+                try { await conn.release(); } catch { }
+            }
+        }
 
         return {
             status: 'AUTO_CREATED',
@@ -486,101 +573,138 @@ async function registerWithStagingIntercept(patientData, user = { id: 1, usernam
  * Step 3: Resolution Handler (POST /api/resolve-staging)
  */
 async function resolveStagingPatient({ staging_id, action, target_patient_id, user = { id: 1 } }) {
-    const stagingRow = await getStagingPatientById(staging_id);
-    if (!stagingRow) {
-        const error = new Error(`Staging record #${staging_id} not found.`);
-        error.status = 404;
-        throw error;
-    }
+    const conn = await db.getConnection();
+    let begun = false;
+    try {
+        await conn.begin();
+        begun = true;
 
-    const userId = user?.id || user?.userId || 1;
-
-    if (action === 'FORCE_CREATE') {
-        // Extract complete original intake values directly from raw_payload (JSON)
-        let payload = {};
-        if (stagingRow.raw_payload) {
-            try {
-                payload = typeof stagingRow.raw_payload === 'string'
-                    ? JSON.parse(stagingRow.raw_payload)
-                    : stagingRow.raw_payload;
-            } catch (e) {
-                console.error("Error parsing raw_payload in resolveStagingPatient:", e);
-                payload = { ...stagingRow };
-            }
-        } else {
-            payload = { ...stagingRow };
+        const { recordset: lockedRows } = await conn.query(
+            `SELECT * FROM [patient_staging] WITH (UPDLOCK, HOLDLOCK) WHERE [staging_id] = @staging_id;`,
+            { staging_id }
+        );
+        const stagingRow = lockedRows && lockedRows[0];
+        if (!stagingRow) {
+            const error = new Error(`Staging record #${staging_id} not found.`);
+            error.status = 404;
+            throw error;
         }
-
-        const newPatient = await registerPatient(payload, userId);
-        await updatePatientStaging(staging_id, 'RESOLVED', 'MANUAL_CREATED', newPatient.reg_patient_id);
-
-        // Audit resolution:
-        // reg_patient_id = existing matched candidate ID (target_patient_id)
-        // candidate_patient_id = newly generated staging_id
-        await patientMatchAuditService.logMatchAudit({
-            reg_patient_id: target_patient_id || null,
-            candidate_patient_id: staging_id,
-            action: 'FORCE_CREATE',
-            decision: 'CONFIRMED_DIFFERENT_PATIENT',
-            user_decision: 'MANUAL_CREATED',
-            overall_score: 0.0,
-            reasons: ['User chose to force register as new distinct patient record'],
-            created_by: user?.name || `User_${userId}`
-        });
-
-        return {
-            success: true,
-            message: 'Patient registered successfully from staging.',
-            action: 'MANUAL_CREATED',
-            staging_id: staging_id,
-            data: newPatient
-        };
-    }
-
-    if (action === 'MERGE') {
-        if (!target_patient_id) {
-            const error = new Error("target_patient_id is required for action 'MERGE'.");
-            error.status = 400;
+        if (String(stagingRow.match_status || '').toUpperCase() === 'RESOLVED') {
+            const error = new Error(`Staging record #${staging_id} has already been resolved.`);
+            error.status = 409;
             throw error;
         }
 
-        // Update staging to RESOLVED / MANUAL_MERGED with the target_patient_id (Do not insert new patient)
-        await updatePatientStaging(staging_id, 'RESOLVED', 'MANUAL_MERGED', target_patient_id);
+        const userId = user?.id || user?.userId || 1;
 
-        // Audit resolution:
-        // reg_patient_id = existing matched patient ID (target_patient_id)
-        // candidate_patient_id = staging_id
-        await patientMatchAuditService.logMatchAudit({
-            reg_patient_id: target_patient_id,
-            candidate_patient_id: staging_id,
-            action: 'MERGE',
-            decision: 'CONFIRMED_SAME_PATIENT',
-            user_decision: 'MANUAL_MERGED',
-            overall_score: 100.0,
-            reasons: ['User chose to merge staging intake with existing patient file'],
-            created_by: user?.name || `User_${userId}`
-        });
+        if (action === 'FORCE_CREATE') {
+            let payload = {};
+            if (stagingRow.raw_payload) {
+                try {
+                    payload = typeof stagingRow.raw_payload === 'string'
+                        ? JSON.parse(stagingRow.raw_payload)
+                        : stagingRow.raw_payload;
+                } catch (e) {
+                    console.error("Error parsing raw_payload in resolveStagingPatient:", e);
+                    payload = { ...stagingRow };
+                }
+            } else {
+                payload = { ...stagingRow };
+            }
 
-        return {
-            success: true,
-            message: 'Staging intake successfully merged with existing patient file.',
-            action: 'MANUAL_MERGED',
-            staging_id: staging_id,
-            resolved_patient_id: target_patient_id
-        };
+            const newPatient = await registerPatient(payload, userId, conn);
+            await conn.query(
+                `UPDATE [patient_staging]
+                 SET [match_status] = 'RESOLVED', [final_action] = 'MANUAL_CREATED', [resolved_patient_id] = @resolvedId, [updated_at] = GETDATE()
+                 WHERE [staging_id] = @staging_id;`,
+                { resolvedId: newPatient.reg_patient_id, staging_id }
+            );
+
+            await patientMatchAuditService.logMatchAudit({
+                reg_patient_id: target_patient_id || null,
+                candidate_patient_id: staging_id,
+                action: 'FORCE_CREATE',
+                decision: 'CONFIRMED_DIFFERENT_PATIENT',
+                user_decision: 'MANUAL_CREATED',
+                overall_score: 0.0,
+                reasons: ['User chose to force register as new distinct patient record'],
+                created_by: user?.name || user?.username || `User_${userId}`
+            });
+
+            await conn.commit();
+            begun = false;
+            return {
+                success: true,
+                message: 'Patient registered successfully from staging.',
+                action: 'MANUAL_CREATED',
+                staging_id: staging_id,
+                data: newPatient
+            };
+        }
+
+        if (action === 'MERGE') {
+            if (!target_patient_id) {
+                const error = new Error("target_patient_id is required for action 'MERGE'.");
+                error.status = 400;
+                throw error;
+            }
+            const targetExists = await patientModel.getPatientById(target_patient_id, conn);
+            if (!targetExists) {
+                const error = new Error(`Target patient #${target_patient_id} not found.`);
+                error.status = 404;
+                throw error;
+            }
+
+            await conn.query(
+                `UPDATE [patient_staging]
+                 SET [match_status] = 'RESOLVED', [final_action] = 'MANUAL_MERGED', [resolved_patient_id] = @resolvedId, [updated_at] = GETDATE()
+                 WHERE [staging_id] = @staging_id;`,
+                { resolvedId: target_patient_id, staging_id }
+            );
+
+            await patientMatchAuditService.logMatchAudit({
+                reg_patient_id: target_patient_id,
+                candidate_patient_id: staging_id,
+                action: 'MERGE',
+                decision: 'CONFIRMED_SAME_PATIENT',
+                user_decision: 'MANUAL_MERGED',
+                overall_score: 100.0,
+                reasons: ['User chose to merge staging intake with existing patient file'],
+                created_by: user?.name || user?.username || `User_${userId}`
+            });
+
+            await conn.commit();
+            begun = false;
+            return {
+                success: true,
+                message: 'Staging intake successfully merged with existing patient file.',
+                action: 'MANUAL_MERGED',
+                staging_id: staging_id,
+                resolved_patient_id: target_patient_id
+            };
+        }
+
+        const error = new Error(`Invalid resolution action: "${action}". Expected 'FORCE_CREATE' or 'MERGE'.`);
+        error.status = 400;
+        throw error;
+    } catch (err) {
+        if (begun) {
+            try { await conn.rollback(); } catch (_) {}
+        }
+        throw err;
+    } finally {
+        if (conn) {
+            try { conn.release(); } catch (_) {}
+        }
     }
-
-    const error = new Error(`Invalid resolution action: "${action}". Expected 'FORCE_CREATE' or 'MERGE'.`);
-    error.status = 400;
-    throw error;
 }
 
 /**
  * Confirms a match decision (User selects "Same Patient")
  */
 async function confirmMatch(payload, user = 'System') {
-    const existingPatientId = payload.reg_patient_id || payload.candidate_patient_id || payload.matched_patient_id || null;
-    const activeStagingId = payload.staging_id || payload.candidate_patient_id || null;
+    const existingPatientId = payload.reg_patient_id || payload.matched_patient_id || payload.target_patient_id || payload.candidate_patient_id || null;
+    const activeStagingId = payload.staging_id || null;
 
     const auditId = await patientMatchAuditService.logMatchAudit({
         reg_patient_id: existingPatientId,   // 12 (Matched existing patient)
@@ -602,8 +726,8 @@ async function confirmMatch(payload, user = 'System') {
  * Rejects a match decision (User selects "Different Patient")
  */
 async function rejectMatch(payload, user = 'System') {
-    const existingPatientId = payload.reg_patient_id || payload.candidate_patient_id || payload.matched_patient_id || null;
-    const activeStagingId = payload.staging_id || payload.candidate_patient_id || null;
+    const existingPatientId = payload.reg_patient_id || payload.matched_patient_id || payload.target_patient_id || payload.candidate_patient_id || null;
+    const activeStagingId = payload.staging_id || null;
 
     const auditId = await patientMatchAuditService.logMatchAudit({
         reg_patient_id: existingPatientId,   // 12 (Matched existing patient)
@@ -746,29 +870,43 @@ function extractAcsSymptoms(record) {
 function extractHfMedications(records = []) {
     const meds = new Set();
     records.forEach(r => {
-        const therapy = r.medicalTherapy || r.medical_therapy || r;
-        if (!therapy) return;
-        if (therapy.bisoprolol === 'Yes' || therapy.carvedilol === 'Yes' || therapy.metoprolol === 'Yes' || therapy.nebivolol === 'Yes') {
-            const bb = therapy.bisoprolol === 'Yes' ? 'Bisoprolol' : (therapy.carvedilol === 'Yes' ? 'Carvedilol' : 'Beta-Blocker');
-            meds.add(bb);
-        }
-        if (therapy.spironolactone === 'Yes' || therapy.eplerenone === 'Yes') {
-            meds.add(therapy.spironolactone === 'Yes' ? 'Spironolactone' : 'Eplerenone');
-        }
-        if (therapy.furosemide === 'Yes' || therapy.torsemide === 'Yes') {
-            meds.add(therapy.furosemide === 'Yes' ? 'Furosemide' : 'Torsemide');
-        }
-        if (therapy.sacubitril_valsartan === 'Yes' || therapy.arni === 'Yes') {
+        const mt1 = r.medicalTherapyPart1 || r.medicalTherapy || r.medical_therapy || r;
+        const mt2 = r.medicalTherapyPart2 || r;
+        const mt3 = r.medicalTherapyPart3 || r;
+        if (!mt1) return;
+
+        if (mt1.bisoprolol === 'Yes') meds.add('Bisoprolol');
+        if (mt1.carvedilol === 'Yes') meds.add('Carvedilol');
+        if (mt1.metoprolol_succinate === 'Yes' || mt1.metoprolol === 'Yes') meds.add('Metoprolol Succinate');
+        if (mt1.nebivolol === 'Yes') meds.add('Nebivolol');
+
+        if (mt2.spironolactone === 'Yes' || mt1.spironolactone === 'Yes') meds.add('Spironolactone');
+        if (mt2.eplerenone === 'Yes' || mt1.eplerenone === 'Yes') meds.add('Eplerenone');
+        if (mt2.furosemide === 'Yes' || mt1.furosemide === 'Yes') meds.add('Furosemide');
+        if (mt2.torsemide === 'Yes' || mt1.torsemide === 'Yes') meds.add('Torsemide');
+
+        const arbOther = String(mt1.arb_other_name || '').trim();
+        if (mt1.sacubitril_valsartan === 'Yes' || mt1.arni === 'Yes' || /sacubitril|arni/i.test(arbOther)) {
             meds.add('Sacubitril/Valsartan (ARNI)');
-        } else if (therapy.telmisartan === 'Yes' || therapy.ramipril === 'Yes' || therapy.enalapril === 'Yes' || therapy.losartan === 'Yes') {
-            meds.add(therapy.telmisartan === 'Yes' ? 'Telmisartan' : (therapy.ramipril === 'Yes' ? 'Ramipril' : 'ACEi/ARB'));
         }
-        if (therapy.dapagliflozin === 'Yes' || therapy.empagliflozin === 'Yes' || therapy.sglt2i === 'Yes') {
-            meds.add(therapy.dapagliflozin === 'Yes' ? 'Dapagliflozin' : (therapy.empagliflozin === 'Yes' ? 'Empagliflozin' : 'SGLT2i'));
-        }
-        if (therapy.aspirin === 'Yes') meds.add('Aspirin');
-        if (therapy.digoxin === 'Yes') meds.add('Digoxin');
-        if (therapy.ivabradine === 'Yes') meds.add('Ivabradine');
+        if (mt1.ramipril === 'Yes') meds.add('Ramipril');
+        if (mt1.enalapril === 'Yes') meds.add('Enalapril');
+        if (mt1.telmisartan === 'Yes') meds.add('Telmisartan');
+        if (mt1.losartan === 'Yes') meds.add('Losartan');
+
+        const extraDrugNames = [
+            mt3.other_medication_1_name,
+            mt3.other_medication_2_name,
+            mt3.other_medication_3_name,
+            mt3.other_medication_4_name
+        ].filter(Boolean).map(v => String(v).trim());
+        extraDrugNames.forEach(d => meds.add(d));
+
+        if (mt1.dapagliflozin === 'Yes' || mt2.dapagliflozin === 'Yes') meds.add('Dapagliflozin');
+        if (mt1.empagliflozin === 'Yes' || mt2.empagliflozin === 'Yes') meds.add('Empagliflozin');
+        if (mt3.aspirin === 'Yes' || mt1.aspirin === 'Yes') meds.add('Aspirin');
+        if (mt2.digoxin === 'Yes' || mt1.digoxin === 'Yes') meds.add('Digoxin');
+        if (mt2.ivabradine === 'Yes' || mt1.ivabradine === 'Yes') meds.add('Ivabradine');
     });
 
     return Array.from(meds);
@@ -818,6 +956,8 @@ async function getLongitudinalDossier(regPatientId) {
                 SELECT hf_id, created_at, status 
                 FROM [hf_registry] 
                 WHERE [reg_patient_id] = @regPatientId
+                  AND ([is_deleted] = 0 OR [is_deleted] IS NULL)
+                  AND ([status] IS NULL OR LOWER([status]) <> 'draft')
                 ORDER BY created_at ASC;
             `);
         hfRows = hfListRes.recordset || [];
@@ -846,6 +986,8 @@ async function getLongitudinalDossier(regPatientId) {
                 SELECT stemi_id, created_at, admission_date, acs_no 
                 FROM [stemi_registry] 
                 WHERE [reg_patient_id] = @regPatientId
+                  AND ([is_deleted] = 0 OR [is_deleted] IS NULL)
+                  AND ([status] IS NULL OR LOWER(CAST([status] AS VARCHAR(20))) NOT IN ('1', 'draft'))
                 ORDER BY COALESCE(admission_date, created_at) ASC;
             `);
         stemiRows = stemiListRes.recordset || [];
@@ -883,6 +1025,8 @@ async function getLongitudinalDossier(regPatientId) {
                 SELECT nstemi_id, created_at, admission_date, acs_no 
                 FROM [nstemi_registry] 
                 WHERE [reg_patient_id] = @regPatientId
+                  AND ([is_deleted] = 0 OR [is_deleted] IS NULL)
+                  AND ([status] IS NULL OR LOWER(CAST([status] AS VARCHAR(20))) NOT IN ('1', 'draft'))
                 ORDER BY COALESCE(admission_date, created_at) ASC;
             `);
         nstemiRows = nstemiListRes.recordset || [];
@@ -963,30 +1107,41 @@ async function getLongitudinalDossier(regPatientId) {
         const rawK = hfa.investigations?.labTests?.potassium?.result ?? hfa.labs?.potassium ?? hfa.potassium_result ?? hfa.investigations?.potassium ?? null;
         const k = (rawK !== null && rawK !== '' && !isNaN(Number(rawK)) && Number(rawK) >= 1.5 && Number(rawK) <= 9.0) ? Number(rawK) : null;
 
-        const rawHb = hfa.investigations?.labTests?.hemoglobin?.result ?? hfa.labs?.hemoglobin ?? hfa.hemoglobin_result ?? hfa.investigations?.hemoglobin ?? null;
+        const rawHb = hfa.investigations?.labTests?.hemoglobin?.result ?? hfa.investigations?.labTests?.hb?.result ?? hfa.labs?.hemoglobin ?? hfa.hemoglobin_result ?? hfa.investigations?.hemoglobin ?? null;
         const hb = (rawHb !== null && rawHb !== '' && !isNaN(Number(rawHb)) && Number(rawHb) >= 3.0 && Number(rawHb) <= 25.0) ? Number(rawHb) : null;
 
         const rawNyha = hfa.nyhaClass || hfa.initial_nyha_class || (hfa.stageOfHF ? `Stage ${hfa.stageOfHF}` : null);
         const nyha = rawNyha ? (String(rawNyha).trim().startsWith('NYHA') ? String(rawNyha).trim() : `NYHA ${String(rawNyha).trim()}`) : null;
         const hfType = lvef !== null ? (lvef < 40 ? 'HFrEF' : (lvef < 50 ? 'HFmrEF' : 'HFpEF')) : (hfa.patient?.presentDiagnosis || 'Heart Failure');
 
-        // Dynamic ECG
+        // Dynamic ECG (handles both hfService structured investigations shape and legacy cardiac shape)
         const ecgParts = [];
-        if (hfa.cardiac?.ecg_rhythm_af === 'Yes') ecgParts.push('Atrial Fibrillation');
-        else if (hfa.cardiac?.ecg_rhythm_sinus === 'Yes') ecgParts.push('Sinus Rhythm');
-        if (hfa.cardiac?.ecg_av_first_degree_block === 'Yes') ecgParts.push('1st Degree AVB');
-        if (hfa.cardiac?.ecg_av_second_degree_block === 'Yes') ecgParts.push('2nd Degree AVB');
-        if (hfa.cardiac?.ecg_av_third_degree_block === 'Yes') ecgParts.push('Complete Heart Block');
-        if (hfa.cardiac?.ecg_rbbb === 'Yes') ecgParts.push('RBBB');
-        if (hfa.cardiac?.ecg_lbbb === 'Yes') ecgParts.push('LBBB');
+        const ecgRhythms = Array.isArray(hfa.investigations?.ecgRhythm)
+            ? hfa.investigations.ecgRhythm
+            : (hfa.investigations?.ecgRhythm ? [String(hfa.investigations.ecgRhythm)] : []);
+        const ecgAvs = Array.isArray(hfa.investigations?.ecgAvConduction)
+            ? hfa.investigations.ecgAvConduction
+            : (hfa.investigations?.ecgAvConduction ? [String(hfa.investigations.ecgAvConduction)] : []);
+        if (ecgRhythms.some(r => /af|atrial fib/i.test(r)) || hfa.cardiac?.ecg_rhythm_af === 'Yes') ecgParts.push('Atrial Fibrillation');
+        else if (ecgRhythms.some(r => /sinus/i.test(r)) || hfa.cardiac?.ecg_rhythm_sinus === 'Yes') ecgParts.push('Sinus Rhythm');
+        if (ecgAvs.some(a => /1st|first/i.test(a)) || hfa.cardiac?.ecg_av_first_degree_block === 'Yes') ecgParts.push('1st Degree AVB');
+        if (ecgAvs.some(a => /2nd|second/i.test(a)) || hfa.cardiac?.ecg_av_second_degree_block === 'Yes') ecgParts.push('2nd Degree AVB');
+        if (ecgAvs.some(a => /3rd|third|complete/i.test(a)) || hfa.cardiac?.ecg_av_third_degree_block === 'Yes') ecgParts.push('Complete Heart Block');
+        if (hfa.investigations?.rbbb || hfa.investigations?.ecg_rbbb === 'Yes' || hfa.cardiac?.ecg_rbbb === 'Yes') ecgParts.push('RBBB');
+        if (hfa.investigations?.lbbb || hfa.investigations?.ecg_lbbb === 'Yes' || hfa.cardiac?.ecg_lbbb === 'Yes') ecgParts.push('LBBB');
         const ecgFindings = ecgParts.length > 0 ? ecgParts.join(', ') : 'ECG not documented';
 
         // Dynamic Echo
         const echoParts = [];
         if (lvef !== null) echoParts.push(`LVEF ${lvef}%`);
-        if (hfa.cardiac?.echoRwmi && hfa.cardiac.echoRwmi !== 'None') echoParts.push(`RWMI: ${hfa.cardiac.echoRwmi}`);
-        if (hfa.cardiac?.echoMrMitralRegurg && hfa.cardiac.echoMrMitralRegurg !== 'None') echoParts.push(`MR: Grade ${hfa.cardiac.echoMrMitralRegurg}`);
-        if (hfa.investigations?.echoRvFunction) echoParts.push(`RV: ${hfa.investigations.echoRvFunction}`);
+        const rawRwmi = hfa.investigations?.echoRwmi ?? hfa.cardiac?.echoRwmi;
+        const rwmiText = Array.isArray(rawRwmi) ? rawRwmi.filter(Boolean).join(', ') : rawRwmi;
+        if (rwmiText && rwmiText !== 'None') echoParts.push(`RWMI: ${rwmiText}`);
+        const rawMr = hfa.investigations?.echoMrMitralRegurg ?? hfa.cardiac?.echoMrMitralRegurg;
+        const mrText = Array.isArray(rawMr) ? rawMr.filter(Boolean).join(', ') : rawMr;
+        if (mrText && mrText !== 'None') echoParts.push(`MR: Grade ${mrText}`);
+        const rvFunc = hfa.investigations?.echoRvFunction ?? hfa.cardiac?.echoRvFunction;
+        if (rvFunc && rvFunc !== 'None') echoParts.push(`RV: ${Array.isArray(rvFunc) ? rvFunc.join(', ') : rvFunc}`);
         const echoFindings = echoParts.length > 0 ? echoParts.join(', ') : '2D Echo not recorded';
 
         // Dynamic Labs
@@ -1037,9 +1192,9 @@ async function getLongitudinalDossier(regPatientId) {
             echoFindings,
             labsFindings,
             primaryReperfusion: 'Guideline-Directed Medical Therapy (GDMT)',
-            catheterization: hfa.cardiac?.angiogram_done === 'Yes' ? 'Coronary Angiogram performed' : 'Not performed',
+            catheterization: (hfa.investigations?.angioStatus === 'Yes' || hfa.investigations?.angioStatus === 'Done' || !!hfa.investigations?.angioDate || hfa.cardiac?.angiogram_done === 'Yes') ? 'Coronary Angiogram performed' : 'Not performed',
             proceduralSuccess: 'N/A',
-            complicationsManaged: 'Standard inpatient care. No acute MACE logged.',
+            complicationsManaged: 'None documented',
             raw: hfa
         });
     });
@@ -1047,9 +1202,13 @@ async function getLongitudinalDossier(regPatientId) {
     // Map STEMI Records
     stemiRecords.forEach((st) => {
         const encDate = st.admission_date || st.date_of_admission || st.event_date || st.created_at;
-        let stayDays = (st.total_stay_days != null && !isNaN(Number(st.total_stay_days)))
-            ? Number(st.total_stay_days)
-            : ((st.los_iccu != null && !isNaN(Number(st.los_iccu))) ? Number(st.los_iccu) : null);
+        let stayDays = (st.total_hospital_stay_days != null && !isNaN(Number(st.total_hospital_stay_days)))
+            ? Number(st.total_hospital_stay_days)
+            : ((st.total_stay_days != null && !isNaN(Number(st.total_stay_days)))
+                ? Number(st.total_stay_days)
+                : ((st.iccu_hours != null || st.stepdown_icu_hours != null || st.floor_days != null)
+                    ? Math.round((((Number(st.iccu_hours || 0) + Number(st.stepdown_icu_hours || 0)) / 24) + Number(st.floor_days || 0)) * 10) / 10
+                    : ((st.los_iccu != null && !isNaN(Number(st.los_iccu))) ? Number(st.los_iccu) : null)));
 
         const stAdm = encDate;
         const stDis = st.discharge_date || st.date_of_discharge;
@@ -1225,9 +1384,13 @@ async function getLongitudinalDossier(regPatientId) {
     // Map NSTEMI Records
     nstemiRecords.forEach((ns) => {
         const encDate = ns.admission_date || ns.date_of_admission || ns.event_date || ns.created_at;
-        let stayDays = (ns.total_stay_days != null && !isNaN(Number(ns.total_stay_days)))
-            ? Number(ns.total_stay_days)
-            : ((ns.los_iccu != null && !isNaN(Number(ns.los_iccu))) ? Number(ns.los_iccu) : null);
+        let stayDays = (ns.total_hospital_stay_days != null && !isNaN(Number(ns.total_hospital_stay_days)))
+            ? Number(ns.total_hospital_stay_days)
+            : ((ns.total_stay_days != null && !isNaN(Number(ns.total_stay_days)))
+                ? Number(ns.total_stay_days)
+                : ((ns.iccu_hours != null || ns.stepdown_icu_hours != null || ns.floor_days != null)
+                    ? Math.round((((Number(ns.iccu_hours || 0) + Number(ns.stepdown_icu_hours || 0)) / 24) + Number(ns.floor_days || 0)) * 10) / 10
+                    : ((ns.los_iccu != null && !isNaN(Number(ns.los_iccu))) ? Number(ns.los_iccu) : null)));
 
         const nsAdm = encDate;
         const nsDis = ns.discharge_date || ns.date_of_discharge;
@@ -1281,7 +1444,7 @@ async function getLongitudinalDossier(regPatientId) {
             ns.complication_mi === 'Yes' ? 'Re-MI' : null
         ].filter(Boolean);
 
-        const strategy = ns.pci === 'Yes' ? 'Invasive (PCI)' : (ns.cabg === 'Yes' ? 'CABG' : 'Medical Management');
+        const strategy = (ns.pci === 'Yes' || ns.pami === 'Yes' || ns.ptca === 'Yes') ? 'Invasive (PCI)' : (ns.cabg === 'Yes' ? 'CABG' : 'Medical Management');
         const symptoms = extractAcsSymptoms(ns) || 'Chest Pain / Angina Equivalent';
 
         // Dynamic ECG
@@ -1325,7 +1488,7 @@ async function getLongitudinalDossier(regPatientId) {
 
         // Dynamic Cath
         let cathText = 'Not performed';
-        if (vessel || stent || ns.pci === 'Yes' || ns.ptca === 'Yes' || ns.cag === 'Yes' || ns.angiogram_done === 'Yes') {
+        if (vessel || stent || ns.pami === 'Yes' || ns.pci === 'Yes' || ns.ptca === 'Yes' || ns.cag === 'Yes' || ns.angiogram_done === 'Yes') {
             cathText = `Coronary Angiography (${vessel || 'Vessel unrecorded'})` + (stent ? ` + ${stent}` : '');
         }
 
@@ -1432,14 +1595,17 @@ async function getLongitudinalDossier(regPatientId) {
     ].sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
 
     // Calculate Totals Across All Registry Records
+    const isYesFlag = (v) => v === 'Yes' || v === '1' || v === 1 || v === true;
     const totalHospitalDays = allEncounters.reduce((sum, e) => sum + (e.stayDays || 0), 0);
-    const totalPcis = stemiRecords.filter(s => s.pami === 'Yes' || s.ptca === 'Yes').length +
-        nstemiRecords.filter(ns => ns.pci === 'Yes' || ns.ptca === 'Yes').length;
-    const totalStents = stemiRecords.filter(s => s.stent_des === 'Yes' || s.stent_bms === 'Yes').length +
-        nstemiRecords.filter(ns => ns.stent_des === 'Yes' || ns.stent_bms === 'Yes').length;
-    const totalThrombolysis = stemiRecords.filter(s => s.thrombolysis === 'Yes' || s.door_to_needle_time != null || s.thrombolytic_agent).length;
-    const inHospitalDeaths = stemiRecords.filter(s => s.in_hospital_death === 'Yes').length +
-        nstemiRecords.filter(ns => ns.in_hospital_death === 'Yes').length;
+    const totalPcis = stemiRecords.filter(s => isYesFlag(s.pami) || isYesFlag(s.ptca)).length +
+        nstemiRecords.filter(ns => isYesFlag(ns.pami) || isYesFlag(ns.pci) || isYesFlag(ns.ptca)).length;
+    const totalStents = stemiRecords.filter(s => isYesFlag(s.stent_des) || isYesFlag(s.stent_bms)).length +
+        nstemiRecords.filter(ns => isYesFlag(ns.stent_des) || isYesFlag(ns.stent_bms)).length;
+    const totalThrombolysis = stemiRecords.filter(s => isYesFlag(s.thrombolysis) || s.door_to_needle_time != null || s.thrombolytic_agent).length;
+    const inHospitalDeaths =
+        stemiRecords.filter(s => isYesFlag(s.death) || isYesFlag(s.in_hospital_death)).length +
+        nstemiRecords.filter(ns => isYesFlag(ns.death) || isYesFlag(ns.in_hospital_death)).length +
+        hfAssessments.filter(h => isYesFlag(h.death_hospital) || (isYesFlag(h.finalAssessment?.maceDeath) && h.finalAssessment?.maceDeathLocation === 'Hospital')).length;
 
     // Latest Vitals derived from the most recent summary encounter
     const latestEncounter = summaryEncounters.length > 0 ? summaryEncounters[0] : (allEncounters[allEncounters.length - 1] || null);
@@ -1476,11 +1642,11 @@ async function getLongitudinalDossier(regPatientId) {
 
     // Dynamic Rhythm & Conduction
     const latestEcgEnc = summaryEncounters.find(e => e.ecgFindings && !e.ecgFindings.includes('not documented'));
-    let rhythm = 'Normal Sinus Rhythm';
+    let rhythm = 'Not documented';
     let conduction = 'Normal Conduction';
     if (latestEcgEnc?.ecgFindings) {
         const parts = latestEcgEnc.ecgFindings.split(', ');
-        rhythm = parts[0] || 'Normal Sinus Rhythm';
+        rhythm = parts[0] || 'Not documented';
         conduction = parts.length > 1 ? parts.slice(1).join(', ') : 'Normal Conduction';
     }
 
@@ -1534,7 +1700,7 @@ async function getLongitudinalDossier(regPatientId) {
             stentSpecs: st.stent || (st.pami === 'Yes' ? 'Stent Deployed' : 'No Stent'),
             d2b: st.d2b ?? null,
             d2n: st.d2n ?? null,
-            timiFlow: st.timiFlow ? (String(st.timiFlow).startsWith('Grade') ? st.timiFlow : `Grade ${st.timiFlow}`) : 'Grade 3',
+            timiFlow: st.timiFlow ? (String(st.timiFlow).startsWith('Grade') ? st.timiFlow : `Grade ${st.timiFlow}`) : null,
             complications: (st.complications && st.complications.length > 0) ? st.complications.join(', ') : 'None reported'
         };
     });
@@ -1588,15 +1754,27 @@ async function getLongitudinalDossier(regPatientId) {
             topConsultant = c;
         }
     }
-    const cleanUhid = patient.uhid || (patient.mr_no ? patient.mr_no : 'MR00001');
+    const cleanUhid = patient.uhid || (patient.mr_no ? patient.mr_no : `PAT-${patient.reg_patient_id}`);
+    const dobRaw = patient.date_of_birth || patient.dob;
+    let computedAge = patient.age || null;
+    if (!computedAge && dobRaw) {
+        const dobDate = new Date(dobRaw);
+        if (!isNaN(dobDate.getTime())) {
+            const today = new Date();
+            let a = today.getFullYear() - dobDate.getFullYear();
+            const m = today.getMonth() - dobDate.getMonth();
+            if (m < 0 || (m === 0 && today.getDate() < dobDate.getDate())) a--;
+            if (a >= 0 && a <= 120) computedAge = a;
+        }
+    }
 
     // Return the full longitudinal clinical dossier
     return {
         patient: {
             id: String(patient.reg_patient_id),
             name: patient.patient_name || patient.name,
-            dob: patient.date_of_birth || patient.dob,
-            age: patient.age || null,
+            dob: dobRaw,
+            age: computedAge,
             gender: patient.gender || 'Unknown',
             mrNo: patient.mr_no || null,
             uhid: cleanUhid,
@@ -1778,26 +1956,43 @@ async function getPatientVitalStatus(regPatientId) {
         console.warn('Error querying NSTEMI vital status check:', e.message);
     }
 
-    // 5. Check Follow-Up records
+    // 5. Check Follow-Up records (schema-safe for both is_deceased and event_death)
     try {
-        const { recordset: fuRows } = await db.query(`
-            SELECT TOP 1 date_of_death, 'HF Follow-up' AS reg FROM [hf_followup_records]
-            WHERE hf_id IN (SELECT hf_id FROM [hf_registry] WHERE reg_patient_id = @id) AND (event_death IN ('Yes','1') OR LOWER(health_status) IN ('dead','deceased'))
-            UNION ALL
-            SELECT TOP 1 date_of_death, 'STEMI Follow-up' AS reg FROM [stemi_followup_records]
-            WHERE stemi_id IN (SELECT stemi_id FROM [stemi_registry] WHERE reg_patient_id = @id) AND LOWER(health_status) IN ('dead','deceased')
-            UNION ALL
-            SELECT TOP 1 date_of_death, 'NSTEMI Follow-up' AS reg FROM [nstemi_followup_records]
-            WHERE nstemi_id IN (SELECT nstemi_id FROM [nstemi_registry] WHERE reg_patient_id = @id) AND LOWER(health_status) IN ('dead','deceased');
-        `, { id });
-        if (fuRows.length > 0) {
-            const r = fuRows[0];
-            const fDate = r.date_of_death ? (r.date_of_death instanceof Date ? r.date_of_death.toISOString().split('T')[0] : String(r.date_of_death)) : demoDate;
+        const checkFollowupDeath = async (tableName, idCol, parentTable, parentIdCol, label) => {
+            const colRes = await db.query(`
+                SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+                WHERE TABLE_SCHEMA = 'dbo' AND TABLE_NAME = @tbl
+            `, { tbl: tableName });
+            const cols = new Set((colRes.recordset || []).map(c => c.COLUMN_NAME.toLowerCase()));
+            const conds = ["LOWER(ISNULL(health_status, '')) IN ('dead','deceased')"];
+            if (cols.has('is_deceased')) conds.push("is_deceased IN ('Yes','1')");
+            if (cols.has('event_death')) conds.push("event_death IN ('Yes','1')");
+            const { recordset } = await db.query(`
+                SELECT TOP 1 date_of_death FROM [${tableName}]
+                WHERE (
+                    ${idCol} IN (
+                      SELECT ${idCol} FROM [${parentTable}]
+                      WHERE ${parentIdCol} = @id AND ([is_deleted] = 0 OR [is_deleted] IS NULL)
+                    )
+                    OR (${idCol} IS NULL AND reg_patient_id = @id)
+                )
+                  AND (${conds.join(' OR ')});
+            `, { id });
+            return recordset.length > 0 ? { date_of_death: recordset[0].date_of_death, reg: label } : null;
+        };
+
+        const fuRow =
+            (await checkFollowupDeath('hf_followup_records', 'hf_id', 'hf_registry', 'reg_patient_id', 'HF Follow-up')) ||
+            (await checkFollowupDeath('stemi_followup_records', 'stemi_id', 'stemi_registry', 'reg_patient_id', 'STEMI Follow-up')) ||
+            (await checkFollowupDeath('nstemi_followup_records', 'nstemi_id', 'nstemi_registry', 'reg_patient_id', 'NSTEMI Follow-up'));
+
+        if (fuRow) {
+            const fDate = fuRow.date_of_death ? (fuRow.date_of_death instanceof Date ? fuRow.date_of_death.toISOString().split('T')[0] : String(fuRow.date_of_death)) : demoDate;
             return {
                 isDeceased: true,
                 patientStatus: 'DECEASED',
                 dateOfDeath: fDate,
-                sourceRegistry: r.reg,
+                sourceRegistry: fuRow.reg,
                 recordId: id,
                 patientName: (demo.patient_name || '').trim(),
                 mrNo: demo.mr_no
@@ -1848,7 +2043,7 @@ async function rectifyPatientDeathStatus(regPatientId, { reason, userId = 1, use
             WHERE [reg_patient_id] = @id;
         `, { id });
 
-        // 2. Reset HF final clinical assessment
+        // 2. Reset HF final clinical assessment & re-materialize GDMT evaluation
         try {
             await conn.query(`
                 UPDATE fa
@@ -1862,8 +2057,17 @@ async function rectifyPatientDeathStatus(regPatientId, { reason, userId = 1, use
                 JOIN [hf_registry] h ON h.hf_id = fa.hf_id
                 WHERE h.reg_patient_id = @id;
             `, { id });
+
+            const hfRowsRes = await conn.query(`
+                SELECT [hf_id]
+                FROM [hf_registry]
+                WHERE [reg_patient_id] = @id AND ISNULL([is_deleted], 0) = 0;
+            `, { id });
+            for (const row of (hfRowsRes.recordset || [])) {
+                await materializeSingleHfGdmt(row.hf_id, conn);
+            }
         } catch (e) {
-            console.warn('Notice resetting HF assessment death:', e.message);
+            console.warn('Notice resetting HF assessment death / GDMT:', e.message);
         }
 
         // 3. Reset STEMI outcomes
@@ -1892,36 +2096,70 @@ async function rectifyPatientDeathStatus(regPatientId, { reason, userId = 1, use
             console.warn('Notice resetting NSTEMI outcomes death:', e.message);
         }
 
-        // 5. Reset Follow-Up Records
-        try {
-            await conn.query(`
-                UPDATE f
-                SET f.event_death = 'No', f.health_status = 'Alive', f.date_of_death = NULL, f.cause_of_death = NULL
-                FROM [hf_followup_records] f
-                JOIN [hf_registry] h ON h.hf_id = f.hf_id
-                WHERE h.reg_patient_id = @id;
-            `, { id });
-        } catch (e) { }
+        // 5. Reset Follow-Up Records (including unlinked rows matched by reg_patient_id) & reopen Deceased tasks
+        const resetFollowupTable = async (tableName, idCol, parentTable) => {
+            try {
+                const colRes = await conn.query(`
+                    SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+                    WHERE TABLE_SCHEMA = 'dbo' AND TABLE_NAME = @tbl
+                `, { tbl: tableName });
+                const cols = new Set((colRes.recordset || []).map(c => c.COLUMN_NAME.toLowerCase()));
+                const sets = ["f.health_status = 'Alive'", 'f.date_of_death = NULL', 'f.cause_of_death = NULL'];
+                if (cols.has('event_death')) sets.push("f.event_death = 'No'");
+                if (cols.has('is_deceased')) sets.push("f.is_deceased = 'No'");
+                const hasRegPid = cols.has('reg_patient_id');
+                await conn.query(`
+                    UPDATE f
+                    SET ${sets.join(', ')}
+                    FROM [${tableName}] f
+                    LEFT JOIN [${parentTable}] r ON r.${idCol} = f.${idCol}
+                    WHERE ${hasRegPid ? '(f.reg_patient_id = @id OR r.reg_patient_id = @id)' : 'r.reg_patient_id = @id'};
+                `, { id });
+            } catch (e) {
+                console.warn(`Notice resetting ${tableName} death:`, e.message);
+            }
+        };
+
+        const resetLegacyFollowupDeath = async (tableName, idCol, parentTable) => {
+            try {
+                const colRes = await conn.query(`
+                    SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+                    WHERE TABLE_SCHEMA = 'dbo' AND TABLE_NAME = @tbl
+                `, { tbl: tableName });
+                const cols = new Set((colRes.recordset || []).map(c => c.COLUMN_NAME.toLowerCase()));
+                const sets = [];
+                if (cols.has('death')) sets.push("f.death = 'No'");
+                if (cols.has('death_date')) sets.push('f.death_date = NULL');
+                if (sets.length === 0) return;
+                await conn.query(`
+                    UPDATE f
+                    SET ${sets.join(', ')}
+                    FROM [${tableName}] f
+                    JOIN [${parentTable}] r ON r.${idCol} = f.${idCol}
+                    WHERE r.reg_patient_id = @id;
+                `, { id });
+            } catch (e) {
+                console.warn(`Notice resetting legacy ${tableName} death:`, e.message);
+            }
+        };
+
+        await resetFollowupTable('hf_followup_records', 'hf_id', 'hf_registry');
+        await resetFollowupTable('stemi_followup_records', 'stemi_id', 'stemi_registry');
+        await resetFollowupTable('nstemi_followup_records', 'nstemi_id', 'nstemi_registry');
+        await resetLegacyFollowupDeath('stemi_followup', 'stemi_id', 'stemi_registry');
+        await resetLegacyFollowupDeath('nstemi_followup', 'nstemi_id', 'nstemi_registry');
 
         try {
             await conn.query(`
-                UPDATE f
-                SET f.health_status = 'Alive', f.date_of_death = NULL, f.cause_of_death = NULL
-                FROM [stemi_followup_records] f
-                JOIN [stemi_registry] s ON s.stemi_id = f.stemi_id
-                WHERE s.reg_patient_id = @id;
+                UPDATE [patient_followup_tasks]
+                SET status = CASE WHEN target_date < CAST(GETDATE() AS DATE) THEN 'Missed / Overdue' ELSE 'Required' END,
+                    nurse_notes = CONCAT(ISNULL(nurse_notes, ''), ' [Reopened via death status rectification]'),
+                    updated_at = GETDATE()
+                WHERE reg_patient_id = @id AND status IN ('Deceased', 'Patient marked deceased');
             `, { id });
-        } catch (e) { }
-
-        try {
-            await conn.query(`
-                UPDATE f
-                SET f.health_status = 'Alive', f.date_of_death = NULL, f.cause_of_death = NULL
-                FROM [nstemi_followup_records] f
-                JOIN [nstemi_registry] n ON n.nstemi_id = f.nstemi_id
-                WHERE n.reg_patient_id = @id;
-            `, { id });
-        } catch (e) { }
+        } catch (e) {
+            console.warn('Notice reopening followup tasks on rectify:', e.message);
+        }
 
         // 6. Log to system_audit_log
         try {
@@ -1951,7 +2189,127 @@ async function rectifyPatientDeathStatus(regPatientId, { reason, userId = 1, use
     } catch (err) {
         await conn.rollback();
         throw err;
+    } finally {
+        if (typeof conn.release === 'function') {
+            try { await conn.release(); } catch { }
+        }
     }
+}
+
+async function execVitalQuery(executor, queryText, params = {}) {
+    if (executor && typeof executor.query === 'function') {
+        return executor.query(queryText, params);
+    }
+    if (executor && typeof executor.request === 'function') {
+        const req = executor.request();
+        for (const [k, v] of Object.entries(params)) {
+            req.input(k, v);
+        }
+        return req.query(queryText);
+    }
+    return db.query(queryText, params);
+}
+
+/**
+ * Re-evaluates patient_demographics.patient_status when an encounter's death flag
+ * is changed back to 'No' or a death-marked encounter is soft-deleted.
+ * If no remaining active (non-deleted, non-draft) clinical or follow-up record reports death,
+ * resets patient_status from 'DECEASED' back to 'ACTIVE' and clears date_of_death.
+ */
+async function syncPatientVitalStatusFromRegistries(executor, regPatientId) {
+    const pid = Number(regPatientId);
+    if (!pid || Number.isNaN(pid)) return { updated: false, isDeceased: false };
+
+    let hasDeath = false;
+
+    const checks = [
+        `SELECT TOP 1 1 AS hit
+         FROM [dbo].[hf_final_clinical_assessment] fa
+         JOIN [dbo].[hf_registry] h ON h.hf_id = fa.hf_id
+         WHERE h.reg_patient_id = @pid
+           AND ISNULL(h.is_deleted, 0) = 0
+           AND LOWER(LTRIM(RTRIM(ISNULL(h.status, 'final')))) != 'draft'
+           AND (
+             LOWER(LTRIM(RTRIM(ISNULL(fa.mace_death, '')))) = 'yes'
+             OR LOWER(LTRIM(RTRIM(ISNULL(fa.death_hospital, '')))) = 'yes'
+             OR LOWER(LTRIM(RTRIM(ISNULL(fa.death_home, '')))) = 'yes'
+           );`,
+        `SELECT TOP 1 1 AS hit
+         FROM [dbo].[stemi_outcomes] o
+         JOIN [dbo].[stemi_registry] s ON s.stemi_id = o.stemi_id
+         WHERE s.reg_patient_id = @pid
+           AND ISNULL(s.is_deleted, 0) = 0
+           AND LOWER(LTRIM(RTRIM(ISNULL(CAST(s.status AS VARCHAR(20)), '0')))) NOT IN ('1', 'draft')
+           AND LOWER(LTRIM(RTRIM(ISNULL(o.death, '')))) = 'yes';`,
+        `SELECT TOP 1 1 AS hit
+         FROM [dbo].[nstemi_outcomes] o
+         JOIN [dbo].[nstemi_registry] n ON n.nstemi_id = o.nstemi_id
+         WHERE n.reg_patient_id = @pid
+           AND ISNULL(n.is_deleted, 0) = 0
+           AND LOWER(LTRIM(RTRIM(ISNULL(CAST(n.status AS VARCHAR(20)), '0')))) NOT IN ('1', 'draft')
+           AND LOWER(LTRIM(RTRIM(ISNULL(o.death, '')))) = 'yes';`,
+        `SELECT TOP 1 1 AS hit
+         FROM [dbo].[hf_followup_records] f
+         LEFT JOIN [dbo].[hf_registry] h ON h.hf_id = f.hf_id
+         WHERE (f.reg_patient_id = @pid OR h.reg_patient_id = @pid)
+           AND (h.hf_id IS NULL OR ISNULL(h.is_deleted, 0) = 0)
+           AND LOWER(LTRIM(RTRIM(ISNULL(f.health_status, '')))) = 'deceased';`,
+        `SELECT TOP 1 1 AS hit
+         FROM [dbo].[hf_followup_records] f
+         LEFT JOIN [dbo].[hf_registry] h ON h.hf_id = f.hf_id
+         WHERE (f.reg_patient_id = @pid OR h.reg_patient_id = @pid)
+           AND (h.hf_id IS NULL OR ISNULL(h.is_deleted, 0) = 0)
+           AND (LOWER(LTRIM(RTRIM(ISNULL(f.is_deceased, '')))) = 'yes' OR LOWER(LTRIM(RTRIM(ISNULL(f.event_death, '')))) = 'yes');`,
+        `SELECT TOP 1 1 AS hit
+         FROM [dbo].[stemi_followup_records] f
+         LEFT JOIN [dbo].[stemi_registry] s ON s.stemi_id = f.stemi_id
+         WHERE (f.reg_patient_id = @pid OR s.reg_patient_id = @pid)
+           AND (s.stemi_id IS NULL OR ISNULL(s.is_deleted, 0) = 0)
+           AND LOWER(LTRIM(RTRIM(ISNULL(f.health_status, '')))) = 'deceased';`,
+        `SELECT TOP 1 1 AS hit
+         FROM [dbo].[stemi_followup_records] f
+         LEFT JOIN [dbo].[stemi_registry] s ON s.stemi_id = f.stemi_id
+         WHERE (f.reg_patient_id = @pid OR s.reg_patient_id = @pid)
+           AND (s.stemi_id IS NULL OR ISNULL(s.is_deleted, 0) = 0)
+           AND (LOWER(LTRIM(RTRIM(ISNULL(f.is_deceased, '')))) = 'yes' OR LOWER(LTRIM(RTRIM(ISNULL(f.event_death, '')))) = 'yes');`,
+        `SELECT TOP 1 1 AS hit
+         FROM [dbo].[nstemi_followup_records] f
+         LEFT JOIN [dbo].[nstemi_registry] n ON n.nstemi_id = f.nstemi_id
+         WHERE (f.reg_patient_id = @pid OR n.reg_patient_id = @pid)
+           AND (n.nstemi_id IS NULL OR ISNULL(n.is_deleted, 0) = 0)
+           AND LOWER(LTRIM(RTRIM(ISNULL(f.health_status, '')))) = 'deceased';`,
+        `SELECT TOP 1 1 AS hit
+         FROM [dbo].[nstemi_followup_records] f
+         LEFT JOIN [dbo].[nstemi_registry] n ON n.nstemi_id = f.nstemi_id
+         WHERE (f.reg_patient_id = @pid OR n.reg_patient_id = @pid)
+           AND (n.nstemi_id IS NULL OR ISNULL(n.is_deleted, 0) = 0)
+           AND (LOWER(LTRIM(RTRIM(ISNULL(f.is_deceased, '')))) = 'yes' OR LOWER(LTRIM(RTRIM(ISNULL(f.event_death, '')))) = 'yes');`
+    ];
+
+    for (const q of checks) {
+        try {
+            const res = await execVitalQuery(executor, q, { pid });
+            if (res?.recordset && res.recordset.length > 0) {
+                hasDeath = true;
+                break;
+            }
+        } catch (err) {
+            // Optional table/column in older schema — ignore safely
+        }
+    }
+
+    if (!hasDeath) {
+        await execVitalQuery(executor, `
+            UPDATE [dbo].[patient_demographics]
+            SET [patient_status] = 'ACTIVE',
+                [date_of_death] = NULL,
+                [updated_at] = GETDATE()
+            WHERE [reg_patient_id] = @pid
+              AND [patient_status] = 'DECEASED';
+        `, { pid });
+    }
+
+    return { updated: !hasDeath, isDeceased: hasDeath };
 }
 
 
@@ -1975,5 +2333,6 @@ module.exports = {
     getAuditHistory,
     getLongitudinalDossier,
     getPatientVitalStatus,
-    rectifyPatientDeathStatus
+    rectifyPatientDeathStatus,
+    syncPatientVitalStatusFromRegistries
 };

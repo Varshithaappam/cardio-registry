@@ -106,19 +106,16 @@ function scoreCandidate(input, candidate, config = null) {
 
   // =========================================================================
   // Layer 1: Deterministic Matching (Strict All-Fields-Identical Rule)
-  // An automatic 100% deterministic match ONLY triggers if ALL core patient
-  // attributes match with 100% exact equality simultaneously with ZERO typos/conflicts.
+  // Requires core demographics (Name + DOB) to actually be present on BOTH sides,
+  // and ensures NO conflicting present attributes (missing optional IDs don't pass as a match).
   // =========================================================================
-  const isExactMrNo = !input.mr_no || !candidate.mr_no || (input.mr_no === candidate.mr_no.trim().toUpperCase());
-  const isExactAbha = !input.normAbha || !candidate.normalized_abha || (input.normAbha === candidate.normalized_abha);
-  const isExactUhid = !input.normUhid || !candidate.normalized_uhid || (input.normUhid === candidate.normalized_uhid);
-  const isExactPhone = !input.normPhone || !candidate.normalized_phone || (input.normPhone === candidate.normalized_phone);
-  const isExactEmail = !input.normEmail || !candidate.normalized_email || (input.normEmail === candidate.normalized_email);
-
-  const candDobStr = candidate.date_of_birth instanceof Date 
-    ? candidate.date_of_birth.toISOString().split('T')[0] 
+  const hasCoreIdentity = Boolean(
+    input.normName && candidate.normalized_name &&
+    input.dobStr && (candidate.date_of_birth)
+  );
+  const candDobStr = candidate.date_of_birth instanceof Date
+    ? candidate.date_of_birth.toISOString().split('T')[0]
     : (candidate.date_of_birth ? String(candidate.date_of_birth).split('T')[0] : null);
-  const isExactDob = !input.dobStr || !candDobStr || (input.dobStr === candDobStr);
 
   const nameRatio = (input.normName && candidate.normalized_name)
     ? Math.max(
@@ -127,37 +124,43 @@ function scoreCandidate(input, candidate, config = null) {
         fuzzball.token_sort_ratio(input.normName, candidate.normalized_name)
       ) / 100
     : 0;
-  const isExactName = !input.normName || !candidate.normalized_name || (nameRatio >= 0.98 || input.normName === candidate.normalized_name);
+  const isExactName = Boolean(input.normName && candidate.normalized_name) && (nameRatio >= 0.98 || input.normName === candidate.normalized_name);
+  const isExactDob = Boolean(input.dobStr && candDobStr) && (input.dobStr === candDobStr);
 
   const candGenderNorm = (candidate.gender || '').toLowerCase().startsWith('m')
     ? 'Male'
     : (candidate.gender || '').toLowerCase().startsWith('f')
     ? 'Female'
     : 'Other';
-  const isExactGender = !input.gender || !candidate.gender || (input.gender === candGenderNorm);
+  const noGenderConflict = !input.gender || !candidate.gender || (input.gender === candGenderNorm);
 
-  const isExactPincode = !input.pincode || !candidate.pincode || (input.pincode.trim() === candidate.pincode.trim());
+  const noMrConflict = !input.mr_no || !candidate.mr_no || (input.mr_no === candidate.mr_no.trim().toUpperCase());
+  const noAbhaConflict = !input.normAbha || !candidate.normalized_abha || (input.normAbha === candidate.normalized_abha);
+  const noUhidConflict = !input.normUhid || !candidate.normalized_uhid || (input.normUhid === candidate.normalized_uhid);
+  const noPhoneConflict = !input.normPhone || !candidate.normalized_phone || (input.normPhone === candidate.normalized_phone);
+  const noEmailConflict = !input.normEmail || !candidate.normalized_email || (input.normEmail === candidate.normalized_email);
+  const noPincodeConflict = !input.pincode || !candidate.pincode || (input.pincode.trim() === candidate.pincode.trim());
 
-  // Has strong identifier anchors or full core demographic presence
-  const hasIdentifiers = Boolean(
-    (input.normAbha && candidate.normalized_abha) ||
-    (input.normUhid && candidate.normalized_uhid) ||
-    (input.normPhone && candidate.normalized_phone) ||
-    (input.normEmail && candidate.normalized_email) ||
-    (input.dobStr && candDobStr && input.normName && candidate.normalized_name)
+  // Require strong verified identity anchor + full name + exact DOB with zero conflicts
+  const hasStrongVerifiedAnchor = Boolean(
+    (input.normAbha && candidate.normalized_abha && input.normAbha === candidate.normalized_abha) ||
+    (input.normUhid && candidate.normalized_uhid && input.normUhid === candidate.normalized_uhid) ||
+    (input.normPhone && candidate.normalized_phone && input.normPhone === candidate.normalized_phone) ||
+    (input.normEmail && candidate.normalized_email && input.normEmail === candidate.normalized_email)
   );
 
   // Strict All-Fields-Identical Evaluation:
-  const isAllFieldsIdentical = hasIdentifiers &&
-    isExactMrNo &&
-    isExactAbha &&
-    isExactUhid &&
-    isExactPhone &&
-    isExactEmail &&
-    isExactDob &&
+  const isAllFieldsIdentical = hasCoreIdentity &&
+    hasStrongVerifiedAnchor &&
     isExactName &&
-    isExactGender &&
-    isExactPincode;
+    isExactDob &&
+    noGenderConflict &&
+    noMrConflict &&
+    noAbhaConflict &&
+    noUhidConflict &&
+    noPhoneConflict &&
+    noEmailConflict &&
+    noPincodeConflict;
 
   if (isAllFieldsIdentical) {
     return {
@@ -201,10 +204,10 @@ function scoreCandidate(input, candidate, config = null) {
 
     if (abhaSim >= 0.85) {
       reasons.push(`ABHA number highly similar (${Math.round(abhaSim * 100)}%)`);
-    } else if (abhaSim >= 0.60) {
-      reasons.push(`ABHA number partially similar (${Math.round(abhaSim * 100)}%)`);
     } else {
-      reasons.push(`ABHA number low similarity (${Math.round(abhaSim * 100)}%)`);
+      const p = penaltiesConfig.abhaConflict ?? mpiConfigService.DEFAULT_PENALTIES.abhaConflict;
+      penalties += p;
+      conflicts.push(`ABHA conflict (-${p} pts)`);
     }
   } else {
     fieldScores.abha = null;
@@ -222,10 +225,10 @@ function scoreCandidate(input, candidate, config = null) {
 
     if (uhidSim >= 0.85) {
       reasons.push(`UHID highly similar (${Math.round(uhidSim * 100)}%)`);
-    } else if (uhidSim >= 0.60) {
-      reasons.push(`UHID partially similar (${Math.round(uhidSim * 100)}%)`);
     } else {
-      reasons.push(`UHID low similarity (${Math.round(uhidSim * 100)}%)`);
+      const p = penaltiesConfig.uhidConflict ?? mpiConfigService.DEFAULT_PENALTIES.uhidConflict;
+      penalties += p;
+      conflicts.push(`UHID conflict (-${p} pts)`);
     }
   } else {
     fieldScores.uhid = null;
@@ -392,19 +395,7 @@ async function resolvePatientIdentity(intakePayload, customConfig = null) {
   const input = normalizeIntake(intakePayload);
   const pool = await db.getPool();
 
-  console.log('\n[Identity Resolution] === VERIFY PATIENT INTAKE ===');
-  console.log('[Identity Resolution] Input Intake Normalized:', {
-    name: input.normName,
-    phonetic: input.namePhonetic,
-    phone: input.normPhone,
-    phoneHash: input.phoneHash ? input.phoneHash.substring(0, 16) + '...' : null,
-    dob: input.dobStr,
-    dobYear: input.dobYear,
-    gender: input.gender,
-    pincode: input.pincode,
-    abha: input.normAbha,
-    uhid: input.normUhid
-  });
+  console.log('[Identity Resolution] Verifying patient intake hashes (PII redacted).');
 
   const candidateMap = new Map();
 
@@ -456,8 +447,8 @@ async function resolvePatientIdentity(intakePayload, customConfig = null) {
 
     // Fallback Pass 2: Multi-Factor Candidate Blocking
     const blockReq = pool.request();
-    blockReq.input('dob', db.sql.Date, input.dobStr);
-    blockReq.input('dobYear', db.sql.SmallInt, input.dobYear || 1900);
+    blockReq.input('dob', db.sql.Date, input.dobStr || null);
+    blockReq.input('dobYear', db.sql.SmallInt, input.dobYear || null);
     blockReq.input('pincode', db.sql.VarChar(10), input.pincode || 'NONE');
     blockReq.input('firstWord', db.sql.NVarChar(50), input.normName.split(' ')[0] || '');
     blockReq.input('namePhonetic', db.sql.VarChar(50), input.namePhonetic ? `%${input.namePhonetic.split(' ')[0]}%` : 'NONE');
@@ -466,11 +457,14 @@ async function resolvePatientIdentity(intakePayload, customConfig = null) {
       SELECT TOP 50 i.*, p.mr_no, p.ip_no, p.patient_name, p.phone_no, p.email, p.address
       FROM patient_identity_index i
       INNER JOIN patient_demographics p ON i.reg_patient_id = p.reg_patient_id
-      WHERE i.date_of_birth = @dob
-         OR i.dob_year = @dobYear
-         OR (i.pincode = @pincode AND @pincode != 'NONE')
-         OR (i.name_phonetic LIKE @namePhonetic AND @namePhonetic != 'NONE')
-         OR (i.normalized_name LIKE @firstWord + '%' AND @firstWord != '');
+      WHERE (
+          (@dob IS NOT NULL AND i.date_of_birth = @dob)
+          OR (@dobYear IS NOT NULL AND i.dob_year = @dobYear)
+          OR (i.pincode = @pincode AND @pincode != 'NONE')
+          OR (i.name_phonetic LIKE @namePhonetic AND @namePhonetic != 'NONE')
+          OR (i.normalized_name LIKE @firstWord + '%' AND @firstWord != '')
+        )
+        AND (p.patient_status IS NULL OR UPPER(p.patient_status) != 'MERGED');
     `);
 
     for (const row of blockRes.recordset) {
@@ -487,14 +481,6 @@ async function resolvePatientIdentity(intakePayload, customConfig = null) {
 
   for (const candidate of candidateMap.values()) {
     const scored = scoreCandidate(input, candidate, config);
-
-    console.log(`[Identity Resolution] Scoring candidate ID #${candidate.reg_patient_id} (${candidate.patient_name}):`, {
-      baseScore: scored.baseScore,
-      penalties: scored.penalties,
-      finalScore: scored.finalScore,
-      reasons: scored.reasons,
-      fieldScores: scored.fieldScores
-    });
 
     scoredCandidates.push({
       patient_id: candidate.reg_patient_id,

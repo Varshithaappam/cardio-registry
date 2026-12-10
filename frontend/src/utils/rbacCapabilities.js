@@ -98,6 +98,6 @@ export const SYSTEM_MODULE_CAPABILITIES = [
 
 export const getCapability = (moduleKey, action) => {
   const mod = SYSTEM_MODULE_CAPABILITIES.find(m => m.key === moduleKey);
-  if (!mod) return true;
-  return mod.capabilities[action] ?? true;
+  if (!mod) return false;
+  return Boolean(mod.capabilities?.[action]);
 };

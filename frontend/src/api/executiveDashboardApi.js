@@ -14,3 +14,18 @@ export async function fetchExecutiveDashboardMetrics() {
   }
   return null;
 }
+
+/**
+ * Fetch patient-centric follow-up outreach tasks (including full visit_schedule) for Section 7 analytics
+ */
+export async function fetchExecutiveFollowupTasks() {
+  try {
+    const res = await api.get('/nurse-dashboard/tasks');
+    if (res.data && res.data.success && Array.isArray(res.data.data)) {
+      return res.data.data;
+    }
+  } catch (err) {
+    console.warn('Could not fetch follow-up tasks for executive dashboard:', err?.response?.status || err.message);
+  }
+  return [];
+}

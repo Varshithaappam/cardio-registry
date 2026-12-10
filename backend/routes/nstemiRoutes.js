@@ -1,10 +1,10 @@
 const express = require('express');
 const router = express.Router();
-const { 
-  createNstemiRecord, 
-  getNstemiHistory, 
-  getNstemiRecord, 
-  updateNstemiRecord, 
+const {
+  createNstemiRecord,
+  getNstemiHistory,
+  getNstemiRecord,
+  updateNstemiRecord,
   deleteNstemiRecord,
   undeleteNstemiRecord
 } = require('../controllers/nstemiController');
@@ -21,7 +21,8 @@ router.get(
       const data = await getNstemiCohortFromDb();
       res.json({ success: true, count: data.length, activeCount: data.length, data });
     } catch (err) {
-      res.status(500).json({ success: false, message: err.message });
+      console.error('Error fetching NSTEMI cohort:', err);
+      res.status(500).json({ success: false, message: 'Failed to load NSTEMI cohort data.' });
     }
   }
 );

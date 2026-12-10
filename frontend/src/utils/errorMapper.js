@@ -53,10 +53,10 @@ export function detectFieldFromError(str) {
   if (lower.includes('height') || lower.includes('v_height')) {
     return { targetField: 'v_height', targetFieldName: 'Height' };
   }
-  if (lower.includes('hr') || lower.includes('v_hr') || lower.includes('heart_rate') || lower.includes('heart rate')) {
+  if (/\b(v_hr|heart_rate|heart rate)\b/.test(lower) || lower === 'hr') {
     return { targetField: 'v_hr', targetFieldName: 'Heart Rate' };
   }
-  if (lower.includes('rr') || lower.includes('v_rr') || lower.includes('respiratory')) {
+  if (/\b(v_rr|respiratory)\b/.test(lower) || lower === 'rr') {
     return { targetField: 'v_rr', targetFieldName: 'Respiratory Rate' };
   }
   if (lower.includes('o2') || lower.includes('v_o2') || lower.includes('oxygen') || lower.includes('spo2')) {
@@ -117,7 +117,7 @@ export function getFriendlyErrorMessage(error, fallbackAction = 'save changes') 
       title: 'Duplicate Record Identifier',
       message: `A record with this ${fieldLabel} already exists. Please verify the entry.`,
       type: 'warning',
-      targetField: fieldInfo?.targetField || 'acs_no' // Fallback to acs_no for registry forms
+      targetField: fieldInfo?.targetField || null
     };
   }
 
@@ -243,7 +243,7 @@ function isTechnicalString(str) {
     lower.includes('statement terminated') ||
     lower.includes('select ') ||
     lower.includes('insert into') ||
-    lower.includes('update ')
+    /update\s+[[\]`"a-z0-9_]+\s+set\s+/i.test(lower)
   );
 }
 

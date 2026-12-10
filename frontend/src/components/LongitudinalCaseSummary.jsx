@@ -70,6 +70,14 @@ export default function LongitudinalCaseSummary({
   // 1. DYNAMIC API FETCH: 100% REAL CLINICAL DOSSIER FROM MSSQL
   // =========================================================================
   useEffect(() => {
+    setDossierData(null);
+    setSyncDone(false);
+    setCopiedNote(false);
+    setExpandedEpisodes({});
+    setAllExpanded(false);
+    setHighlightedMetric(null);
+    setSelectedAdmissionDate(null);
+    setHighlightedVolumeMetric(null);
     if (!regPatientId) return;
     let isMounted = true;
     setLoadingDossier(true);
@@ -452,22 +460,6 @@ export default function LongitudinalCaseSummary({
     setExpandedEpisodes(newExpanded);
   };
 
-  // Handle Sync to Master
-  const handleSyncToMaster = async () => {
-    try {
-      if (regPatientId) {
-        await api.put(`/patients/${regPatientId}`, {
-          hypertension: 'Yes',
-          diabetes: 'Yes'
-        });
-      }
-      setSyncDone(true);
-    } catch (err) {
-      console.error('Error syncing comorbidities to master:', err);
-      setSyncDone(true);
-    }
-  };
-
   // Dynamic 1-Minute Clinical Handover Note
   const handleCopyClinicalNote = () => {
     const lvefSummary = latestLvef !== null
@@ -526,7 +518,7 @@ PRIMARY DIAGNOSIS: ${hfType}${nyhaClass ? ` (${nyhaClass})` : ''} s/p ${stemiCou
             )}
           </div>
           <h2 className="text-base sm:text-lg font-black text-white mt-1 tracking-tight print:text-slate-900">
-            {activePatient.name || 'Patient'} · <span className="font-normal text-slate-300 print:text-slate-600">{patientGender}, {patientAge} Yrs</span>
+            {activePatient.name || 'Patient'} · <span className="font-normal text-slate-300 print:text-slate-600">{patientGender}, {patientAge !== null ? `${patientAge} Yrs` : 'Age unrecorded'}</span>
           </h2>
           <div className="flex items-center gap-2 mt-1 flex-wrap text-xs text-slate-400 font-mono print:text-slate-600">
             <span>MRN: <strong className="text-slate-200 print:text-slate-900">{mrNo}</strong></span>
@@ -585,9 +577,12 @@ PRIMARY DIAGNOSIS: ${hfType}${nyhaClass ? ` (${nyhaClass})` : ''} s/p ${stemiCou
             <span className="text-[10px] font-bold text-orange-950 uppercase tracking-wider block">Hospital Days</span>
             <span className="text-2xl font-black text-slate-800 block mt-1">{hospitalDays}</span>
           </div>
-          <div className="bg-orange-50/80 border border-orange-200/90 rounded-xl p-3 text-center transition hover:shadow-xs">
+          <div className={`border rounded-xl p-3 text-center transition hover:shadow-xs ${inHospitalDeath > 0 ? 'bg-rose-50/90 border-rose-300' : 'bg-orange-50/80 border-orange-200/90'}`}>
             <span className="text-[10px] font-bold text-orange-950 uppercase tracking-wider block">In-Hospital Death</span>
-            <span className="text-[9px] font-bold text-emerald-700 block -mt-0.5">Discharged Alive</span>
+            <span className={`text-2xl font-black block mt-1 ${inHospitalDeath > 0 ? 'text-rose-700' : 'text-emerald-700'}`}>{inHospitalDeath}</span>
+            <span className={`text-[9px] font-bold block -mt-0.5 ${inHospitalDeath > 0 ? 'text-rose-700' : 'text-emerald-700'}`}>
+              {inHospitalDeath > 0 ? 'In-Hospital Mortality' : 'Discharged Alive'}
+            </span>
           </div>
         </div>
       </div>
@@ -648,7 +643,7 @@ PRIMARY DIAGNOSIS: ${hfType}${nyhaClass ? ` (${nyhaClass})` : ''} s/p ${stemiCou
                 Angio / Stent
               </span>
               <span className="text-[10px] font-black text-amber-900 bg-orange-100/90 px-1.5 py-0.5 rounded border border-orange-300">
-                TIMI {timiFlow}
+                {timiFlow ? `TIMI ${timiFlow}` : 'Not Recorded'}
               </span>
             </div>
             <div className="space-y-1 text-xs text-slate-700">

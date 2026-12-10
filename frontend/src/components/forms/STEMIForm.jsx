@@ -291,7 +291,7 @@ const STEMIForm = forwardRef(function STEMIForm(
     // Section 8: Acute Drugs
     heparin_strategy: editingRecord?.heparin_ufh_iv === 'Yes' ? 'UFH i.v alone' : (editingRecord?.heparin_ufh_sc === 'Yes' ? 'UFH s.c alone' : (editingRecord?.heparin_lmwh === 'Yes' ? 'LMWH alone' : (editingRecord?.heparin_ufh_iv_sc === 'Yes' ? 'UFH i.v+UFHs.c' : (editingRecord?.heparin_ufh_iv_lmwh === 'Yes' ? 'UFH i.v + LMWH' : (editingRecord?.heparin_strategy ?? null))))),
     statin: editingRecord?.statin || null,
-    statin_dose: editingRecord?.statin_10mg === 'Yes' ? '10 mg' : (editingRecord?.statin_20mg === 'Yes' ? '20 mg' : (editingRecord?.statin_80mg === 'Yes' ? '80 mg' : (editingRecord?.statin_dose ?? null))),
+    statin_dose: editingRecord?.statin_10mg === 'Yes' ? '10 mg' : (editingRecord?.statin_20mg === 'Yes' ? '20 mg' : (editingRecord?.statin_40mg === 'Yes' ? '40 mg' : (editingRecord?.statin_80mg === 'Yes' ? '80 mg' : (editingRecord?.statin_dose ?? null)))),
     other_drugs: editingRecord?.other_drugs || '',
 
     // Section 9: Diagnostic Procedures
@@ -396,7 +396,7 @@ const STEMIForm = forwardRef(function STEMIForm(
     discharge_prasugrel: editingRecord?.discharge_prasugrel ?? editingRecord?.outcomes?.prasugrel ?? null,
     discharge_ticagrelor: editingRecord?.discharge_ticagrelor ?? editingRecord?.outcomes?.ticagrelor ?? null,
     discharge_statin: editingRecord?.discharge_statin ?? editingRecord?.outcomes?.statin ?? null,
-    discharge_statin_dose: editingRecord?.discharge_statin_10mg === 'Yes' ? '10 mg' : (editingRecord?.discharge_statin_20mg === 'Yes' ? '20 mg' : (editingRecord?.discharge_statin_80mg === 'Yes' ? '80 mg' : (editingRecord?.discharge_statin_dose ?? null))),
+    discharge_statin_dose: editingRecord?.discharge_statin_10mg === 'Yes' ? '10 mg' : (editingRecord?.discharge_statin_20mg === 'Yes' ? '20 mg' : (editingRecord?.discharge_statin_40mg === 'Yes' ? '40 mg' : (editingRecord?.discharge_statin_80mg === 'Yes' ? '80 mg' : (editingRecord?.discharge_statin_dose ?? null)))),
     discharge_other_medication: editingRecord?.discharge_other_medication ?? editingRecord?.outcomes?.discharge_other_medication ?? '',
 
     // Section 14, 15, 16: Appropriateness Assessment
@@ -495,13 +495,11 @@ const STEMIForm = forwardRef(function STEMIForm(
 
   const fillDummyData = () => {
     const todayStr = getLocalDateString();
-    const d = new Date();
-    d.setDate(d.getDate() + 5);
-    const dischargeVal = getLocalDateString(d);
+    const dischargeVal = todayStr;
     const randomSuffix = Math.floor(1000 + Math.random() * 9000);
 
     setFormData({
-      reg_patient_id: patient.id || patient.reg_patient_id || 1,
+      reg_patient_id: patient.id || patient.reg_patient_id || '',
       name: patient.name || patient.patient_name || 'Dummy Patient',
       age: patientAge || 58,
       gender: patient.gender || 'M',
@@ -833,7 +831,7 @@ const STEMIForm = forwardRef(function STEMIForm(
       if (field === 'death') {
         if (sanitizedVal === 'Yes') {
           if (!updated.death_date) {
-            const todayStr = new Date().toISOString().split('T')[0];
+            const todayStr = getLocalDateString();
             const defaultDate = updated.discharge_date || todayStr;
             updated.death_date = defaultDate > todayStr ? todayStr : defaultDate;
           }
@@ -843,9 +841,9 @@ const STEMIForm = forwardRef(function STEMIForm(
       }
 
       if (field === 'death_date') {
-        const todayStr = new Date().toISOString().split('T')[0];
+        const todayStr = getLocalDateString();
         if (sanitizedVal && sanitizedVal > todayStr) {
-          alert('Date of death cannot be in the future.');
+          showAlert?.({ type: 'danger', title: 'Invalid Date', message: 'Date of death cannot be in the future.', confirmText: 'OK' });
           updated.death_date = todayStr;
         }
       }
@@ -937,8 +935,8 @@ const STEMIForm = forwardRef(function STEMIForm(
       return 'Date of Admission is required';
     }
     if (field === 'discharge_date' && value && formData.admission_date) {
-      if (new Date(value) <= new Date(formData.admission_date)) {
-        return 'Discharge date must be after admission date';
+      if (new Date(value) < new Date(formData.admission_date)) {
+        return 'Discharge date cannot be earlier than admission date';
       }
     }
     return null;
@@ -1151,6 +1149,7 @@ const STEMIForm = forwardRef(function STEMIForm(
       statin: formData.statin,
       statin_10mg: formData.statin_dose ? (formData.statin_dose === '10 mg' ? 'Yes' : 'No') : null,
       statin_20mg: formData.statin_dose ? (formData.statin_dose === '20 mg' ? 'Yes' : 'No') : null,
+      statin_40mg: formData.statin_dose ? (formData.statin_dose === '40 mg' ? 'Yes' : 'No') : null,
       statin_80mg: formData.statin_dose ? (formData.statin_dose === '80 mg' ? 'Yes' : 'No') : null,
       other_drugs: formData.other_drugs || null,
 
@@ -1276,6 +1275,7 @@ const STEMIForm = forwardRef(function STEMIForm(
       discharge_statin: formData.discharge_statin,
       discharge_statin_10mg: formData.discharge_statin_dose ? (formData.discharge_statin_dose === '10 mg' ? 'Yes' : 'No') : null,
       discharge_statin_20mg: formData.discharge_statin_dose ? (formData.discharge_statin_dose === '20 mg' ? 'Yes' : 'No') : null,
+      discharge_statin_40mg: formData.discharge_statin_dose ? (formData.discharge_statin_dose === '40 mg' ? 'Yes' : 'No') : null,
       discharge_statin_80mg: formData.discharge_statin_dose ? (formData.discharge_statin_dose === '80 mg' ? 'Yes' : 'No') : null,
       discharge_other_medication: formData.discharge_other_medication || null,
 
@@ -1361,7 +1361,7 @@ const STEMIForm = forwardRef(function STEMIForm(
       fillDummyData();
       setFormErrors({});
     },
-    validateForm: async () => {
+    validateForm: async (isDraft = false) => {
       if (isUniqueChecking) {
         if (showAlert) {
           showAlert({
@@ -1375,8 +1375,12 @@ const STEMIForm = forwardRef(function STEMIForm(
         return false;
       }
       if (hasUniquenessErrors) {
-        showDuplicateModal('ip_no', 'IP Number');
+        const dupField = uniqueErrors?.acs_no ? 'acs_no' : 'ip_no';
+        showDuplicateModal(dupField, dupField === 'acs_no' ? 'ACS Number' : 'IP Number');
         return false;
+      }
+      if (isDraft) {
+        return true;
       }
       // Proactively re-check IP number uniqueness before allowing submit
       if (formData.ip_no && String(formData.ip_no).trim()) {
@@ -1407,30 +1411,47 @@ const STEMIForm = forwardRef(function STEMIForm(
         }
       }
       if (formData.admission_date && formData.discharge_date) {
-        if (new Date(formData.discharge_date) <= new Date(formData.admission_date)) {
+        if (new Date(formData.discharge_date) < new Date(formData.admission_date)) {
           setFormErrors(prev => ({
             ...prev,
-            discharge_date: 'Discharge date must be greater than admission date'
+            discharge_date: 'Discharge date cannot be earlier than admission date'
           }));
-          alert('Form submission blocked: Date of Discharge must be greater than Date of Admission.');
+          await showAlert?.({
+            type: 'danger',
+            title: 'Invalid Date Range',
+            message: 'Date of Discharge cannot be earlier than Date of Admission.',
+            confirmText: 'OK',
+            targetField: 'discharge_date'
+          });
           return false;
         }
       }
       if (formData.death === 'Yes' && formData.death_date) {
-        const todayStr = new Date().toISOString().split('T')[0];
+        const todayStr = getLocalDateString();
         const parsedDeathDate = String(formData.death_date).split('T')[0];
         if (parsedDeathDate > todayStr) {
           setFormErrors(prev => ({
             ...prev,
             death_date: 'Date of death cannot be in the future.'
           }));
-          alert('Form submission blocked: Date of death cannot be in the future.');
+          await showAlert?.({
+            type: 'danger',
+            title: 'Invalid Date',
+            message: 'Date of death cannot be in the future.',
+            confirmText: 'OK',
+            targetField: 'death_date'
+          });
           return false;
         }
       }
       const isValid = validateAllFields();
       if (!isValid) {
-        alert('Form submission blocked: Please fix validation errors highlighted in red.');
+        await showAlert?.({
+          type: 'danger',
+          title: 'Validation Error',
+          message: 'Please fix validation errors highlighted in red.',
+          confirmText: 'OK'
+        });
         return false;
       }
       return true;
@@ -1625,8 +1646,8 @@ const STEMIForm = forwardRef(function STEMIForm(
                 <label className={LABEL_STYLES}>IP No:</label>
                 {!readOnly && (
                   <span className={`text-[10px] select-none ${Math.max(0, 10 - (formData.ip_no || '').length) <= 3
-                      ? 'text-rose-500 font-bold animate-pulse'
-                      : 'text-slate-400 font-medium'
+                    ? 'text-rose-500 font-bold animate-pulse'
+                    : 'text-slate-400 font-medium'
                     }`}>
                     {Math.max(0, 10 - (formData.ip_no || '').length)} left
                   </span>
@@ -1658,8 +1679,8 @@ const STEMIForm = forwardRef(function STEMIForm(
                   }}
                   placeholder="E.g. 1"
                   className={`w-full p-2 border rounded-md font-medium text-slate-900 font-mono pr-8 ${uniqueErrors.ip_no
-                      ? 'border-red-500 bg-red-50/50 focus:border-red-600 focus:ring-red-600 focus:outline-none'
-                      : 'border-slate-300 focus:border-red-600 focus:ring-red-600 focus:outline-none'
+                    ? 'border-red-500 bg-red-50/50 focus:border-red-600 focus:ring-red-600 focus:outline-none'
+                    : 'border-slate-300 focus:border-red-600 focus:ring-red-600 focus:outline-none'
                     }`}
                 />
                 {uniqueLoading.ip_no && (
@@ -1678,8 +1699,8 @@ const STEMIForm = forwardRef(function STEMIForm(
                 <label className={LABEL_STYLES}>ACS No / Registry No:</label>
                 {!readOnly && (
                   <span className={`text-[10px] select-none ${Math.max(0, 8 - (formData.acs_no || '').length) <= 2
-                      ? 'text-rose-500 font-bold animate-pulse'
-                      : 'text-slate-400 font-medium'
+                    ? 'text-rose-500 font-bold animate-pulse'
+                    : 'text-slate-400 font-medium'
                     }`}>
                     {Math.max(0, 8 - (formData.acs_no || '').length)} left
                   </span>
@@ -1714,8 +1735,8 @@ const STEMIForm = forwardRef(function STEMIForm(
                   }}
                   placeholder="ACS.0001"
                   className={`w-full p-2 border rounded-md font-medium text-slate-900 font-mono pr-8 ${uniqueErrors.acs_no
-                      ? 'border-red-500 bg-red-50/50 focus:border-red-600 focus:ring-red-600 focus:outline-none'
-                      : 'border-slate-300 focus:border-red-600 focus:ring-red-600 focus:outline-none'
+                    ? 'border-red-500 bg-red-50/50 focus:border-red-600 focus:ring-red-600 focus:outline-none'
+                    : 'border-slate-300 focus:border-red-600 focus:ring-red-600 focus:outline-none'
                     }`}
                 />
                 {uniqueLoading.acs_no && (
@@ -1839,10 +1860,10 @@ const STEMIForm = forwardRef(function STEMIForm(
                   value={formData.admission_reason || ''}
                   onChange={(e) => handleChange('admission_reason', e.target.value)}
                   className={`w-full p-2 border rounded-md text-xs md:text-sm font-medium transition-all mt-1 ${!formData.admission_type
-                      ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
-                      : readOnly
-                        ? 'bg-slate-50 border-slate-200 text-slate-900 cursor-default opacity-100'
-                        : 'bg-white border-slate-300 text-slate-900 focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-red-500'
+                    ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
+                    : readOnly
+                      ? 'bg-slate-50 border-slate-200 text-slate-900 cursor-default opacity-100'
+                      : 'bg-white border-slate-300 text-slate-900 focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-red-500'
                     }`}
                 >
                   <option value="">{formData.admission_type ? '-- Select Reason --' : (readOnly ? '— None Selected —' : '-- Select Admission Type First --')}</option>
@@ -1898,7 +1919,7 @@ const STEMIForm = forwardRef(function STEMIForm(
                       className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg border cursor-pointer text-xs md:text-sm font-medium transition-all ${isSelected
                         ? 'bg-emerald-50/70 border-emerald-500 text-slate-900 ring-1 ring-emerald-500/20'
                         : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                      } ${readOnly ? 'cursor-default opacity-90' : ''}`}
+                        } ${readOnly ? 'cursor-default opacity-90' : ''}`}
                     >
                       <input
                         disabled={readOnly}
@@ -1942,8 +1963,8 @@ const STEMIForm = forwardRef(function STEMIForm(
                   <label className="form-field-label">Any other</label>
                   {!readOnly && (
                     <span className={`text-[10px] select-none ${Math.max(0, 255 - (formData.other_background || '').length) <= 5
-                        ? 'text-rose-500 font-bold animate-pulse'
-                        : 'text-slate-400 font-medium'
+                      ? 'text-rose-500 font-bold animate-pulse'
+                      : 'text-slate-400 font-medium'
                       }`}>
                       {Math.max(0, 255 - (formData.other_background || '').length)} left
                     </span>
@@ -2110,8 +2131,8 @@ const STEMIForm = forwardRef(function STEMIForm(
                     <label className="form-field-label">Segment:</label>
                     {!readOnly && (
                       <span className={`text-[10px] select-none ${Math.max(0, 100 - (formData.vessel_segment || '').length) <= 5
-                          ? 'text-rose-500 font-bold animate-pulse'
-                          : 'text-slate-400 font-medium'
+                        ? 'text-rose-500 font-bold animate-pulse'
+                        : 'text-slate-400 font-medium'
                         }`}>
                         {Math.max(0, 100 - (formData.vessel_segment || '').length)} left
                       </span>
@@ -2349,8 +2370,8 @@ const STEMIForm = forwardRef(function STEMIForm(
                     <label className="form-field-label">Dose:</label>
                     {!readOnly && (
                       <span className={`text-[10px] select-none ${Math.max(0, 100 - (formData.thrombolysis_dose || '').length) <= 5
-                          ? 'text-rose-500 font-bold animate-pulse'
-                          : 'text-slate-400 font-medium'
+                        ? 'text-rose-500 font-bold animate-pulse'
+                        : 'text-slate-400 font-medium'
                         }`}>
                         {Math.max(0, 100 - (formData.thrombolysis_dose || '').length)} left
                       </span>
@@ -2443,8 +2464,8 @@ const STEMIForm = forwardRef(function STEMIForm(
                   <label className="form-field-label">Any Other</label>
                   {!readOnly && (
                     <span className={`text-[10px] select-none ${Math.max(0, 255 - (formData.other_drugs || '').length) <= 5
-                        ? 'text-rose-500 font-bold animate-pulse'
-                        : 'text-slate-400 font-medium'
+                      ? 'text-rose-500 font-bold animate-pulse'
+                      : 'text-slate-400 font-medium'
                       }`}>
                       {Math.max(0, 255 - (formData.other_drugs || '').length)} left
                     </span>
@@ -2488,8 +2509,8 @@ const STEMIForm = forwardRef(function STEMIForm(
                 <label className="form-field-label">Others</label>
                 {!readOnly && (
                   <span className={`text-[10px] select-none ${Math.max(0, 255 - (formData.diagnostic_other || '').length) <= 5
-                      ? 'text-rose-500 font-bold animate-pulse'
-                      : 'text-slate-400 font-medium'
+                    ? 'text-rose-500 font-bold animate-pulse'
+                    : 'text-slate-400 font-medium'
                     }`}>
                     {Math.max(0, 255 - (formData.diagnostic_other || '').length)} left
                   </span>
@@ -2678,8 +2699,8 @@ const STEMIForm = forwardRef(function STEMIForm(
                       <label className="form-field-label">Others (ECG):</label>
                       {!readOnly && (
                         <span className={`text-[10px] select-none ${Math.max(0, 255 - (formData.ecg_other || '').length) <= 5
-                            ? 'text-rose-500 font-bold animate-pulse'
-                            : 'text-slate-400 font-medium'
+                          ? 'text-rose-500 font-bold animate-pulse'
+                          : 'text-slate-400 font-medium'
                           }`}>
                           {Math.max(0, 255 - (formData.ecg_other || '').length)} left
                         </span>
@@ -2859,8 +2880,8 @@ const STEMIForm = forwardRef(function STEMIForm(
                     <label className="form-field-label">Others (Echo):</label>
                     {!readOnly && (
                       <span className={`text-[10px] select-none ${Math.max(0, 255 - (formData.echo_other || '').length) <= 5
-                          ? 'text-rose-500 font-bold animate-pulse'
-                          : 'text-slate-400 font-medium'
+                        ? 'text-rose-500 font-bold animate-pulse'
+                        : 'text-slate-400 font-medium'
                         }`}>
                         {Math.max(0, 255 - (formData.echo_other || '').length)} left
                       </span>
@@ -2911,8 +2932,8 @@ const STEMIForm = forwardRef(function STEMIForm(
                       <label className="form-field-label">Trop-I (ng/ml):</label>
                       {!readOnly && (
                         <span className={`text-[10px] select-none ${Math.max(0, 50 - (formData.troponin_i || '').length) <= 5
-                            ? 'text-rose-500 font-bold animate-pulse'
-                            : 'text-slate-400 font-medium'
+                          ? 'text-rose-500 font-bold animate-pulse'
+                          : 'text-slate-400 font-medium'
                           }`}>
                           {Math.max(0, 50 - (formData.troponin_i || '').length)} left
                         </span>
@@ -2933,8 +2954,8 @@ const STEMIForm = forwardRef(function STEMIForm(
                       <label className="form-field-label">CPK (U/L):</label>
                       {!readOnly && (
                         <span className={`text-[10px] select-none ${Math.max(0, 50 - (formData.cpk || '').length) <= 5
-                            ? 'text-rose-500 font-bold animate-pulse'
-                            : 'text-slate-400 font-medium'
+                          ? 'text-rose-500 font-bold animate-pulse'
+                          : 'text-slate-400 font-medium'
                           }`}>
                           {Math.max(0, 50 - (formData.cpk || '').length)} left
                         </span>
@@ -2955,8 +2976,8 @@ const STEMIForm = forwardRef(function STEMIForm(
                       <label className="form-field-label">CK-MB (U/L):</label>
                       {!readOnly && (
                         <span className={`text-[10px] select-none ${Math.max(0, 50 - (formData.ck_mb || '').length) <= 5
-                            ? 'text-rose-500 font-bold animate-pulse'
-                            : 'text-slate-400 font-medium'
+                          ? 'text-rose-500 font-bold animate-pulse'
+                          : 'text-slate-400 font-medium'
                           }`}>
                           {Math.max(0, 50 - (formData.ck_mb || '').length)} left
                         </span>
@@ -3090,8 +3111,8 @@ const STEMIForm = forwardRef(function STEMIForm(
                 <label className="form-field-label">Other</label>
                 {!readOnly && (
                   <span className={`text-[10px] select-none ${Math.max(0, 255 - (formData.other_procedure || '').length) <= 5
-                      ? 'text-rose-500 font-bold animate-pulse'
-                      : 'text-slate-400 font-medium'
+                    ? 'text-rose-500 font-bold animate-pulse'
+                    : 'text-slate-400 font-medium'
                     }`}>
                     {Math.max(0, 255 - (formData.other_procedure || '').length)} left
                   </span>
@@ -3130,11 +3151,10 @@ const STEMIForm = forwardRef(function STEMIForm(
                         type="date"
                         disabled={readOnly}
                         value={formData.death_date ? String(formData.death_date).split('T')[0] : ''}
-                        max={new Date().toISOString().split('T')[0]}
+                        max={getLocalDateString()}
                         onChange={(e) => handleChange('death_date', e.target.value)}
-                        className={`p-1 px-2 text-xs bg-white border rounded-md focus:outline-none w-full max-w-[150px] ${
-                          formErrors.death_date ? 'border-rose-500 ring-1 ring-rose-500' : 'border-slate-300 focus:border-red-600 focus:ring-1 focus:ring-red-600'
-                        }`}
+                        className={`p-1 px-2 text-xs bg-white border rounded-md focus:outline-none w-full max-w-[150px] ${formErrors.death_date ? 'border-rose-500 ring-1 ring-rose-500' : 'border-slate-300 focus:border-red-600 focus:ring-1 focus:ring-red-600'
+                          }`}
                       />
                     )}
                   </div>
@@ -3153,8 +3173,8 @@ const STEMIForm = forwardRef(function STEMIForm(
                 <label className="form-field-label">Any other</label>
                 {!readOnly && (
                   <span className={`text-[10px] select-none ${Math.max(0, 255 - (formData.outcome_other || '').length) <= 5
-                      ? 'text-rose-500 font-bold animate-pulse'
-                      : 'text-slate-400 font-medium'
+                    ? 'text-rose-500 font-bold animate-pulse'
+                    : 'text-slate-400 font-medium'
                     }`}>
                     {Math.max(0, 255 - (formData.outcome_other || '').length)} left
                   </span>
@@ -3225,8 +3245,8 @@ const STEMIForm = forwardRef(function STEMIForm(
                   <label className="form-field-label">Any Other</label>
                   {!readOnly && (
                     <span className={`text-[10px] select-none ${Math.max(0, 255 - (formData.discharge_other_medication || '').length) <= 5
-                        ? 'text-rose-500 font-bold animate-pulse'
-                        : 'text-slate-400 font-medium'
+                      ? 'text-rose-500 font-bold animate-pulse'
+                      : 'text-slate-400 font-medium'
                       }`}>
                       {Math.max(0, 255 - (formData.discharge_other_medication || '').length)} left
                     </span>
@@ -3691,8 +3711,8 @@ const STEMIForm = forwardRef(function STEMIForm(
                         handleToggleRadio('visit_mode', mode);
                       }}
                       className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-xs font-medium cursor-pointer transition-all ${formData.visit_mode === mode
-                          ? 'bg-red-50 border-red-500 text-red-950 font-semibold shadow-xs'
-                          : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
+                        ? 'bg-red-50 border-red-500 text-red-950 font-semibold shadow-xs'
+                        : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
                         } ${readOnly ? 'cursor-not-allowed opacity-75' : ''}`}
                     >
                       <input

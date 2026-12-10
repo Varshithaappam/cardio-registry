@@ -22,24 +22,24 @@ export default function ClinicalForm({ patientRecord, formType, editingRecord, o
   const { can } = usePermissions();
   const formRef = useRef(null);
   const formUpper = String(formType || '').toUpperCase();
+  const canonicalFormType = ['HF', 'STEMI', 'NSTEMI', 'CABG'].includes(formUpper) ? formUpper : formType;
   const isHfForm = formUpper === 'HF';
   const isNstemiForm = formUpper === 'NSTEMI';
   const isStemiForm = formUpper === 'STEMI';
+  const SUPPORTED_PERSISTED_FORMS = new Set(['HF', 'STEMI', 'NSTEMI']);
+  const isUnsupportedFormType = !SUPPORTED_PERSISTED_FORMS.has(formUpper);
   const registryModuleKey =
     formUpper === 'STEMI' ? 'STEMI_REGISTRY' : formUpper === 'NSTEMI' ? 'NSTEMI_REGISTRY' : formUpper === 'CABG' ? 'CABG_REGISTRY' : 'HF_REGISTRY';
   const isEditingExisting = Boolean(editingRecord?.id && !String(editingRecord.id).startsWith('hfa-'));
-  const canSaveDraft = isEditingExisting ? can(registryModuleKey, 'edit') : can(registryModuleKey, 'create');
-  const canFinalizeSubmit = canSaveDraft && can(registryModuleKey, 'approve');
-  const [isDraft, setIsDraft] = useState(
-    editingRecord?.isDraft ?? (editingRecord?.status === 'draft' || editingRecord?.status === 2)
-  );
+  const canSaveDraft = !isUnsupportedFormType && (isEditingExisting ? can(registryModuleKey, 'edit') : can(registryModuleKey, 'create'));
+  const canFinalizeSubmit = !isUnsupportedFormType && canSaveDraft && can(registryModuleKey, 'approve');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [completionPercent, setCompletionPercent] = useState(15);
   const [viewMode, setViewMode] = useState('detailed');
 
   const handleSaveDraft = async (e) => {
     if (e) e.preventDefault();
-    if (!formRef.current || isSubmitting) return;
+    if (!formRef.current || isSubmitting || isUnsupportedFormType) return;
 
     setIsSubmitting(true);
     try {
@@ -64,7 +64,7 @@ export default function ClinicalForm({ patientRecord, formType, editingRecord, o
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!formRef.current || isSubmitting) return;
+    if (!formRef.current || isSubmitting || isUnsupportedFormType) return;
 
     setIsSubmitting(true);
     try {
@@ -170,10 +170,10 @@ export default function ClinicalForm({ patientRecord, formType, editingRecord, o
     }
   };
 
-  const currentStyle = formStyles[formType] || formStyles.Admission;
+  const currentStyle = formStyles[canonicalFormType] || formStyles.Admission;
 
   const renderActiveForm = () => {
-    switch (formType) {
+    switch (canonicalFormType) {
       case 'Admission':
         return (
           <HospitalizationForm
@@ -292,7 +292,10 @@ export default function ClinicalForm({ patientRecord, formType, editingRecord, o
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          {formType === 'HF' && (
+          <div className="px-3 py-1.5 rounded-lg bg-slate-950/30 border border-white/15 text-xs font-bold text-slate-100">
+            Completion: <span className="text-teal-300">{completionPercent}%</span>
+          </div>
+          {isHfForm && (
             <div className="flex rounded-xl border border-teal-800 bg-slate-950/30 p-1 shadow-inner" role="group" aria-label="Heart Failure form view">
               <button
                 type="button"
@@ -328,6 +331,11 @@ export default function ClinicalForm({ patientRecord, formType, editingRecord, o
         data-registry={isHfForm ? 'hf' : isStemiForm ? 'stemi' : isNstemiForm ? 'nstemi' : undefined}
         className={`p-6 space-y-6 ${isHfForm ? 'theme-hf' : isStemiForm ? 'theme-stemi' : isNstemiForm ? 'theme-nstemi' : ''}`}
       >
+        {isUnsupportedFormType && (
+          <div className="p-4 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-sm font-medium">
+            <strong>Read-Only Preview:</strong> Backend persistence for <strong>{formType}</strong> assessments is not enabled yet. Please use HF, STEMI, or NSTEMI registry forms to save clinical entries.
+          </div>
+        )}
         {renderActiveForm()}
 
         {/* Draft/Complete controls & save/cancel buttons */}
@@ -341,11 +349,10 @@ export default function ClinicalForm({ patientRecord, formType, editingRecord, o
               type="button"
               disabled={isSubmitting || !canSaveDraft}
               onClick={canSaveDraft ? handleSaveDraft : undefined}
-              className={`w-full sm:w-auto px-4 py-2 border rounded-lg flex items-center justify-center gap-1.5 shadow-xs ${
-                !canSaveDraft
-                  ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed opacity-60'
-                  : `bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300 ${isSubmitting ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`
-              }`}
+              className={`w-full sm:w-auto px-4 py-2 border rounded-lg flex items-center justify-center gap-1.5 shadow-xs ${!canSaveDraft
+                ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed opacity-60'
+                : `bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300 ${isSubmitting ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`
+                }`}
               title={!canSaveDraft ? `Disabled: requires ${registryModuleKey} (${isEditingExisting ? 'Edit' : 'Create'}) permission` : 'Save as Draft'}
             >
               <Bookmark className={`w-3.5 h-3.5 ${!canSaveDraft ? 'text-slate-400' : 'text-amber-600'}`} />
@@ -365,11 +372,10 @@ export default function ClinicalForm({ patientRecord, formType, editingRecord, o
               id="btn-submit-form"
               type="submit"
               disabled={isSubmitting || !canFinalizeSubmit}
-              className={`w-full sm:w-auto px-5 py-2.5 rounded-lg flex items-center justify-center gap-2 ${
-                !canFinalizeSubmit
-                  ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-60'
-                  : `bg-blue-600 hover:bg-blue-700 text-white shadow-sm ${isSubmitting ? 'opacity-75 cursor-wait' : 'cursor-pointer'}`
-              }`}
+              className={`w-full sm:w-auto px-5 py-2.5 rounded-lg flex items-center justify-center gap-2 ${!canFinalizeSubmit
+                ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-60'
+                : `bg-blue-600 hover:bg-blue-700 text-white shadow-sm ${isSubmitting ? 'opacity-75 cursor-wait' : 'cursor-pointer'}`
+                }`}
               title={
                 !canFinalizeSubmit
                   ? 'Disabled: requires Approve permission on this registry to finalize; use Save as Draft instead.'

@@ -58,7 +58,7 @@ const ALL_CLINICAL_EVENTS = [
 function sanitizeYesNo(val) {
   if (val === null || val === undefined || val === '') return 'Unspecified';
   const str = String(val).trim().toLowerCase();
-  if (str === 'yes' || str === 'ves' || str === 'true' || str === 'y') return 'Yes';
+  if (str === 'yes' || str === 'true' || str === 'y') return 'Yes';
   if (str === 'no' || str === 'false' || str === 'n') return 'No';
   return val;
 }
@@ -76,17 +76,18 @@ export default function AcsFollowupPdfModal({ isOpen, onClose, logData = {}, pat
 
   if (!isOpen) return null;
 
-  // Extract raw form JSON or fallback data
-  let rawData = {};
+  // Extract raw form JSON and merge top-level log fields as fallback
+  let parsedJson = {};
   if (logData.raw_form_json) {
     try {
-      rawData = typeof logData.raw_form_json === 'string' 
-        ? JSON.parse(logData.raw_form_json) 
-        : logData.raw_form_json;
+      parsedJson = typeof logData.raw_form_json === 'string'
+        ? JSON.parse(logData.raw_form_json)
+        : (logData.raw_form_json || {});
     } catch (_) {
-      rawData = {};
+      parsedJson = {};
     }
   }
+  const rawData = { ...(logData || {}), ...(parsedJson || {}) };
 
   const titleType = (rawData.registry_type || registryType || logData.registry_type || 'STEMI').toUpperCase();
   const isStemi = titleType.includes('STEMI') && !titleType.includes('NSTEMI');
@@ -191,7 +192,19 @@ export default function AcsFollowupPdfModal({ isOpen, onClose, logData = {}, pat
     `);
     doc.close();
 
+    const cleanupIframe = () => {
+      if (iframe && iframe.parentNode) {
+        iframe.parentNode.removeChild(iframe);
+      }
+    };
+    const fallbackTimer = setTimeout(cleanupIframe, 60000);
+    iframe.contentWindow.onafterprint = () => {
+      clearTimeout(fallbackTimer);
+      cleanupIframe();
+    };
+
     setTimeout(() => {
+      if (!iframe.contentWindow) return;
       iframe.contentWindow.focus();
       iframe.contentWindow.print();
     }, 400);
@@ -292,8 +305,8 @@ export default function AcsFollowupPdfModal({ isOpen, onClose, logData = {}, pat
               </div>
               <div>
                 <span className="text-slate-500 font-medium block">Answering Status:</span>
-                <span className={`font-bold inline-block px-2 py-0.5 rounded text-xs mt-0.5 ${rawData.answering_status === 'No' ? 'bg-red-100 text-red-800' : 'bg-emerald-100 text-emerald-800'}`}>
-                  {rawData.answering_status || 'Yes'}
+                <span className={`font-bold inline-block px-2 py-0.5 rounded text-xs mt-0.5 ${rawData.answering_status === 'No' ? 'bg-red-100 text-red-800' : rawData.answering_status === 'Yes' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-700'}`}>
+                  {rawData.answering_status || 'Not recorded'}
                 </span>
               </div>
               {(rawData.date_of_admission || patientData.date_of_admission || patientData.admission_date) && (
@@ -329,8 +342,8 @@ export default function AcsFollowupPdfModal({ isOpen, onClose, logData = {}, pat
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
               <div>
                 <span className="text-slate-500 block">General Health Status:</span>
-                <span className={`font-bold inline-block px-2 py-0.5 rounded text-xs mt-1 ${rawData.health_status === 'Unhealthy' ? 'bg-red-100 text-red-800' : 'bg-emerald-100 text-emerald-800'}`}>
-                  {rawData.health_status || 'Healthy'}
+                <span className={`font-bold inline-block px-2 py-0.5 rounded text-xs mt-1 ${rawData.health_status === 'Unhealthy' ? 'bg-red-100 text-red-800' : rawData.health_status === 'Healthy' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-700'}`}>
+                  {rawData.health_status || 'Not recorded'}
                 </span>
                 {rawData.health_unhealthy_details && (
                   <p className="text-slate-600 mt-1 italic">{rawData.health_unhealthy_details}</p>
@@ -484,7 +497,7 @@ export default function AcsFollowupPdfModal({ isOpen, onClose, logData = {}, pat
             <div className="text-xs">
               <span className="text-slate-500 block font-medium mb-1">Has Major Clinical Event:</span>
               <span className={`font-bold inline-block px-2.5 py-0.5 rounded text-xs ${rawData.has_major_clinical_event === 'Yes' ? 'bg-red-100 text-red-800' : 'bg-slate-100 text-slate-700'}`}>
-                {rawData.has_major_clinical_event || 'No'}
+                {rawData.has_major_clinical_event || 'Not recorded'}
               </span>
             </div>
             {selectedEvents.length > 0 && (
@@ -539,12 +552,20 @@ export default function AcsFollowupPdfModal({ isOpen, onClose, logData = {}, pat
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
               <div>
                 <span className="text-slate-500 font-medium block">Vaccinations Details:</span>
-                <p className="text-slate-800 mt-0.5">{rawData.vaccinations_details || 'None specified'}</p>
+                <p className="text-slate-800 mt-0.5">
+                  {rawData.is_deceased === 'Yes' ? 'N/A (Deceased)' : (rawData.vaccinations_details || 'None specified')}
+                </p>
               </div>
               <div>
                 <span className="text-slate-500 font-medium block">Opt-in to Follow-up Program:</span>
-                <span className={`font-bold inline-block px-2 py-0.5 rounded text-xs mt-0.5 ${rawData.join_program_opt_in === 'No' ? 'bg-slate-100 text-slate-700' : 'bg-emerald-100 text-emerald-800'}`}>
-                  {rawData.join_program_opt_in || 'Yes'}
+                <span className={`font-bold inline-block px-2 py-0.5 rounded text-xs mt-0.5 ${
+                  rawData.is_deceased === 'Yes'
+                    ? 'bg-slate-100 text-slate-600'
+                    : rawData.join_program_opt_in === 'Yes'
+                      ? 'bg-emerald-100 text-emerald-800'
+                      : 'bg-slate-100 text-slate-700'
+                }`}>
+                  {rawData.is_deceased === 'Yes' ? 'N/A (Deceased)' : (rawData.join_program_opt_in || 'Not recorded')}
                 </span>
               </div>
               {rawData.patient_feedback && (

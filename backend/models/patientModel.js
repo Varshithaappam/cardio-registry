@@ -103,7 +103,40 @@ async function updatePatientNumbers(regPatientId, mr_no, ip_no) {
   );
 }
 
+async function getHfFollowupColumns() {
+  try {
+    const res = await db.query(
+      `SELECT LOWER(name) AS name FROM sys.columns WHERE object_id = OBJECT_ID('dbo.hf_followup_records');`
+    );
+    return new Set((res.recordset || []).map((r) => r.name));
+  } catch {
+    return new Set(['record_id', 'is_deceased', 'health_status', 'date_of_death']);
+  }
+}
+
+function buildDeceasedFuApply(cols) {
+  const pkCol = cols.has('followup_record_id') ? 'followup_record_id' : 'record_id';
+  const deathPredicates = [`fu.date_of_death IS NOT NULL`, `LOWER(ISNULL(fu.health_status, '')) IN ('dead', 'deceased')`];
+  if (cols.has('is_deceased')) deathPredicates.push(`fu.is_deceased IN ('Yes', '1')`);
+  if (cols.has('event_death')) deathPredicates.push(`fu.event_death IN ('Yes', '1')`);
+  return `
+    OUTER APPLY (
+      SELECT TOP 1
+        1 AS is_deceased,
+        'Heart Failure Follow-Up' AS deceased_registry,
+        CONCAT('HF-FU-', fu.${pkCol}) AS deceased_record_id,
+        fu.date_of_death
+      FROM [hf_followup_records] fu WITH (NOLOCK)
+      WHERE fu.reg_patient_id = p.reg_patient_id
+        AND (${deathPredicates.join(' OR ')})
+      ORDER BY fu.${pkCol} DESC
+    ) deceased_fu
+  `;
+}
+
 async function getAllPatients() {
+  const fuCols = await getHfFollowupColumns();
+  const deceasedFuApply = buildDeceasedFuApply(fuCols);
   const query = `
     SELECT 
       p.*,
@@ -123,6 +156,8 @@ async function getAllPatients() {
       FROM [hf_registry] r WITH (NOLOCK)
       INNER JOIN [hf_administrative] adm WITH (NOLOCK) ON r.hf_id = adm.hf_id
       WHERE r.reg_patient_id = p.reg_patient_id
+        AND (r.is_deleted = 0 OR r.is_deleted IS NULL)
+        AND (r.status IS NULL OR LOWER(r.status) <> 'draft')
         AND adm.treating_cardiologist IS NOT NULL
         AND LTRIM(RTRIM(adm.treating_cardiologist)) <> ''
       ORDER BY COALESCE(adm.assessment_date, adm.visit_date, r.created_at) DESC, r.hf_id DESC
@@ -131,6 +166,8 @@ async function getAllPatients() {
       SELECT TOP 1 s.primary_consultant
       FROM [stemi_registry] s WITH (NOLOCK)
       WHERE s.reg_patient_id = p.reg_patient_id
+        AND (s.is_deleted = 0 OR s.is_deleted IS NULL)
+        AND (s.status IS NULL OR LOWER(CAST(s.status AS VARCHAR(20))) NOT IN ('1', 'draft'))
         AND s.primary_consultant IS NOT NULL
         AND LTRIM(RTRIM(s.primary_consultant)) <> ''
       ORDER BY COALESCE(s.discharge_date, s.admission_date, s.created_at) DESC, s.stemi_id DESC
@@ -139,6 +176,8 @@ async function getAllPatients() {
       SELECT TOP 1 ns.primary_consultant
       FROM [nstemi_registry] ns WITH (NOLOCK)
       WHERE ns.reg_patient_id = p.reg_patient_id
+        AND (ns.is_deleted = 0 OR ns.is_deleted IS NULL)
+        AND (ns.status IS NULL OR LOWER(CAST(ns.status AS VARCHAR(20))) NOT IN ('1', 'draft'))
         AND ns.primary_consultant IS NOT NULL
         AND LTRIM(RTRIM(ns.primary_consultant)) <> ''
       ORDER BY COALESCE(ns.discharge_date, ns.admission_date, ns.created_at) DESC, ns.nstemi_id DESC
@@ -152,6 +191,7 @@ async function getAllPatients() {
       FROM [hf_registry] h WITH (NOLOCK)
       JOIN [hf_final_clinical_assessment] fa WITH (NOLOCK) ON fa.hf_id = h.hf_id
       WHERE h.reg_patient_id = p.reg_patient_id AND (h.is_deleted = 0 OR h.is_deleted IS NULL)
+        AND (h.status IS NULL OR LOWER(h.status) <> 'draft')
         AND (fa.death_hospital IN ('Yes','1') OR fa.death_home IN ('Yes','1') OR fa.mace_death IN ('Yes','1') OR fa.death_date IS NOT NULL)
       ORDER BY h.hf_id DESC
     ) deceased_hf
@@ -164,6 +204,7 @@ async function getAllPatients() {
       FROM [stemi_registry] s WITH (NOLOCK)
       JOIN [stemi_outcomes] o WITH (NOLOCK) ON o.stemi_id = s.stemi_id
       WHERE s.reg_patient_id = p.reg_patient_id AND (s.is_deleted = 0 OR s.is_deleted IS NULL)
+        AND (s.status IS NULL OR LOWER(CAST(s.status AS VARCHAR(20))) NOT IN ('1', 'draft'))
         AND o.death IN ('Yes','1')
       ORDER BY s.stemi_id DESC
     ) deceased_stemi
@@ -176,20 +217,11 @@ async function getAllPatients() {
       FROM [nstemi_registry] ns WITH (NOLOCK)
       JOIN [nstemi_outcomes] o WITH (NOLOCK) ON o.nstemi_id = ns.nstemi_id
       WHERE ns.reg_patient_id = p.reg_patient_id AND (ns.is_deleted = 0 OR ns.is_deleted IS NULL)
+        AND (ns.status IS NULL OR LOWER(CAST(ns.status AS VARCHAR(20))) NOT IN ('1', 'draft'))
         AND o.death IN ('Yes','1')
       ORDER BY ns.nstemi_id DESC
     ) deceased_nstemi
-    OUTER APPLY (
-      SELECT TOP 1
-        1 AS is_deceased,
-        'Heart Failure Follow-Up' AS deceased_registry,
-        CONCAT('HF-FU-', fu.followup_record_id) AS deceased_record_id,
-        fu.date_of_death
-      FROM [hf_followup_records] fu WITH (NOLOCK)
-      WHERE fu.reg_patient_id = p.reg_patient_id
-        AND (fu.event_death IN ('Yes','1') OR fu.health_status = 'Deceased' OR fu.date_of_death IS NOT NULL)
-      ORDER BY fu.followup_record_id DESC
-    ) deceased_fu
+    ${deceasedFuApply}
     ORDER BY p.[reg_patient_id] DESC;
   `;
   const result = await db.query(query);
@@ -197,6 +229,8 @@ async function getAllPatients() {
 }
 
 async function getPatientById(regPatientId) {
+  const fuCols = await getHfFollowupColumns();
+  const deceasedFuApply = buildDeceasedFuApply(fuCols);
   const query = `
     SELECT 
       p.*,
@@ -216,6 +250,8 @@ async function getPatientById(regPatientId) {
       FROM [hf_registry] r WITH (NOLOCK)
       INNER JOIN [hf_administrative] adm WITH (NOLOCK) ON r.hf_id = adm.hf_id
       WHERE r.reg_patient_id = p.reg_patient_id
+        AND (r.is_deleted = 0 OR r.is_deleted IS NULL)
+        AND (r.status IS NULL OR LOWER(r.status) <> 'draft')
         AND adm.treating_cardiologist IS NOT NULL
         AND LTRIM(RTRIM(adm.treating_cardiologist)) <> ''
       ORDER BY COALESCE(adm.assessment_date, adm.visit_date, r.created_at) DESC, r.hf_id DESC
@@ -224,6 +260,8 @@ async function getPatientById(regPatientId) {
       SELECT TOP 1 s.primary_consultant
       FROM [stemi_registry] s WITH (NOLOCK)
       WHERE s.reg_patient_id = p.reg_patient_id
+        AND (s.is_deleted = 0 OR s.is_deleted IS NULL)
+        AND (s.status IS NULL OR LOWER(CAST(s.status AS VARCHAR(20))) NOT IN ('1', 'draft'))
         AND s.primary_consultant IS NOT NULL
         AND LTRIM(RTRIM(s.primary_consultant)) <> ''
       ORDER BY COALESCE(s.discharge_date, s.admission_date, s.created_at) DESC, s.stemi_id DESC
@@ -232,6 +270,8 @@ async function getPatientById(regPatientId) {
       SELECT TOP 1 ns.primary_consultant
       FROM [nstemi_registry] ns WITH (NOLOCK)
       WHERE ns.reg_patient_id = p.reg_patient_id
+        AND (ns.is_deleted = 0 OR ns.is_deleted IS NULL)
+        AND (ns.status IS NULL OR LOWER(CAST(ns.status AS VARCHAR(20))) NOT IN ('1', 'draft'))
         AND ns.primary_consultant IS NOT NULL
         AND LTRIM(RTRIM(ns.primary_consultant)) <> ''
       ORDER BY COALESCE(ns.discharge_date, ns.admission_date, ns.created_at) DESC, ns.nstemi_id DESC
@@ -245,6 +285,7 @@ async function getPatientById(regPatientId) {
       FROM [hf_registry] h WITH (NOLOCK)
       JOIN [hf_final_clinical_assessment] fa WITH (NOLOCK) ON fa.hf_id = h.hf_id
       WHERE h.reg_patient_id = p.reg_patient_id AND (h.is_deleted = 0 OR h.is_deleted IS NULL)
+        AND (h.status IS NULL OR LOWER(h.status) <> 'draft')
         AND (fa.death_hospital IN ('Yes','1') OR fa.death_home IN ('Yes','1') OR fa.mace_death IN ('Yes','1') OR fa.death_date IS NOT NULL)
       ORDER BY h.hf_id DESC
     ) deceased_hf
@@ -257,6 +298,7 @@ async function getPatientById(regPatientId) {
       FROM [stemi_registry] s WITH (NOLOCK)
       JOIN [stemi_outcomes] o WITH (NOLOCK) ON o.stemi_id = s.stemi_id
       WHERE s.reg_patient_id = p.reg_patient_id AND (s.is_deleted = 0 OR s.is_deleted IS NULL)
+        AND (s.status IS NULL OR LOWER(CAST(s.status AS VARCHAR(20))) NOT IN ('1', 'draft'))
         AND o.death IN ('Yes','1')
       ORDER BY s.stemi_id DESC
     ) deceased_stemi
@@ -269,20 +311,11 @@ async function getPatientById(regPatientId) {
       FROM [nstemi_registry] ns WITH (NOLOCK)
       JOIN [nstemi_outcomes] o WITH (NOLOCK) ON o.nstemi_id = ns.nstemi_id
       WHERE ns.reg_patient_id = p.reg_patient_id AND (ns.is_deleted = 0 OR ns.is_deleted IS NULL)
+        AND (ns.status IS NULL OR LOWER(CAST(ns.status AS VARCHAR(20))) NOT IN ('1', 'draft'))
         AND o.death IN ('Yes','1')
       ORDER BY ns.nstemi_id DESC
     ) deceased_nstemi
-    OUTER APPLY (
-      SELECT TOP 1
-        1 AS is_deceased,
-        'Heart Failure Follow-Up' AS deceased_registry,
-        CONCAT('HF-FU-', fu.followup_record_id) AS deceased_record_id,
-        fu.date_of_death
-      FROM [hf_followup_records] fu WITH (NOLOCK)
-      WHERE fu.reg_patient_id = p.reg_patient_id
-        AND (fu.event_death IN ('Yes','1') OR fu.health_status = 'Deceased' OR fu.date_of_death IS NOT NULL)
-      ORDER BY fu.followup_record_id DESC
-    ) deceased_fu
+    ${deceasedFuApply}
     WHERE p.[reg_patient_id] = @regPatientId;
   `;
   const result = await db.query(query, { regPatientId });
@@ -296,11 +329,11 @@ async function updatePatient(regPatientId, patientData) {
   request.input('regPatientId', db.sql.Int, regPatientId);
   request.input('mr_no', db.sql.VarChar(10), patientData.mr_no || null);
   request.input('ip_no', db.sql.VarChar(10), patientData.ip_no || null);
-  request.input('patient_name', db.sql.VarChar(150), patientData.patient_name);
+  request.input('patient_name', db.sql.NVarChar(150), patientData.patient_name);
   request.input('date_of_birth', db.sql.Date, patientData.date_of_birth);
   request.input('gender', db.sql.NVarChar(6), patientData.gender || 'Unknown');
   request.input('blood_group', db.sql.NVarChar(7), patientData.blood_group || 'Unknown');
-  request.input('insurance_mode', db.sql.NVarChar(24), patientData.insurance_mode || 'Unknown');
+  request.input('insurance_mode', db.sql.NVarChar(24), patientData.insurance_mode || null);
   request.input('phone_no', db.sql.VarChar(15), patientData.phone_no || null);
   request.input('secondary_contact_phone', db.sql.VarChar(20), patientData.secondary_contact_phone || null);
   request.input('email', db.sql.VarChar(100), patientData.email || null);
@@ -325,18 +358,19 @@ async function updatePatient(regPatientId, patientData) {
   request.input('national_id_type', db.sql.VarChar(20), patientData.national_id_type || null);
   request.input('aadhaar_number', db.sql.VarChar(20), patientData.aadhaar_number || null);
   request.input('abha_address', db.sql.VarChar(100), patientData.abha_address || null);
-  request.input('patient_status', db.sql.VarChar(20), patientData.patient_status || 'ACTIVE');
+  request.input('patient_status', db.sql.VarChar(20), patientData.patient_status || null);
   request.input('date_of_death', db.sql.Date, patientData.date_of_death || null);
   request.input('merged_into_patient_id', db.sql.Int, patientData.merged_into_patient_id || null);
 
   return request.query(`
     UPDATE [patient_demographics]
     SET [mr_no] = COALESCE(@mr_no, [mr_no]),
+        [ip_no] = COALESCE(@ip_no, [ip_no]),
         [patient_name] = @patient_name,
         [date_of_birth] = @date_of_birth,
         [gender] = @gender,
         [blood_group] = @blood_group,
-        [insurance_mode] = @insurance_mode,
+        [insurance_mode] = COALESCE(NULLIF(@insurance_mode, ''), [insurance_mode]),
         [phone_no] = @phone_no,
         [secondary_contact_phone] = @secondary_contact_phone,
         [email] = @email,
@@ -362,8 +396,8 @@ async function updatePatient(regPatientId, patientData) {
         [aadhaar_number] = @aadhaar_number,
         [abha_address] = @abha_address,
         [patient_status] = COALESCE(@patient_status, [patient_status]),
-        [date_of_death] = @date_of_death,
-        [merged_into_patient_id] = @merged_into_patient_id,
+        [date_of_death] = COALESCE(@date_of_death, [date_of_death]),
+        [merged_into_patient_id] = COALESCE(@merged_into_patient_id, [merged_into_patient_id]),
         [updated_at] = GETDATE()
     WHERE [reg_patient_id] = @regPatientId;
   `);
@@ -376,9 +410,9 @@ async function deletePatient(regPatientId) {
 async function getPatientCounts(regPatientId) {
   const result = await db.query(`
     SELECT
-      (SELECT COUNT(*) FROM [hf_registry] WHERE [reg_patient_id] = @regPatientId) AS hfCount,
-      (SELECT COUNT(*) FROM [stemi_registry] WHERE [reg_patient_id] = @regPatientId) AS stemiCount,
-      (SELECT COUNT(*) FROM [nstemi_registry] WHERE [reg_patient_id] = @regPatientId) AS nstemiCount,
+      (SELECT COUNT(*) FROM [hf_registry] WHERE [reg_patient_id] = @regPatientId AND ([is_deleted] = 0 OR [is_deleted] IS NULL)) AS hfCount,
+      (SELECT COUNT(*) FROM [stemi_registry] WHERE [reg_patient_id] = @regPatientId AND ([is_deleted] = 0 OR [is_deleted] IS NULL) AND ([status] IS NULL OR [status] != 1)) AS stemiCount,
+      (SELECT COUNT(*) FROM [nstemi_registry] WHERE [reg_patient_id] = @regPatientId AND ([is_deleted] = 0 OR [is_deleted] IS NULL) AND ([status] IS NULL OR [status] != 1)) AS nstemiCount,
       (SELECT COUNT(*) FROM [cabg_registry] WHERE [reg_patient_id] = @regPatientId) AS cabgCount;
   `, { regPatientId });
   return result.recordset[0];
@@ -388,9 +422,9 @@ async function getAllPatientCounts() {
   const result = await db.query(`
     SELECT 
       pd.[reg_patient_id] AS patientId,
-      (SELECT COUNT(1) FROM [hf_registry] WITH (NOLOCK) WHERE [reg_patient_id] = pd.[reg_patient_id]) AS hfCount,
-      (SELECT COUNT(1) FROM [stemi_registry] WITH (NOLOCK) WHERE [reg_patient_id] = pd.[reg_patient_id]) AS stemiCount,
-      (SELECT COUNT(1) FROM [nstemi_registry] WITH (NOLOCK) WHERE [reg_patient_id] = pd.[reg_patient_id]) AS nstemiCount,
+      (SELECT COUNT(1) FROM [hf_registry] WITH (NOLOCK) WHERE [reg_patient_id] = pd.[reg_patient_id] AND ([is_deleted] = 0 OR [is_deleted] IS NULL)) AS hfCount,
+      (SELECT COUNT(1) FROM [stemi_registry] WITH (NOLOCK) WHERE [reg_patient_id] = pd.[reg_patient_id] AND ([is_deleted] = 0 OR [is_deleted] IS NULL) AND ([status] IS NULL OR [status] != 1)) AS stemiCount,
+      (SELECT COUNT(1) FROM [nstemi_registry] WITH (NOLOCK) WHERE [reg_patient_id] = pd.[reg_patient_id] AND ([is_deleted] = 0 OR [is_deleted] IS NULL) AND ([status] IS NULL OR [status] != 1)) AS nstemiCount,
       (SELECT COUNT(1) FROM [cabg_registry] WITH (NOLOCK) WHERE [reg_patient_id] = pd.[reg_patient_id]) AS cabgCount
     FROM [patient_demographics] pd WITH (NOLOCK);
   `);

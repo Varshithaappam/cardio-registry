@@ -2,7 +2,7 @@
 const bcrypt = require('bcryptjs');
 
 // Read the plain text password passed from the command line argument
-const plainPassword = 'Komal@2026';
+const plainPassword = process.argv[2];
 
 if (!plainPassword) {
   console.log('\n❌ Error: Please provide a password as an argument.');
@@ -16,7 +16,6 @@ async function createHash() {
     const hashedPassword = await bcrypt.hash(plainPassword, saltRounds);
 
     console.log('\n==================================================');
-    console.log(`🔑 Original Password : ${plainPassword}`);
     console.log(`🔐 Hashed Password   : ${hashedPassword}`);
     console.log('==================================================');
     console.log('\n📋 SQL Query Template:\n');

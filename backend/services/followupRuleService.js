@@ -306,7 +306,31 @@ async function updateRulesConfig(scopeInput, payload, updatedBy = 'System Admin'
         WHERE registry_scope = @scope;
       `);
 
-    const ruleId = ruleRes.recordset?.[0]?.rule_id;
+    let ruleId = ruleRes.recordset?.[0]?.rule_id;
+    if (!ruleId) {
+      const insertRuleRes = await transaction.request()
+        .input('scope', db.sql.NVarChar(20), scope)
+        .input('freqMonths', db.sql.Int, freqMonths)
+        .input('graceMonths', db.sql.Int, graceMonths)
+        .input('maxAttempts', db.sql.Int, maxAttempts)
+        .input('minDays', db.sql.Int, minDays)
+        .input('ltfuDays', db.sql.Int, ltfuDays)
+        .input('updatedBy', db.sql.NVarChar(100), String(updatedBy || 'Admin').slice(0, 100))
+        .query(`
+          INSERT INTO dbo.followup_rules (
+            registry_scope, frequency_months, grace_months,
+            max_not_answered_attempts, min_days_between_attempts, ltfu_days,
+            updated_by, updated_at
+          )
+          OUTPUT INSERTED.rule_id
+          VALUES (
+            @scope, @freqMonths, @graceMonths,
+            @maxAttempts, @minDays, @ltfuDays,
+            @updatedBy, GETDATE()
+          );
+        `);
+      ruleId = insertRuleRes.recordset?.[0]?.rule_id;
+    }
     if (scope === 'ACS' && ruleId && validatedMilestones.length > 0) {
       await transaction.request()
         .input('ruleId', db.sql.Int, ruleId)
@@ -361,6 +385,80 @@ async function supersedeOpenTasksForRegistry(executor, regPatientId, sourceRegis
     WHERE reg_patient_id = @pid
       AND source_registry LIKE @pattern
       ${excludeClause}
+      AND status NOT IN (
+        'Completed', 'Protocol Completed', 'Deceased',
+        'Superseded by new encounter', 'Superseded by new assessment', 'Superseded by new admission',
+        'No Follow-Up Needed', 'Lost to Follow-Up', 'Missed (Max Attempts)'
+      );
+  `, params);
+}
+
+/**
+ * Close all open follow-up tasks across ALL registries (HF, STEMI, NSTEMI)
+ * when a patient is marked deceased.
+ */
+async function closeTasksOnPatientDeceased(executor, regPatientId, statusLabel = 'Deceased') {
+  const pid = parseInt(regPatientId, 10);
+  if (!pid || isNaN(pid)) return;
+  await runQuery(executor, `
+    UPDATE dbo.patient_followup_tasks
+    SET status = @statusLabel,
+        updated_at = GETDATE()
+    WHERE reg_patient_id = @pid
+      AND status NOT IN (
+        'Completed', 'Protocol Completed', 'Deceased',
+        'Superseded by new encounter', 'Superseded by new assessment', 'Superseded by new admission',
+        'No Follow-Up Needed', 'Lost to Follow-Up', 'Missed (Max Attempts)'
+      );
+  `, { pid, statusLabel });
+}
+
+async function restoreTasksOnUndelete(executor, regPatientId, sourceRegistry, sourceRecordId) {
+  const pid = parseInt(regPatientId, 10);
+  const srcRecId = parseInt(sourceRecordId, 10);
+  if (!pid || isNaN(pid) || !srcRecId || isNaN(srcRecId)) return;
+  const { pattern, excludePattern } = getRegistryLikePattern(sourceRegistry);
+  const params = { pid, pattern, srcRecId };
+  let excludeClause = '';
+  if (excludePattern) {
+    params.excludePattern = excludePattern;
+    excludeClause = ' AND source_registry NOT LIKE @excludePattern';
+  }
+  await runQuery(executor, `
+    UPDATE dbo.patient_followup_tasks
+    SET status = CASE
+          WHEN target_date IS NOT NULL AND target_date < CAST(GETDATE() AS DATE) THEN 'Missed / Overdue'
+          WHEN visit_no IS NOT NULL AND visit_no > 1 THEN 'Scheduled'
+          ELSE 'Required'
+        END,
+        updated_at = GETDATE()
+    WHERE reg_patient_id = @pid
+      AND source_registry LIKE @pattern
+      ${excludeClause}
+      AND source_record_id = @srcRecId
+      AND status LIKE 'Superseded by soft-deletion%';
+  `, params);
+}
+
+async function supersedeRecordTasksOnRevertToDraft(executor, regPatientId, sourceRegistry, sourceRecordId) {
+  const pid = parseInt(regPatientId, 10);
+  const srcRecId = parseInt(sourceRecordId, 10);
+  if (!pid || isNaN(pid) || !srcRecId || isNaN(srcRecId)) return;
+  const { pattern, excludePattern } = getRegistryLikePattern(sourceRegistry);
+  const params = { pid, pattern, srcRecId };
+  let excludeClause = '';
+  if (excludePattern) {
+    params.excludePattern = excludePattern;
+    excludeClause = ' AND source_registry NOT LIKE @excludePattern';
+  }
+  await runQuery(executor, `
+    UPDATE dbo.patient_followup_tasks
+    SET status = 'Superseded by revert to draft',
+        updated_at = GETDATE()
+    WHERE reg_patient_id = @pid
+      AND source_registry LIKE @pattern
+      ${excludeClause}
+      AND source_record_id = @srcRecId
       AND status NOT IN (
         'Completed', 'Protocol Completed', 'Deceased',
         'Superseded by new encounter', 'Superseded by new assessment', 'Superseded by new admission',
@@ -774,6 +872,7 @@ async function processOutreachAndAdvance({
   // -----------------------------------------------------------------
   // Branch B: ANSWERED — Resolve Current Cycle & Unlock Next Cycle
   // -----------------------------------------------------------------
+  const wasAlreadyCompleted = String(task.status || '').toLowerCase() === 'completed';
   const isKeepingOpen = ['Pending', 'Pending Nurse Outreach', 'In Progress'].includes(rawFormStatus);
   const completedStatus = isKeepingOpen ? rawFormStatus : 'Completed';
   const anchorIso = toIsoDate(task.schedule_anchor_date) || toIsoDate(task.target_date) || callIso;
@@ -799,7 +898,7 @@ async function processOutreachAndAdvance({
     `);
 
   let nextCreatedOrActivated = null;
-  if (!isKeepingOpen) {
+  if (!isKeepingOpen && !wasAlreadyCompleted) {
     nextCreatedOrActivated = await advanceToNextCycle({
       transaction,
       task,
@@ -960,6 +1059,9 @@ module.exports = {
   evaluateLostToFollowUp,
   processOutreachAndAdvance,
   supersedeOpenTasksForRegistry,
+  closeTasksOnPatientDeceased,
+  restoreTasksOnUndelete,
+  supersedeRecordTasksOnRevertToDraft,
   toIsoDate,
   toYYYYMM,
   getTodayIso,

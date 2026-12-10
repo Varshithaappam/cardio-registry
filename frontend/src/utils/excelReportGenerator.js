@@ -326,25 +326,25 @@ export function buildSheet1(workbook, patients, sheet1Data = null, wsSheet1 = nu
     cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
     cell.border = BORDER_THIN;
   });
-  const uhidPatients = (patients || []).filter(p => p.uhid && String(p.uhid).trim() !== '');
+  const uhidPatients = patients || [];
 
   uhidPatients.forEach((p, idx) => {
     const ipVal = p.visitId || p.ipNo || '';
     const rowValues = [
       idx + 1,
-      p.uhid || '',
+      p.uhid || (p.regPatientId ? `PAT-${p.regPatientId}` : ''),
       ipVal,
       ipVal,
-      p.hfRegistryNo || (p.hfId ? `HF${String(p.hfId).padStart(5, '0')}` : ''),
+      p.hfRegistryNo || ((p.hfId || p.hf_id) ? `HF${String(p.hfId || p.hf_id).padStart(5, '0')}` : ''),
       p.pincode || '',
       p.name || '',
-      p.age || '',
+      p.age ?? '',
       p.gender || '',
       p.phoneNo || '',
       p.secondaryContactPhone || p.secondary_contact_phone || p.caregiverPhone || '',
       p.insuranceMode || '',
       p.caregiverName || '',
-      p.consultantName || p.primaryConsultant || p.primary_consultant || p.treatingCardiologist || 'Dr. K. Sridhar',
+      p.consultantName || p.primaryConsultant || p.primary_consultant || p.treatingCardiologist || '',
       p.treatingCardiologist || '',
       p.admissionDate || p.visitDate || '',
       p.dischargeDate || '',
@@ -373,10 +373,10 @@ export function buildSheet1(workbook, patients, sheet1Data = null, wsSheet1 = nu
       '',
       '',
       p.hfType || '',
-      '',
-      '',
-      '',
-      '',
+      p.comorbidities?.[0] || (p.diabetes ? 'Diabetes mellitus' : ''),
+      p.comorbidities?.[1] || (p.hypertension ? 'Hypertension' : ''),
+      p.comorbidities?.[2] || (p.renalFailure ? 'Renal failure / CKD' : ''),
+      p.comorbidities?.[3] || '',
       '',
       '',
       p.functionalStatus || '',
@@ -407,27 +407,27 @@ export function buildSheet1(workbook, patients, sheet1Data = null, wsSheet1 = nu
       p.prescribedDrugsSummary || '',
       p.prescribedDrugsSummary || '',
       p.prescribedDrugsSummary || '',
-      p.pillarEvaluations?.betaBlocker?.prescribed ? 1 : 0,
-      p.pillarEvaluations?.aceInhibitor?.prescribed ? 1 : 0,
-      p.pillarEvaluations?.arb?.prescribed ? 1 : 0,
-      p.pillarEvaluations?.arni?.prescribed ? 1 : 0,
-      p.pillarEvaluations?.mra?.prescribed ? 1 : 0,
-      p.pillarEvaluations?.sglt2Inhibitor?.prescribed ? 1 : 0,
+      p.betaBlocker ? 1 : (p.pillarEvaluations?.betaBlocker?.prescribed ? 1 : 0),
+      p.aceInhibitor ? 1 : 0,
+      p.arb ? 1 : 0,
+      p.arni ? 1 : 0,
+      p.mra ? 1 : (p.pillarEvaluations?.mra?.prescribed ? 1 : 0),
+      p.sglt2Inhibitor ? 1 : (p.pillarEvaluations?.sglt2Inhibitor?.prescribed ? 1 : 0),
       p.prescribedDrugsCount != null ? p.prescribedDrugsCount : 0,
-      p.pillarEvaluations?.betaBlocker?.contraindication ? 1 : 0,
-      p.pillarEvaluations?.aceInhibitor?.contraindication ? 1 : 0,
-      p.pillarEvaluations?.arb?.contraindication ? 1 : 0,
-      p.pillarEvaluations?.arni?.contraindication ? 1 : 0,
-      p.pillarEvaluations?.mra?.contraindication ? 1 : 0,
-      p.pillarEvaluations?.sglt2Inhibitor?.contraindication ? 1 : 0,
+      p.contraBetaBlocker ? 1 : (p.pillarEvaluations?.betaBlocker?.contraindication ? 1 : 0),
+      p.contraAceInhibitor ? 1 : 0,
+      p.contraArb ? 1 : 0,
+      p.contraArni ? 1 : 0,
+      p.contraMra ? 1 : (p.pillarEvaluations?.mra?.contraindication ? 1 : 0),
+      p.contraSglt2Inhibitor ? 1 : (p.pillarEvaluations?.sglt2Inhibitor?.contraindication ? 1 : 0),
       p.pillarEvaluations?.betaBlocker?.isDeviation ? 1 : 0,
-      p.pillarEvaluations?.aceInhibitor?.isDeviation ? 1 : 0,
-      p.pillarEvaluations?.arb?.isDeviation ? 1 : 0,
-      p.pillarEvaluations?.arni?.isDeviation ? 1 : 0,
+      0,
+      0,
+      0,
       p.pillarEvaluations?.mra?.isDeviation ? 1 : 0,
       p.pillarEvaluations?.sglt2Inhibitor?.isDeviation ? 1 : 0,
       p.deviationsCount != null ? p.deviationsCount : 0,
-      6,
+      4,
       p.adherencePercent != null ? p.adherencePercent / 100 : 0
     ];
 
@@ -449,9 +449,13 @@ export function buildSheet1(workbook, patients, sheet1Data = null, wsSheet1 = nu
     dataRow.getCell(94).value = { formula: `IF(CC${r}=CJ${r},1,0)`, result: rowValues[93] };
     dataRow.getCell(95).value = { formula: `IF(CD${r}=CK${r},1,0)`, result: rowValues[94] };
 
-    dataRow.getCell(96).value = { formula: `SUM(CL${r}:CQ${r})`, result: rowValues[95] };
-    dataRow.getCell(97).value = 6;
-    dataRow.getCell(98).value = { formula: `(CS${r}-CR${r})/CS${r}`, result: rowValues[97] };
+    dataRow.getCell(83).value = { formula: `BY${r}+IF(OR(BZ${r}=1,CA${r}=1,CB${r}=1),1,0)+CC${r}+CD${r}`, result: rowValues[82] };
+    dataRow.getCell(96).value = {
+      formula: `CL${r}+CP${r}+CQ${r}+IF(OR(BZ${r}=1,CA${r}=1,CB${r}=1)=OR(AND(BZ${r}=1,CG${r}=1),AND(CA${r}=1,CH${r}=1),AND(CB${r}=1,CI${r}=1),AND(BZ${r}=0,CA${r}=0,CB${r}=0,CG${r}=1,CH${r}=1,CI${r}=1)),1,0)`,
+      result: rowValues[95]
+    };
+    dataRow.getCell(97).value = 4;
+    dataRow.getCell(98).value = { formula: `IF(CS${r}>0,(CS${r}-CR${r})/CS${r},0)`, result: rowValues[97] };
 
     dataRow.eachCell((cell, colNum) => {
       cell.border = BORDER_THIN;
@@ -478,21 +482,6 @@ export function buildSheet1(workbook, patients, sheet1Data = null, wsSheet1 = nu
 }
 
 /**
- * Build Notes Sheet
- */
-function buildNotesSheet(workbook) {
-  const ws = workbook.addWorksheet('Notes');
-  ws.addRow([]);
-  const r2 = ws.addRow(['the renal flag is the main driver (109 patients) because "AKI"/"CKD"/"Renal failure" appear widely']);
-  r2.getCell(1).font = { name: 'Calibri', size: 11, italic: true };
-  const r3 = ws.addRow(['GDMT guideline adherence is calculated across 6 pillars: Beta blocker, ACEi, ARB, ARNI, MRA, and SGLT2i.']);
-  r3.getCell(1).font = { name: 'Calibri', size: 11 };
-  const r4 = ws.addRow(['Adherence % = ((6 - Total Clinical Deviations) / 6) * 100%.']);
-  r4.getCell(1).font = { name: 'Calibri', size: 11, bold: true };
-  autoFitColumns(ws, 30, 80);
-}
-
-/**
  * Build GDMT Summary Sheet matching HF_GDMT_160926_updated_as_per_calculations.xlsx format
  */
 function buildGdmtSummarySheet(workbook, analytics, patients, wsSummary = null) {
@@ -501,17 +490,15 @@ function buildGdmtSummarySheet(workbook, analytics, patients, wsSummary = null) 
 
   const categories = [
     { name: 'Beta blocker', key: 'betaBlocker' },
-    { name: 'ACE inhibitor', key: 'aceInhibitor' },
-    { name: 'ARB', key: 'arb' },
-    { name: 'ARNI', key: 'arni' },
+    { name: 'RAASi (ACEi / ARB / ARNI)', key: 'raasi' },
     { name: 'MRA', key: 'mra' },
     { name: 'SGLT2 inhibitor', key: 'sglt2Inhibitor' }
   ];
 
-  // Table 1 (Rows 1-7): GDMT Category
+  // Table 1 (Rows 1-5): 4-Pillar GDMT Category
   const r1 = ws.getRow(1);
   r1.values = [
-    'GDMT Category',
+    'GDMT Pillar',
     'Number of Patients Received',
     'Total Patients',
     'Proportional Decimal Value',
@@ -538,15 +525,15 @@ function buildGdmtSummarySheet(workbook, analytics, patients, wsSummary = null) 
     });
   });
 
-  // Table 2 (Rows 10-17): Number of GDMT Drugs Taken
+  // Table 2 (Rows 10-15): Number of GDMT Pillars Taken (0 to 4)
   const r10 = ws.getRow(10);
-  r10.values = ['Number of GDMT Drugs Taken', 'Number of Patients'];
+  r10.values = ['Number of GDMT Pillars Taken', 'Number of Patients'];
   r10.eachCell(cell => {
     cell.font = REF_FONT_BOLD;
     cell.border = BORDER_THIN;
   });
 
-  for (let drugs = 0; drugs <= 6; drugs++) {
+  for (let drugs = 0; drugs <= 4; drugs++) {
     const rowNum = 11 + drugs;
     const count = patients.filter(p => (p.prescribedDrugsCount || 0) === drugs).length;
     const row = ws.getRow(rowNum);
@@ -564,30 +551,26 @@ function buildGdmtSummarySheet(workbook, analytics, patients, wsSummary = null) 
 
   const r22 = ws.getRow(22);
   r22.getCell(4).value = 'Beta blocker'; r22.getCell(5).value = 1;
-  r22.getCell(7).value = 'ACE inhibitor'; r22.getCell(8).value = 1;
-  r22.getCell(10).value = 'ARB'; r22.getCell(11).value = 1;
-  r22.getCell(13).value = 'ARNI'; r22.getCell(14).value = 1;
-  r22.getCell(16).value = 'MRA'; r22.getCell(17).value = 1;
-  r22.getCell(19).value = 'SGLT2 inhibitor'; r22.getCell(20).value = 1;
-  [4, 7, 10, 13, 16, 19].forEach(col => {
+  r22.getCell(7).value = 'RAASi (ACEi/ARB/ARNI)'; r22.getCell(8).value = 1;
+  r22.getCell(10).value = 'MRA'; r22.getCell(11).value = 1;
+  r22.getCell(13).value = 'SGLT2 inhibitor'; r22.getCell(14).value = 1;
+  [4, 7, 10, 13].forEach(col => {
     r22.getCell(col).font = REF_FONT_BOLD;
     r22.getCell(col + 1).font = REF_FONT_REGULAR;
   });
 
   const r24 = ws.getRow(24);
   r24.getCell(1).value = 'Count of UHID(T3)';
-  [4, 7, 10, 13, 16, 19].forEach(col => {
+  [4, 7, 10, 13].forEach(col => {
     r24.getCell(col).value = 'Count of UHID(T3)';
   });
 
   const r25 = ws.getRow(25);
   r25.getCell(1).value = totalCount;
   r25.getCell(4).value = patients.filter(p => p.pillarEvaluations?.betaBlocker?.prescribed).length;
-  r25.getCell(7).value = patients.filter(p => p.pillarEvaluations?.aceInhibitor?.prescribed).length;
-  r25.getCell(10).value = patients.filter(p => p.pillarEvaluations?.arb?.prescribed).length;
-  r25.getCell(13).value = patients.filter(p => p.pillarEvaluations?.arni?.prescribed).length;
-  r25.getCell(16).value = patients.filter(p => p.pillarEvaluations?.mra?.prescribed).length;
-  r25.getCell(19).value = patients.filter(p => p.pillarEvaluations?.sglt2Inhibitor?.prescribed).length;
+  r25.getCell(7).value = patients.filter(p => p.pillarEvaluations?.raasi?.prescribed).length;
+  r25.getCell(10).value = patients.filter(p => p.pillarEvaluations?.mra?.prescribed).length;
+  r25.getCell(13).value = patients.filter(p => p.pillarEvaluations?.sglt2Inhibitor?.prescribed).length;
 
   const r26 = ws.getRow(26);
   r26.getCell(1).value = 'Percentage';
@@ -596,14 +579,12 @@ function buildGdmtSummarySheet(workbook, analytics, patients, wsSummary = null) 
     { col: 4, letter: 'D' },
     { col: 7, letter: 'G' },
     { col: 10, letter: 'J' },
-    { col: 13, letter: 'M' },
-    { col: 16, letter: 'P' },
-    { col: 19, letter: 'S' }
+    { col: 13, letter: 'M' }
   ].forEach(item => {
     const cell = r26.getCell(item.col);
     const countVal = r25.getCell(item.col).value || 0;
     cell.value = {
-      formula: `${item.letter}25/$A$25`,
+      formula: `IF($A$25>0,${item.letter}25/$A$25,0)`,
       result: totalCount > 0 ? countVal / totalCount : 0
     };
     cell.numFmt = '0.0%';
@@ -615,31 +596,27 @@ function buildGdmtSummarySheet(workbook, analytics, patients, wsSummary = null) 
   r30.getCell(1).font = REF_FONT_BOLD;
 
   const r31 = ws.getRow(31);
-  r31.getCell(4).value = 'Deviation for Beta blocker2'; r31.getCell(5).value = 1;
-  r31.getCell(7).value = 'Deviation for ACE inhibitor3'; r31.getCell(8).value = 1;
-  r31.getCell(10).value = 'Deviation for ARB4'; r31.getCell(11).value = 1;
-  r31.getCell(13).value = 'Deviation for ARNI5'; r31.getCell(14).value = 1;
-  r31.getCell(16).value = 'Deviation for MRA6'; r31.getCell(17).value = 1;
-  r31.getCell(19).value = 'Deviation for SGLT2 inhibitor7'; r31.getCell(20).value = 1;
-  [4, 7, 10, 13, 16, 19].forEach(col => {
+  r31.getCell(4).value = 'Deviation for Beta blocker'; r31.getCell(5).value = 1;
+  r31.getCell(7).value = 'Deviation for RAASi'; r31.getCell(8).value = 1;
+  r31.getCell(10).value = 'Deviation for MRA'; r31.getCell(11).value = 1;
+  r31.getCell(13).value = 'Deviation for SGLT2 inhibitor'; r31.getCell(14).value = 1;
+  [4, 7, 10, 13].forEach(col => {
     r31.getCell(col).font = REF_FONT_BOLD;
     r31.getCell(col + 1).font = REF_FONT_REGULAR;
   });
 
   const r33 = ws.getRow(33);
   r33.getCell(1).value = 'Count of UHID(T3)';
-  [4, 7, 10, 13, 16, 19].forEach(col => {
+  [4, 7, 10, 13].forEach(col => {
     r33.getCell(col).value = 'Count of UHID(T3)';
   });
 
   const r34 = ws.getRow(34);
   r34.getCell(1).value = totalCount;
   r34.getCell(4).value = patients.filter(p => p.pillarEvaluations?.betaBlocker?.isDeviation).length;
-  r34.getCell(7).value = patients.filter(p => p.pillarEvaluations?.aceInhibitor?.isDeviation).length;
-  r34.getCell(10).value = patients.filter(p => p.pillarEvaluations?.arb?.isDeviation).length;
-  r34.getCell(13).value = patients.filter(p => p.pillarEvaluations?.arni?.isDeviation).length;
-  r34.getCell(16).value = patients.filter(p => p.pillarEvaluations?.mra?.isDeviation).length;
-  r34.getCell(19).value = patients.filter(p => p.pillarEvaluations?.sglt2Inhibitor?.isDeviation).length;
+  r34.getCell(7).value = patients.filter(p => p.pillarEvaluations?.raasi?.isDeviation).length;
+  r34.getCell(10).value = patients.filter(p => p.pillarEvaluations?.mra?.isDeviation).length;
+  r34.getCell(13).value = patients.filter(p => p.pillarEvaluations?.sglt2Inhibitor?.isDeviation).length;
 
   const r35 = ws.getRow(35);
   r35.getCell(1).value = 'Percentage';
@@ -648,20 +625,18 @@ function buildGdmtSummarySheet(workbook, analytics, patients, wsSummary = null) 
     { col: 4, letter: 'D' },
     { col: 7, letter: 'G' },
     { col: 10, letter: 'J' },
-    { col: 13, letter: 'M' },
-    { col: 16, letter: 'P' },
-    { col: 19, letter: 'S' }
+    { col: 13, letter: 'M' }
   ].forEach(item => {
     const cell = r35.getCell(item.col);
     const devVal = r34.getCell(item.col).value || 0;
     cell.value = {
-      formula: `${item.letter}34/$A$25`,
+      formula: `IF($A$34>0,${item.letter}34/$A$34,0)`,
       result: totalCount > 0 ? devVal / totalCount : 0
     };
     cell.numFmt = '0.0%';
   });
 
-  // Table 5 (Rows 37-46): % adherence to GDMT distribution
+  // Table 5 (Rows 37-44): % adherence to GDMT distribution (4 pillars)
   const r37 = ws.getRow(37);
   r37.getCell(1).value = '% adherence to GDMT distribution';
   r37.getCell(1).font = REF_FONT_BOLD;
@@ -678,13 +653,11 @@ function buildGdmtSummarySheet(workbook, analytics, patients, wsSummary = null) 
   });
 
   const adhRows = [
-    { dev: 6, formula: '1-6/6', pct: 0 },
-    { dev: 5, formula: '1-5/6', pct: 1 / 6 },
-    { dev: 4, formula: '1-4/6', pct: 2 / 6 },
-    { dev: 3, formula: '1-3/6', pct: 3 / 6 },
-    { dev: 2, formula: '1-2/6', pct: 4 / 6 },
-    { dev: 1, formula: '1-1/6', pct: 5 / 6 },
-    { dev: 0, formula: '1-0/6', pct: 1 }
+    { dev: 4, formula: '1-4/4', pct: 0 },
+    { dev: 3, formula: '1-3/4', pct: 0.25 },
+    { dev: 2, formula: '1-2/4', pct: 0.5 },
+    { dev: 1, formula: '1-1/4', pct: 0.75 },
+    { dev: 0, formula: '1-0/4', pct: 1 }
   ];
 
   adhRows.forEach((item, idx) => {
@@ -701,31 +674,30 @@ function buildGdmtSummarySheet(workbook, analytics, patients, wsSummary = null) 
     });
   });
 
-  const r46 = ws.getRow(46);
-  r46.getCell(1).value = 'Total';
-  r46.getCell(1).font = REF_FONT_BOLD;
-  r46.getCell(1).border = BORDER_THIN;
-  r46.getCell(2).border = BORDER_THIN;
-  r46.getCell(3).value = { formula: 'SUM(C39:C45)', result: totalCount };
-  r46.getCell(3).font = REF_FONT_BOLD;
-  r46.getCell(3).border = BORDER_THIN;
+  const r44 = ws.getRow(44);
+  r44.getCell(1).value = 'Total';
+  r44.getCell(1).font = REF_FONT_BOLD;
+  r44.getCell(1).border = BORDER_THIN;
+  r44.getCell(2).border = BORDER_THIN;
+  r44.getCell(3).value = { formula: 'SUM(C39:C43)', result: totalCount };
+  r44.getCell(3).font = REF_FONT_BOLD;
+  r44.getCell(3).border = BORDER_THIN;
 
-  // Table 6 (Rows 60-64): Number of GDMT Drugs Taken (pivot format)
+  // Table 6 (Rows 60-64): Number of GDMT Pillars Taken (0 to 4 pillars, pivot format)
   const r60 = ws.getRow(60);
-  r60.getCell(4).value = 'Number of GDMT Drugs Taken'; r60.getCell(5).value = 0;
-  r60.getCell(7).value = 'Number of GDMT Drugs Taken'; r60.getCell(8).value = 1;
-  r60.getCell(10).value = 'Number of GDMT Drugs Taken'; r60.getCell(11).value = 2;
-  r60.getCell(13).value = 'Number of GDMT Drugs Taken'; r60.getCell(14).value = 3;
-  r60.getCell(16).value = 'Number of GDMT Drugs Taken'; r60.getCell(17).value = 4;
-  r60.getCell(19).value = 'Number of GDMT Drugs Taken'; r60.getCell(20).value = 5;
-  [4, 7, 10, 13, 16, 19].forEach(col => {
+  r60.getCell(4).value = 'Number of GDMT Pillars Taken'; r60.getCell(5).value = 0;
+  r60.getCell(7).value = 'Number of GDMT Pillars Taken'; r60.getCell(8).value = 1;
+  r60.getCell(10).value = 'Number of GDMT Pillars Taken'; r60.getCell(11).value = 2;
+  r60.getCell(13).value = 'Number of GDMT Pillars Taken'; r60.getCell(14).value = 3;
+  r60.getCell(16).value = 'Number of GDMT Pillars Taken'; r60.getCell(17).value = 4;
+  [4, 7, 10, 13, 16].forEach(col => {
     r60.getCell(col).font = REF_FONT_BOLD;
     r60.getCell(col + 1).font = REF_FONT_REGULAR;
   });
 
   const r62 = ws.getRow(62);
   r62.getCell(1).value = 'Count of UHID(T3)';
-  [4, 7, 10, 13, 16, 19].forEach(col => {
+  [4, 7, 10, 13, 16].forEach(col => {
     r62.getCell(col).value = 'Count of UHID(T3)';
   });
 
@@ -735,8 +707,7 @@ function buildGdmtSummarySheet(workbook, analytics, patients, wsSummary = null) 
   r63.getCell(7).value = patients.filter(p => (p.prescribedDrugsCount || 0) === 1).length;
   r63.getCell(10).value = patients.filter(p => (p.prescribedDrugsCount || 0) === 2).length;
   r63.getCell(13).value = patients.filter(p => (p.prescribedDrugsCount || 0) === 3).length;
-  r63.getCell(16).value = patients.filter(p => (p.prescribedDrugsCount || 0) === 4).length;
-  r63.getCell(19).value = patients.filter(p => (p.prescribedDrugsCount || 0) >= 5).length;
+  r63.getCell(16).value = patients.filter(p => (p.prescribedDrugsCount || 0) >= 4).length;
 
   const r64 = ws.getRow(64);
   r64.getCell(1).value = 'Percentage';
@@ -746,8 +717,7 @@ function buildGdmtSummarySheet(workbook, analytics, patients, wsSummary = null) 
     { col: 7, letter: 'G' },
     { col: 10, letter: 'J' },
     { col: 13, letter: 'M' },
-    { col: 16, letter: 'P' },
-    { col: 19, letter: 'S' }
+    { col: 16, letter: 'P' }
   ].forEach(item => {
     const cell = r64.getCell(item.col);
     const countVal = r63.getCell(item.col).value || 0;
@@ -762,7 +732,8 @@ function buildGdmtSummarySheet(workbook, analytics, patients, wsSummary = null) 
     { width: 28 }, { width: 14 }, { width: 14 }, { width: 28 }, { width: 8 },
     { width: 4 }, { width: 28 }, { width: 8 }, { width: 4 }, { width: 28 },
     { width: 8 }, { width: 4 }, { width: 28 }, { width: 8 }, { width: 4 },
-    { width: 28 }, { width: 8 }, { width: 4 }, { width: 28 }, { width: 8 }
+    { width: 28 }, { width: 8 }, { width: 4 }, { width: 28 }, { width: 8 },
+    { width: 4 }, { width: 28 }, { width: 8 }
   ];
 }
 
@@ -977,7 +948,7 @@ function buildCiFlagsSheet(workbook, patients, wsFlags = null, sheet1Rows = null
 /**
  * Synchronize Sheet1 Contraindications, Deviations and Adherence columns with exact CI Flags matrix
  */
-function syncSheet1Calculations(wsSheet1, sheet1Rows, ciFlagsRows) {
+export function syncSheet1Calculations(wsSheet1, sheet1Rows, ciFlagsRows) {
   if (!wsSheet1 || !sheet1Rows || !ciFlagsRows) return;
 
   sheet1Rows.forEach((s1, idx) => {
@@ -999,18 +970,28 @@ function syncSheet1Calculations(wsSheet1, sheet1Rows, ciFlagsRows) {
     const rxArni = Number(s1[79]) || 0;
     const rxMra = Number(s1[80]) || 0;
     const rxSglt2 = Number(s1[81]) || 0;
+    const rxRaasi = (rxAce || rxArb || rxArni) ? 1 : 0;
+    const ciRaasi = (
+      (rxAce && ciAce) ||
+      (rxArb && ciArb) ||
+      (rxArni && ciArni) ||
+      (!rxRaasi && ciAce && ciArb && ciArni)
+    ) ? 1 : 0;
 
     const devBB = (rxBB === ciBB) ? 1 : 0;
     const devAce = (rxAce === ciAce) ? 1 : 0;
     const devArb = (rxArb === ciArb) ? 1 : 0;
     const devArni = (rxArni === ciArni) ? 1 : 0;
+    const devRaasi = (rxRaasi === ciRaasi) ? 1 : 0;
     const devMra = (rxMra === ciMra) ? 1 : 0;
     const devSglt2 = (rxSglt2 === ciSglt2) ? 1 : 0;
 
-    const totalDev = devBB + devAce + devArb + devArni + devMra + devSglt2;
-    const adherence = (6 - totalDev) / 6;
+    const prescribed4Pillar = rxBB + rxRaasi + rxMra + rxSglt2;
+    const totalDev = devBB + devRaasi + devMra + devSglt2;
+    const adherence = (4 - totalDev) / 4;
 
     // Update in-memory array
+    s1[82] = prescribed4Pillar;
     s1[83] = ciBB;
     s1[84] = ciAce;
     s1[85] = ciArb;
@@ -1024,11 +1005,12 @@ function syncSheet1Calculations(wsSheet1, sheet1Rows, ciFlagsRows) {
     s1[93] = devMra;
     s1[94] = devSglt2;
     s1[95] = totalDev;
-    s1[96] = 6;
+    s1[96] = 4;
     s1[97] = adherence;
 
     // Update Sheet1 worksheet cells
     const s1Row = wsSheet1.getRow(r);
+    s1Row.getCell(83).value = { formula: `BY${r}+IF(OR(BZ${r}=1,CA${r}=1,CB${r}=1),1,0)+CC${r}+CD${r}`, result: prescribed4Pillar };
     s1Row.getCell(84).value = { formula: `IF(OR('CI Flags'!H${r}=1,'CI Flags'!I${r}=1,'CI Flags'!K${r}=1,'CI Flags'!L${r}=1,'CI Flags'!P${r}=1),1,0)`, result: ciBB };
     s1Row.getCell(85).value = { formula: `IF(OR('CI Flags'!I${r}=1,'CI Flags'!M${r}=1,'CI Flags'!O${r}=1),1,0)`, result: ciAce };
     s1Row.getCell(86).value = { formula: `IF(OR('CI Flags'!I${r}=1,'CI Flags'!M${r}=1,'CI Flags'!O${r}=1),1,0)`, result: ciArb };
@@ -1043,106 +1025,14 @@ function syncSheet1Calculations(wsSheet1, sheet1Rows, ciFlagsRows) {
     s1Row.getCell(94).value = { formula: `IF(CC${r}=CJ${r},1,0)`, result: devMra };
     s1Row.getCell(95).value = { formula: `IF(CD${r}=CK${r},1,0)`, result: devSglt2 };
 
-    s1Row.getCell(96).value = { formula: `SUM(CL${r}:CQ${r})`, result: totalDev };
-    s1Row.getCell(97).value = 6;
+    s1Row.getCell(96).value = {
+      formula: `CL${r}+CP${r}+CQ${r}+IF(OR(BZ${r}=1,CA${r}=1,CB${r}=1)=OR(AND(BZ${r}=1,CG${r}=1),AND(CA${r}=1,CH${r}=1),AND(CB${r}=1,CI${r}=1),AND(BZ${r}=0,CA${r}=0,CB${r}=0,CG${r}=1,CH${r}=1,CI${r}=1)),1,0)`,
+      result: totalDev
+    };
+    s1Row.getCell(97).value = 4;
     s1Row.getCell(98).value = { formula: `(CS${r}-CR${r})/CS${r}`, result: adherence };
   });
 }
-
-/**
- * Build CI FLAGS FORMULAE Sheet: Documentation showing how every CI Flag is extracted and calculated
- */
-function buildCiFlagsFormulaeSheet(workbook) {
-  const ws = workbook.addWorksheet('CI FLAGS FORMULAE');
-
-  const headers = ['Columns', 'formula', 'Sheet', 'Columns', 'Explanation'];
-  const headerRow = ws.addRow(headers);
-  headerRow.eachCell(cell => {
-    cell.fill = HEADER_FILL_NAVY;
-    cell.font = HEADER_FONT;
-    cell.border = BORDER_THIN;
-  });
-
-  const formulaRows = [
-    ['UHID', '', 'Sheet1', 'UHID(T3)', 'Unique Hospital Identifier from Sheet1 Col B'],
-    ['Systolic BP', 'IFERROR(VALUE(LEFT(Sheet1!AH2,FIND("/",Sheet1!AH2)-1)),"")', 'Sheet1', 'Blood pressure sitting', 'Till slash e.g. 110/80 so value of Systolic BP=110'],
-    ['Heart rate', 'IFERROR(IF(ISNUMBER(Sheet1!AD2),Sheet1!AD2,VALUE(Sheet1!AD2)),"")', 'Sheet1', 'Heart rate', 'Numeric heart rate (bpm) extracted from Sheet1 Col AD'],
-    ['Potassium', 'IFERROR(IF(ISNUMBER(Sheet1!BM2),Sheet1!BM2,VALUE(Sheet1!BM2)),"")', 'Sheet1', 'Potassium', 'Exact serum potassium value (mEq/L) extracted from Sheet1 Col BM'],
-    ['Creatinine', 'IFERROR(IF(ISNUMBER(Sheet1!BN2),Sheet1!BN2,VALUE(Sheet1!BN2)),"")', 'Sheet1', 'Creatinine', 'Exact serum creatinine value (mg/dL) extracted from Sheet1 Col BN'],
-    ['Clinical text (R,V,W,AQ,AR,AS,AT)', 'UPPER(Sheet1!R2&" | "&Sheet1!V2&" | "&Sheet1!W2&" | "&Sheet1!AQ2&" | "&Sheet1!AR2&" | "&Sheet1!AS2&" | "&Sheet1!AT2)', 'Sheet1', 'Present diagnosis, reasons for admissions, previous diagnosis, comorbidities', 'Concatenated uppercase string of clinical diagnoses, admissions, and comorbidities'],
-    ['Drug text (BV,BW)', 'UPPER(Sheet1!BV2&" | "&Sheet1!BW2)', 'Sheet1', 'Drugs, Generic Names', 'Concatenated uppercase string of active generic medications and drug names'],
-    ['Bradycardia', 'IF(AND(ISNUMBER(C2),C2<Contraindications!$E$4),1,0)', 'CI Flags, Contraindications', 'Heart rate < threshold here threshold = 50', 'Flagged 1 if resting heart rate < 50 bpm (Contraindications!E4)'],
-    ['SBP < BB/ACEi/ARB threshold', 'IF(AND(ISNUMBER(B2),B2<Contraindications!$E$5),1,0)', 'CI Flags, Contraindications', 'Systolic BP < threshold here threshold = 90', 'Flagged 1 if sitting systolic BP < 90 mmHg (Contraindications!E5)'],
-    ['SBP < ARNI threshold', 'IF(AND(ISNUMBER(B2),B2<Contraindications!$E$16),1,0)', 'CI Flags, Contraindications', 'Systolic BP < threshold (stricter than ACEi/ARB) here threshold = 100', 'Flagged 1 if sitting systolic BP < 100 mmHg (Contraindications!E16)'],
-    ['Shock / inotropes', 'IF(OR(ISNUMBER(SEARCH("SHOCK",F2)),ISNUMBER(SEARCH("DOBUTAMINE",G2)),ISNUMBER(SEARCH("DOBU",G2)),ISNUMBER(SEARCH("NORAD",G2))),1,0)', 'CI Flags', 'Clinical text, Drug text', 'Flagged 1 if diagnosis mentions SHOCK or drugs include inotropes (DOBUTAMINE, NORAD)'],
-    ['Asthma / COPD', 'IF(OR(ISNUMBER(SEARCH("ASTHMA",F2)),ISNUMBER(SEARCH("COPD",F2)),ISNUMBER(SEARCH("BRONCH",F2))),1,0)', 'CI Flags', 'Clinical text', 'Flagged 1 if diagnosis or comorbidities mention ASTHMA, COPD, or BRONCHOSPASM'],
-    ['Hyperkalaemia (ACEi/ARB/ARNI)', 'IF(OR(AND(ISNUMBER(D2),D2>Contraindications!$E$10),ISNUMBER(SEARCH("HYPERKAL",F2))),1,0)', 'CI Flags, Contraindications', 'Potassium > threshold, or keyword HYPERKAL here threshold = 5.5', 'Flagged 1 if serum potassium > 5.5 mEq/L or clinical text contains HYPERKAL'],
-    ['Hyperkalaemia (MRA)', 'IF(OR(AND(ISNUMBER(D2),D2>Contraindications!$E$19),ISNUMBER(SEARCH("HYPERKAL",F2))),1,0)', 'CI Flags, Contraindications', 'Potassium > threshold, or keyword HYPERKAL here threshold = 5.0', 'Flagged 1 if serum potassium > 5.0 mEq/L or clinical text contains HYPERKAL'],
-    ['Renal impairment (creatinine)', 'IF(OR(AND(ISNUMBER(E2),E2>Contraindications!$E$11),ISNUMBER(SEARCH("RENAL",F2)),ISNUMBER(SEARCH("CKD",F2))),1,0)', 'CI Flags, Contraindications', 'Creatinine > threshold or keyword RENAL/CKD here threshold = 2.5', 'Flagged 1 if serum creatinine > 2.5 mg/dL or clinical text contains RENAL or CKD'],
-    ['AV block / sick sinus', 'IF(OR(ISNUMBER(SEARCH("AV BLOCK",F2)),ISNUMBER(SEARCH("HEART BLOCK",F2)),ISNUMBER(SEARCH("CHB",F2)),ISNUMBER(SEARCH("SICK SINUS",F2)),ISNUMBER(SEARCH("BRADY",F2))),1,0)', 'CI Flags', 'Clinical text', 'Flagged 1 if AV block, complete heart block (CHB), bradyarrhythmia, or sick sinus syndrome documented'],
-    ['DKA', 'IF(OR(ISNUMBER(SEARCH("DKA",F2)),ISNUMBER(SEARCH("KETOACID",F2))),1,0)', 'CI Flags', 'Clinical text', 'Flagged 1 if clinical text mentions DKA or KETOACIDOSIS'],
-    ['UTI / urosepsis', 'IF(OR(ISNUMBER(SEARCH("UTI",F2)),ISNUMBER(SEARCH("UROSEPSIS",F2))),1,0)', 'CI Flags', 'Clinical text', 'Flagged 1 if clinical text mentions UTI or UROSEPSIS'],
-    ['Severe renal (SGLT2)', 'IF(AND(ISNUMBER(E2),E2>Contraindications!$E$21),1,0)', 'CI Flags, Contraindications', 'Creatinine > threshold here threshold = 3.0', 'Flagged 1 if serum creatinine > 3.0 mg/dL (Contraindications!E21)']
-  ];
-
-  formulaRows.forEach((rVals, idx) => {
-    const row = ws.addRow(rVals);
-    row.eachCell(cell => (cell.border = BORDER_THIN));
-    if (idx % 2 === 1) {
-      row.eachCell(cell => {
-        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8FAFC' } };
-      });
-    }
-  });
-
-  autoFitColumns(ws, 12, 55);
-}
-
-/**
- * Build sheet 1 formula Sheet: Documentation showing how every Sheet1 CI & Deviation formula is calculated
- */
-function buildSheet1FormulaeSheet(workbook) {
-  const ws = workbook.addWorksheet('sheet 1 formula');
-
-  const headers = ['Columns', 'formula', 'Sheet', 'Columns', 'Explanation'];
-  const headerRow = ws.addRow(headers);
-  headerRow.eachCell(cell => {
-    cell.fill = HEADER_FILL_TEAL;
-    cell.font = HEADER_FONT;
-    cell.border = BORDER_THIN;
-  });
-
-  const formulaRows = [
-    ['Known Contraindication for Beta blocker', "IF(OR('CI Flags'!H2=1, 'CI Flags'!I2=1, 'CI Flags'!K2=1, 'CI Flags'!L2=1, 'CI Flags'!P2=1), 1, 0)", 'CI Flags', 'Bradycardia, SBP < BB threshold, Shock, Asthma/COPD, AV block', '1 if any of the 5 Beta blocker contraindications in CI Flags is active, else 0'],
-    ['Known Contraindication for ACE inhibitor', "IF(OR('CI Flags'!I2=1,'CI Flags'!M2=1,'CI Flags'!O2=1),1,0)", 'CI Flags', 'SBP < ACE threshold, Hyperkalaemia (>5.5), Renal impairment (>2.5/keyword)', '1 if hypotension, hyperkalemia, or renal impairment is active in CI Flags, else 0'],
-    ['Known Contraindication for ARB', "IF(OR('CI Flags'!I2=1,'CI Flags'!M2=1,'CI Flags'!O2=1),1,0)", 'CI Flags', 'SBP < ARB threshold, Hyperkalaemia (>5.5), Renal impairment (>2.5/keyword)', '1 if hypotension, hyperkalemia, or renal impairment is active in CI Flags, else 0'],
-    ['Known Contraindication for ARNI', "IF(OR('CI Flags'!J2=1,'CI Flags'!M2=1,'CI Flags'!O2=1),1,0)", 'CI Flags', 'SBP < ARNI threshold (<100), Hyperkalaemia (>5.5), Renal impairment (>2.5/keyword)', '1 if stricter hypotension (<100), hyperkalemia, or renal impairment is active in CI Flags, else 0'],
-    ['Known Contraindication for MRA', "IF(OR('CI Flags'!N2=1,'CI Flags'!O2=1),1,0)", 'CI Flags', 'Hyperkalaemia MRA (>5.0), Renal impairment (>2.5/keyword)', '1 if stricter hyperkalemia (>5.0) or renal impairment is active in CI Flags, else 0'],
-    ['Known Contraindication for SGLT2 inhibitor', "IF(OR('CI Flags'!Q2=1,'CI Flags'!R2=1,'CI Flags'!S2=1),1,0)", 'CI Flags', 'DKA, UTI / urosepsis, Severe renal SGLT2 (>3.0)', '1 if DKA, UTI/urosepsis, or severe renal impairment (>3.0) is active in CI Flags, else 0'],
-    ['Deviation for Beta blocker2', 'IF(BX2=CE2,1,0)', 'Sheet1', 'Beta blocker (Col BX), Known Contraindication for Beta blocker (Col CE)', '1 if prescribed with CI (1=1) or omitted without CI (0=0); 0 if guideline adherent'],
-    ['Deviation for ACE inhibitor3', 'IF(BY2=CF2,1,0)', 'Sheet1', 'ACE inhibitor (Col BY), Known Contraindication for ACE inhibitor (Col CF)', '1 if prescribed with CI (1=1) or omitted without CI (0=0); 0 if guideline adherent'],
-    ['Deviation for ARB4', 'IF(BZ2=CG2,1,0)', 'Sheet1', 'ARB (Col BZ), Known Contraindication for ARB (Col CG)', '1 if prescribed with CI (1=1) or omitted without CI (0=0); 0 if guideline adherent'],
-    ['Deviation for ARNI5', 'IF(CA2=CH2,1,0)', 'Sheet1', 'ARNI (Col CA), Known Contraindication for ARNI (Col CH)', '1 if prescribed with CI (1=1) or omitted without CI (0=0); 0 if guideline adherent'],
-    ['Deviation for MRA6', 'IF(CB2=CI2,1,0)', 'Sheet1', 'MRA (Col CB), Known Contraindication for MRA (Col CI)', '1 if prescribed with CI (1=1) or omitted without CI (0=0); 0 if guideline adherent'],
-    ['Deviation for SGLT2 inhibitor7', 'IF(CC2=CJ2,1,0)', 'Sheet1', 'SGLT2 inhibitor (Col CC), Known Contraindication for SGLT2 inhibitor (Col CJ)', '1 if prescribed with CI (1=1) or omitted without CI (0=0); 0 if guideline adherent'],
-    ['Total Deviations present', 'SUM(CK2:CP2)', 'Sheet1', 'Deviation columns CK through CP', 'Sum of all deviation flags across the 6 guideline drug classes'],
-    ['Total Variables', '6', 'Sheet1', 'Standard guideline pillars count', 'Standard 6 evaluable GDMT drug classes'],
-    ['% of GDMT adhered to', '(CR2-CQ2)/CR2', 'Sheet1', 'Total Variables (Col CR), Total Deviations present (Col CQ)', 'Adherence formula: 1 - (Total Deviations / 6), formatted as percentage (0.0%)']
-  ];
-
-  formulaRows.forEach((rVals, idx) => {
-    const row = ws.addRow(rVals);
-    row.eachCell(cell => (cell.border = BORDER_THIN));
-    if (idx % 2 === 1) {
-      row.eachCell(cell => {
-        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8FAFC' } };
-      });
-    }
-  });
-
-  autoFitColumns(ws, 12, 55);
-}
-
 
 /**
  * Build Key Points Sheet matching HF_GDMT_160926_updated_as_per_calculations.xlsx format
@@ -1326,23 +1216,40 @@ function buildKeyPointsSheet(workbook, analytics, patients, wsKeyPoints = null, 
   });
 
   const categories = [
-    { name: 'Beta blocker', key: 'betaBlocker', row: 22 },
-    { name: 'ACE inhibitor', key: 'aceInhibitor', row: 23 },
-    { name: 'ARB', key: 'arb', row: 24 },
-    { name: 'ARNI', key: 'arni', row: 25 },
-    { name: 'MRA', key: 'mra', row: 26 },
-    { name: 'SGLT2 inhibitor', key: 'sglt2Inhibitor', row: 27 }
+    { name: 'Beta blocker', key: 'betaBlocker', row: 22, ciCol: 'CF', rxCol: 'BY', s1RxIdx: 76, s1CiIdx: 83 },
+    { name: 'RAASi (ACEi / ARB / ARNI)', key: 'raasi', row: 23, ciCol: null, rxCol: null },
+    { name: 'MRA', key: 'mra', row: 24, ciCol: 'CJ', rxCol: 'CC', s1RxIdx: 80, s1CiIdx: 87 },
+    { name: 'SGLT2 inhibitor', key: 'sglt2Inhibitor', row: 25, ciCol: 'CK', rxCol: 'CD', s1RxIdx: 81, s1CiIdx: 88 }
   ];
 
-  categories.forEach(cat => {
+  const hasSheet1Rows = sheet1Rows && sheet1Rows.length > 0;
+  const evalRowRaasi = (r) => {
+    const rxAce = Number(r[77]) || 0;
+    const rxArb = Number(r[78]) || 0;
+    const rxArni = Number(r[79]) || 0;
+    const ciAce = Number(r[84]) || 0;
+    const ciArb = Number(r[85]) || 0;
+    const ciArni = Number(r[86]) || 0;
+    const rx = (rxAce || rxArb || rxArni) ? 1 : 0;
+    const ci = ((rxAce && ciAce) || (rxArb && ciArb) || (rxArni && ciArni) || (!rx && ciAce && ciArb && ciArni)) ? 1 : 0;
+    return { rx, ci };
+  };
+
+  categories.forEach((cat, idx) => {
     const row = ws.getRow(cat.row);
-    const onDrug = patients.filter(p => p.pillarEvaluations?.[cat.key]?.prescribed).length;
-    const withCi = patients.filter(p => p.pillarEvaluations?.[cat.key]?.contraindication).length;
+    const onDrug = hasSheet1Rows
+      ? sheet1Rows.filter(r => (cat.key === 'raasi' ? evalRowRaasi(r).rx === 1 : Number(r[cat.s1RxIdx]) === 1)).length
+      : patients.filter(p => p.pillarEvaluations?.[cat.key]?.prescribed).length;
+    const withCi = hasSheet1Rows
+      ? sheet1Rows.filter(r => (cat.key === 'raasi' ? evalRowRaasi(r).ci === 1 : Number(r[cat.s1CiIdx]) === 1)).length
+      : patients.filter(p => p.pillarEvaluations?.[cat.key]?.contraindication).length;
     row.getCell(1).value = cat.name;
-    row.getCell(2).value = onDrug;
+    row.getCell(2).value = total > 0 ? { formula: `'GDMT Summary'!B${idx + 2}`, result: onDrug } : onDrug;
     row.getCell(3).value = { formula: `B${cat.row}/$B$5`, result: total > 0 ? onDrug / total : 0 };
     row.getCell(3).numFmt = '0.0%';
-    row.getCell(4).value = withCi;
+    row.getCell(4).value = (total > 0 && cat.ciCol)
+      ? { formula: `SUM('Sheet1'!${cat.ciCol}2:${cat.ciCol}${total + 1})`, result: withCi }
+      : withCi;
     row.getCell(5).value = { formula: `D${cat.row}/$B$5`, result: total > 0 ? withCi / total : 0 };
     row.getCell(5).numFmt = '0.0%';
     [1, 2, 3, 4, 5].forEach(c => {
@@ -1351,9 +1258,9 @@ function buildKeyPointsSheet(workbook, analytics, patients, wsKeyPoints = null, 
     });
   });
 
-  // Table 3 (Rows 29-35): GDMT Class Deviations & Appropriateness
+  // Table 3 (Rows 29-33): 4-Pillar GDMT Deviations & Appropriateness
   const r29 = ws.getRow(29);
-  r29.values = ['GDMT class', 'Drug given despite contraindication', 'Drug withheld with no contraindication', 'Total deviations', '% deviation', '% appropriate'];
+  r29.values = ['GDMT pillar', 'Drug given despite contraindication', 'Drug withheld with no contraindication', 'Total deviations', '% deviation', '% appropriate'];
   [1, 2, 3, 4, 5, 6].forEach(c => {
     const cell = r29.getCell(c);
     cell.fill = HEADER_FILL_REF_BLUE;
@@ -1361,18 +1268,32 @@ function buildKeyPointsSheet(workbook, analytics, patients, wsKeyPoints = null, 
     cell.border = BORDER_THIN;
   });
 
-  categories.forEach((cat, idx) => {
+  const pillarSummaries = categories.map((cat, idx) => {
     const rNum = 30 + idx;
     const row = ws.getRow(rNum);
-    const givenWithCi = patients.filter(p => p.pillarEvaluations?.[cat.key]?.prescribed === 1 && p.pillarEvaluations?.[cat.key]?.contraindication === 1).length;
-    const withheldNoCi = patients.filter(p => p.pillarEvaluations?.[cat.key]?.prescribed === 0 && p.pillarEvaluations?.[cat.key]?.contraindication === 0).length;
+    const givenWithCi = hasSheet1Rows
+      ? sheet1Rows.filter(r => (cat.key === 'raasi' ? (evalRowRaasi(r).rx === 1 && evalRowRaasi(r).ci === 1) : (Number(r[cat.s1RxIdx]) === 1 && Number(r[cat.s1CiIdx]) === 1))).length
+      : patients.filter(p => p.pillarEvaluations?.[cat.key]?.prescribed === 1 && p.pillarEvaluations?.[cat.key]?.contraindication === 1).length;
+    const withheldNoCi = hasSheet1Rows
+      ? sheet1Rows.filter(r => (cat.key === 'raasi' ? (evalRowRaasi(r).rx === 0 && evalRowRaasi(r).ci === 0) : (Number(r[cat.s1RxIdx]) === 0 && Number(r[cat.s1CiIdx]) === 0))).length
+      : patients.filter(p => p.pillarEvaluations?.[cat.key]?.prescribed === 0 && p.pillarEvaluations?.[cat.key]?.contraindication === 0).length;
+    const onDrug = hasSheet1Rows
+      ? sheet1Rows.filter(r => (cat.key === 'raasi' ? evalRowRaasi(r).rx === 1 : Number(r[cat.s1RxIdx]) === 1)).length
+      : patients.filter(p => p.pillarEvaluations?.[cat.key]?.prescribed).length;
+    const withCi = hasSheet1Rows
+      ? sheet1Rows.filter(r => (cat.key === 'raasi' ? evalRowRaasi(r).ci === 1 : Number(r[cat.s1CiIdx]) === 1)).length
+      : patients.filter(p => p.pillarEvaluations?.[cat.key]?.contraindication).length;
     const totalDev = givenWithCi + withheldNoCi;
     const devPct = total > 0 ? totalDev / total : 0;
     const appPct = 1 - devPct;
 
     row.getCell(1).value = cat.name;
-    row.getCell(2).value = givenWithCi;
-    row.getCell(3).value = withheldNoCi;
+    row.getCell(2).value = (total > 0 && cat.rxCol)
+      ? { formula: `COUNTIFS('Sheet1'!${cat.rxCol}2:${cat.rxCol}${total + 1},1,'Sheet1'!${cat.ciCol}2:${cat.ciCol}${total + 1},1)`, result: givenWithCi }
+      : givenWithCi;
+    row.getCell(3).value = (total > 0 && cat.rxCol)
+      ? { formula: `COUNTIFS('Sheet1'!${cat.rxCol}2:${cat.rxCol}${total + 1},0,'Sheet1'!${cat.ciCol}2:${cat.ciCol}${total + 1},0)`, result: withheldNoCi }
+      : withheldNoCi;
     row.getCell(4).value = { formula: `B${rNum}+C${rNum}`, result: totalDev };
     row.getCell(5).value = { formula: `D${rNum}/$B$5`, result: devPct };
     row.getCell(5).numFmt = '0.0%';
@@ -1382,9 +1303,11 @@ function buildKeyPointsSheet(workbook, analytics, patients, wsKeyPoints = null, 
       row.getCell(c).font = REF_FONT_REGULAR;
       row.getCell(c).border = BORDER_THIN;
     });
+
+    return { ...cat, onDrug, withCi, givenWithCi, withheldNoCi, totalDev, devPct, row2Num: cat.row, row3Num: rNum };
   });
 
-  // Table 4 (Rows 37-44): % GDMT adhered to distribution
+  // Table 4 (Rows 37-42): % GDMT adhered to distribution (4 pillars)
   const r37 = ws.getRow(37);
   r37.values = ['% GDMT adhered to', 'UHID count', '% of cohort'];
   [1, 2, 3].forEach(c => {
@@ -1395,19 +1318,19 @@ function buildKeyPointsSheet(workbook, analytics, patients, wsKeyPoints = null, 
   });
 
   const adhDistrib = [
-    { dev: 6, refSummaryRow: 39, label: '0.0%', pct: 0 },
-    { dev: 5, refSummaryRow: 40, label: '16.7%', pct: 1 / 6 },
-    { dev: 4, refSummaryRow: 41, label: '33.3%', pct: 2 / 6 },
-    { dev: 3, refSummaryRow: 42, label: '50.0%', pct: 3 / 6 },
-    { dev: 2, refSummaryRow: 43, label: '66.7%', pct: 4 / 6 },
-    { dev: 1, refSummaryRow: 44, label: '83.3%', pct: 5 / 6 },
-    { dev: 0, refSummaryRow: 45, label: '100.0%', pct: 1 }
+    { dev: 4, refSummaryRow: 39, label: '0.0%', pct: 0 },
+    { dev: 3, refSummaryRow: 40, label: '25.0%', pct: 0.25 },
+    { dev: 2, refSummaryRow: 41, label: '50.0%', pct: 0.5 },
+    { dev: 1, refSummaryRow: 42, label: '75.0%', pct: 0.75 },
+    { dev: 0, refSummaryRow: 43, label: '100.0%', pct: 1 }
   ];
 
   adhDistrib.forEach((item, idx) => {
     const rNum = 38 + idx;
     const row = ws.getRow(rNum);
-    const count = patients.filter(p => (p.deviationsCount || 0) === item.dev).length;
+    const count = hasSheet1Rows
+      ? sheet1Rows.filter(r => (Number(r[95]) || 0) === item.dev).length
+      : patients.filter(p => (p.deviationsCount || 0) === item.dev).length;
     row.getCell(1).value = { formula: `'GDMT Summary'!A${item.refSummaryRow}`, result: item.pct };
     row.getCell(1).numFmt = '0.0%';
     row.getCell(2).value = { formula: `'GDMT Summary'!C${item.refSummaryRow}`, result: count };
@@ -1419,51 +1342,49 @@ function buildKeyPointsSheet(workbook, analytics, patients, wsKeyPoints = null, 
     });
   });
 
-  // Section 5: Key Points Narrative (Rows 46-55)
+  // Section 5: Key Points Narrative (Rows 46-54)
   const r46 = ws.getRow(46);
   r46.getCell(1).value = 'Key points';
   r46.getCell(1).font = { name: 'Calibri', size: 12, bold: true, color: { argb: 'FF000000' } };
 
-  // Compute live strings
-  const mraOn = patients.filter(p => p.pillarEvaluations?.mra?.prescribed).length;
-  const bbOn = patients.filter(p => p.pillarEvaluations?.betaBlocker?.prescribed).length;
-  const arniOn = patients.filter(p => p.pillarEvaluations?.arni?.prescribed).length;
-  const sglt2On = patients.filter(p => p.pillarEvaluations?.sglt2Inhibitor?.prescribed).length;
-  const arbOn = patients.filter(p => p.pillarEvaluations?.arb?.prescribed).length;
-  const aceOn = patients.filter(p => p.pillarEvaluations?.aceInhibitor?.prescribed).length;
-
   const toPctStr = n => total > 0 ? Math.round((n / total) * 100) + '%' : '0%';
+  const byUptakeDesc = [...pillarSummaries].sort((a, b) => b.onDrug - a.onDrug);
+  const byDevDesc = [...pillarSummaries].sort((a, b) => b.totalDev - a.totalDev);
+  const byGivenCiDesc = [...pillarSummaries].sort((a, b) => b.givenWithCi - a.givenWithCi);
+  const mraStat = pillarSummaries.find(s => s.key === 'mra');
 
-  const mraWithheld = patients.filter(p => p.pillarEvaluations?.mra?.prescribed === 0 && p.pillarEvaluations?.mra?.contraindication === 0).length;
-  const mraGivenCi = patients.filter(p => p.pillarEvaluations?.mra?.prescribed === 1 && p.pillarEvaluations?.mra?.contraindication === 1).length;
-  const aceWithheld = patients.filter(p => p.pillarEvaluations?.aceInhibitor?.prescribed === 0 && p.pillarEvaluations?.aceInhibitor?.contraindication === 0).length;
-  const arbWithheld = patients.filter(p => p.pillarEvaluations?.arb?.prescribed === 0 && p.pillarEvaluations?.arb?.contraindication === 0).length;
-  const sglt2Withheld = patients.filter(p => p.pillarEvaluations?.sglt2Inhibitor?.prescribed === 0 && p.pillarEvaluations?.sglt2Inhibitor?.contraindication === 0).length;
-  const bbWithheld = patients.filter(p => p.pillarEvaluations?.betaBlocker?.prescribed === 0 && p.pillarEvaluations?.betaBlocker?.contraindication === 0).length;
-  const arniWithheld = patients.filter(p => p.pillarEvaluations?.arni?.prescribed === 0 && p.pillarEvaluations?.arni?.contraindication === 0).length;
+  const fullAdhCount = hasSheet1Rows
+    ? sheet1Rows.filter(r => (Number(r[95]) || 0) === 0).length
+    : patients.filter(p => (p.deviationsCount || 0) === 0).length;
+  const zeroAdhCount = hasSheet1Rows
+    ? sheet1Rows.filter(r => (Number(r[95]) || 0) === 4).length
+    : patients.filter(p => (p.deviationsCount || 0) === 4).length;
 
-  const p47Res = `1. Cohort: ${total} HF records across ${uniqueTotal} unique patients (${males} male, ${females} female), mean age ${Math.round(meanAge)} years; ${hfref} HFrEF and ${hfpef} HFpEF, mean EF ${Math.round(meanEf)}%. Most were NYHA class III (${nyha3}) or IV (${nyha4}).`;
+  const p47Res = `1. Cohort: ${total} HF records across ${uniqueTotal} unique patients (${males} male, ${females} female), mean age ${Math.round(meanAge)} years; ${hfref} HFrEF and ${hfpef} HFpEF, mean EF ${Math.round(meanEf)}%. NYHA class III: ${nyha3}, class IV: ${nyha4}.`;
   const p48Res = `2. Comorbidity burden is high: diabetes in ${dm} (${toPctStr(dm)}), hypertension in ${htn} (${toPctStr(htn)}), and a renal impairment / AKI flag in ${ckd} (${toPctStr(ckd)}). ${deaths} deaths were recorded.`;
-  const p49Res = `3. GDMT uptake is low: patients take on average ${meanDrugs.toFixed(1)} of 6 GDMT classes. MRA is the most used (${toPctStr(mraOn)}), followed by beta blocker (${toPctStr(bbOn)}) and ARNI (${toPctStr(arniOn)}). SGLT2 inhibitors (${toPctStr(sglt2On)}), ARB (${toPctStr(arbOn)}) and ACE inhibitors (${toPctStr(aceOn)}) are rarely used.`;
-  const p50Res = `4. Contraindications identified from the data are common: RAAS agents (ACEi/ARB ${toPctStr(patients.filter(p => p.pillarEvaluations?.aceInhibitor?.contraindication || p.pillarEvaluations?.arb?.contraindication).length)}, ARNI ${toPctStr(patients.filter(p => p.pillarEvaluations?.arni?.contraindication).length)}) and MRA (${toPctStr(patients.filter(p => p.pillarEvaluations?.mra?.contraindication).length)}) are mainly limited by renal impairment / hyperkalaemia; beta blockers (${toPctStr(patients.filter(p => p.pillarEvaluations?.betaBlocker?.contraindication).length)}) by shock/inotropes, hypotension and airway disease; SGLT2i (${toPctStr(patients.filter(p => p.pillarEvaluations?.sglt2Inhibitor?.contraindication).length)}) by UTI and severe renal impairment.`;
-  const p51Res = `5. Under-treatment is the dominant deviation: drug withheld with no identified contraindication in ${aceWithheld} (ACEi), ${arbWithheld} (ARB), ${sglt2Withheld} (SGLT2i), ${bbWithheld} (beta blocker) and ${arniWithheld} (ARNI) patients. Note ACEi/ARB/ARNI are alternatives, so a patient on one is counted as a deviation for the other two.`;
-  const p52Res = `6. MRA shows the opposite pattern: ${mraGivenCi} patients received an MRA despite a flagged contraindication (mostly renal/hyperkalaemia), versus ${mraWithheld} withheld without one.`;
-
-  const fullAdhCount = patients.filter(p => (p.deviationsCount || 0) === 0).length;
-  const zeroAdhCount = patients.filter(p => (p.deviationsCount || 0) === 6).length;
-  const p53Res = `7. Overall adherence (no deviation across the 6 classes) averages ${Math.round(meanAdh * 100)}%. Only ${fullAdhCount} patients (${toPctStr(fullAdhCount)}) had full adherence and ${zeroAdhCount} (${toPctStr(zeroAdhCount)}) had none.`;
-  const p54Res = `8. Highest deviation rates by class: SGLT2 inhibitor ${toPctStr(patients.filter(p => p.pillarEvaluations?.sglt2Inhibitor?.isDeviation).length)}, ACE inhibitor ${toPctStr(patients.filter(p => p.pillarEvaluations?.aceInhibitor?.isDeviation).length)}, ARB ${toPctStr(patients.filter(p => p.pillarEvaluations?.arb?.isDeviation).length)}; lowest: MRA ${toPctStr(patients.filter(p => p.pillarEvaluations?.mra?.isDeviation).length)} and ARNI ${toPctStr(patients.filter(p => p.pillarEvaluations?.arni?.isDeviation).length)}.`;
+  const p49Res = `3. GDMT uptake: patients take on average ${meanDrugs.toFixed(1)} of 4 GDMT pillars. Ranked by uptake: ${byUptakeDesc.map(s => `${s.name} (${toPctStr(s.onDrug)})`).join(', ')}.`;
+  const p50Res = `4. Contraindications identified from the data: ${pillarSummaries.map(s => `${s.name} (${toPctStr(s.withCi)})`).join('; ')}.`;
+  const p51Res = `5. Under-treatment (withheld without documented contraindication): ${pillarSummaries.map(s => `${s.withheldNoCi} (${s.name})`).join(', ')}. Note: ACEi, ARB and ARNI are combined under the single RAASi pillar so prescribing any one satisfies RAASi.`;
+  const p52Res = `6. Prescribing despite a flagged contraindication was most notable in ${byGivenCiDesc[0].name} (${byGivenCiDesc[0].givenWithCi} given with CI vs ${byGivenCiDesc[0].withheldNoCi} withheld without CI${mraStat && byGivenCiDesc[0].key !== 'mra' ? `; MRA: ${mraStat.givenWithCi} given with CI vs ${mraStat.withheldNoCi} withheld without CI` : ''}).`;
+  const p53Res = `7. Overall adherence across the 4 GDMT pillars averages ${Math.round(meanAdh * 100)}%. ${fullAdhCount} records (${toPctStr(fullAdhCount)}) achieved 100% adherence (0 deviations) and ${zeroAdhCount} (${toPctStr(zeroAdhCount)}) had 0% adherence (4 deviations).`;
+  const p54Res = `8. Deviation rates by pillar (highest to lowest): ${byDevDesc.map(s => `${s.name} ${toPctStr(s.totalDev)}`).join(', ')}.`;
   const p55Res = `9. Limitations: contraindications are inferred from keyword search of free-text diagnosis/history fields and single lab values (creatinine, potassium) with editable thresholds on the Contraindications sheet; eGFR, pregnancy, prior intolerance and drug-titration history are not captured.`;
 
+  const uptakeFormulaParts = byUptakeDesc.map(s => `${s.name} ("&TEXT(C${s.row2Num},"0%")&")`).join(', ');
+  const ciFormulaParts = pillarSummaries.map(s => `${s.name} ("&TEXT(E${s.row2Num},"0%")&")`).join('; ');
+  const withheldFormulaParts = pillarSummaries.map(s => `"&C${s.row3Num}&" (${s.name})`).join(', ');
+  const devFormulaParts = byDevDesc.map(s => `${s.name} "&TEXT(E${s.row3Num},"0%")&"`).join(', ');
+  const topGivenCi = byGivenCiDesc[0];
+
   const narrativeRows = [
-    { r: 47, formula: `"1. Cohort: "&B5&" heart-failure patients ("&B6&" male, "&B7&" female), mean age "&TEXT(B8,"0")&" years; "&B9&" HFrEF and "&B10&" HFpEF, mean EF "&TEXT(B11,"0")&"%. Most were NYHA class III ("&B12&") or IV ("&B13&")."`, res: p47Res },
+    { r: 47, formula: `"1. Cohort: "&B5&" HF records ("&B6&" male, "&B7&" female), mean age "&TEXT(B8,"0")&" years; "&B9&" HFrEF and "&B10&" HFpEF, mean EF "&TEXT(B11,"0")&"%. NYHA class III: "&B12&", class IV: "&B13&"."`, res: p47Res },
     { r: 48, formula: `"2. Comorbidity burden is high: diabetes in "&B14&" ("&TEXT(B14/B5,"0%")&"), hypertension in "&B15&" ("&TEXT(B15/B5,"0%")&"), and a renal impairment / AKI flag in "&B16&" ("&TEXT(B16/B5,"0%")&"). "&B17&" deaths were recorded."`, res: p48Res },
-    { r: 49, formula: `"3. GDMT uptake is low: patients take on average "&TEXT(B18,"0.0")&" of 6 GDMT classes. MRA is the most used ("&TEXT(C26,"0%")&"), followed by beta blocker ("&TEXT(C22,"0%")&") and ARNI ("&TEXT(C25,"0%")&"). SGLT2 inhibitors ("&TEXT(C27,"0%")&"), ARB ("&TEXT(C24,"0%")&") and ACE inhibitors ("&TEXT(C23,"0%")&") are rarely used."`, res: p49Res },
-    { r: 50, formula: `"4. Contraindications identified from the data are common: RAAS agents (ACEi/ARB "&TEXT(E23,"0%")&", ARNI "&TEXT(E25,"0%")&") and MRA ("&TEXT(E26,"0%")&") are mainly limited by renal impairment / hyperkalaemia; beta blockers ("&TEXT(E22,"0%")&") by shock/inotropes, hypotension and airway disease; SGLT2i ("&TEXT(E27,"0%")&") by UTI and severe renal impairment."`, res: p50Res },
-    { r: 51, formula: `"5. Under-treatment is the dominant deviation: drug withheld with no identified contraindication in "&C31&" (ACEi), "&C32&" (ARB), "&C35&" (SGLT2i), "&C30&" (beta blocker) and "&C33&" (ARNI) patients. Note ACEi/ARB/ARNI are alternatives, so a patient on one is counted as a deviation for the other two."`, res: p51Res },
-    { r: 52, formula: `"6. MRA shows the opposite pattern: "&B34&" patients received an MRA despite a flagged contraindication (mostly renal/hyperkalaemia), versus "&C34&" withheld without one."`, res: p52Res },
-    { r: 53, formula: `"7. Overall adherence (no deviation across the 6 classes) averages "&TEXT(B19,"0%")&". Only "&B44&" patients ("&TEXT(C44,"0%")&") had full adherence and "&B38&" ("&TEXT(C38,"0%")&") had none."`, res: p53Res },
-    { r: 54, formula: `"8. Highest deviation rates by class: SGLT2 inhibitor "&TEXT(E35,"0%")&", ACE inhibitor "&TEXT(E31,"0%")&", ARB "&TEXT(E32,"0%")&"; lowest: MRA "&TEXT(E34,"0%")&" and ARNI "&TEXT(E33,"0%")&"."`, res: p54Res },
+    { r: 49, formula: `"3. GDMT uptake: patients take on average "&TEXT(B18,"0.0")&" of 4 GDMT pillars. Ranked by uptake: ${uptakeFormulaParts}."`, res: p49Res },
+    { r: 50, formula: `"4. Contraindications identified from the data: ${ciFormulaParts}."`, res: p50Res },
+    { r: 51, formula: `"5. Under-treatment (withheld without documented contraindication): ${withheldFormulaParts}. Note: ACEi, ARB and ARNI are combined under the single RAASi pillar so prescribing any one satisfies RAASi."`, res: p51Res },
+    { r: 52, formula: `"6. Prescribing despite a flagged contraindication was most notable in ${topGivenCi.name} ("&B${topGivenCi.row3Num}&" given with CI vs "&C${topGivenCi.row3Num}&" withheld without CI)."`, res: p52Res },
+    { r: 53, formula: `"7. Overall adherence across the 4 GDMT pillars averages "&TEXT(B19,"0%")&". "&B42&" records ("&TEXT(C42,"0%")&") achieved 100% adherence and "&B38&" ("&TEXT(C38,"0%")&") had 0% adherence."`, res: p53Res },
+    { r: 54, formula: `"8. Deviation rates by pillar (highest to lowest): ${devFormulaParts}."`, res: p54Res },
     { r: 55, formula: undefined, res: p55Res }
   ];
 
@@ -1491,177 +1412,11 @@ function buildKeyPointsSheet(workbook, analytics, patients, wsKeyPoints = null, 
 }
 
 /**
- * Build Export_to_DB_Mapping Sheet
- * Full mapping of all export columns to their corresponding database columns and tables.
- */
-function buildExportToDbMappingSheet(workbook) {
-  const ws = workbook.addWorksheet('Export_to_DB_Mapping');
-
-  const headers = ['Column Name in Export Sheet', 'Column Name in Database', 'Table Name'];
-  const headerRow = ws.addRow(headers);
-  headerRow.eachCell(cell => {
-    cell.fill = {
-      type: 'pattern',
-      pattern: 'solid',
-      fgColor: { argb: 'FF1E40AF' } // Deep Navy Blue
-    };
-    cell.font = HEADER_FONT;
-    cell.alignment = { vertical: 'middle', horizontal: 'center' };
-    cell.border = BORDER_THIN;
-  });
-  headerRow.height = 26;
-
-  const mappingData = [
-    // Sheet1 (96 Columns)
-    ['SL No', '', ''],
-    ['UHID(T3)', 'uhid', 'hf_gdmt_evaluation'],
-    ['IP No(T3)', 'ip_no', 'patient_demographics'],
-    ['IP No(Prosoft)', 'visit_id', 'hf_administrative'],
-    ['HF ID', 'hf_id', 'hf_registry'],
-    ['PINCODE', 'pincode', 'patient_demographics'],
-    ['Patient name', 'patient_name', 'hf_gdmt_evaluation'],
-    ['Age', 'age', 'hf_gdmt_evaluation'],
-    ['Gender', 'gender', 'hf_gdmt_evaluation'],
-    ['Contact no 1', 'phone_no', 'patient_demographics'],
-    ['Contact no 2', 'secondary_contact_phone', 'patient_demographics'],
-    ['Payment', 'insurance_mode', 'hf_administrative'],
-    ['Caregiver Name&Relationship to patient', 'caregiver_name', 'hf_administrative'],
-    ['Consultant\'s Name', 'primary_consultant', 'patient_demographics'],
-    ['Treating Cardiologist', 'treating_cardiologist', 'hf_administrative'],
-    ['Date of visit/hospitalization', 'visit_date', 'hf_administrative'],
-    ['Discharge Date', 'discharge_date', 'hf_gdmt_evaluation'],
-    ['Present diagnosis', 'present_diagnosis', 'hf_administrative'],
-    ['Reasons for Admission1', 'admission_reason', 'hf_administrative'],
-    ['admission type', 'admission_type', 'hf_administrative'],
-    ['Reasons other than HF', 'precipitating_other', 'hf_administrative'],
-    ['Previous Diagnosis', 'previous_diagnosis', 'hf_initial_assessment'],
-    ['Medical History', 'history_other', 'hf_initial_assessment'],
-    ['Recent hospitalization date', 'recent_hospitalization_dates', 'hf_initial_assessment'],
-    ['Reason for hospitalization', 'recent_hospitalization_reasons', 'hf_initial_assessment'],
-    ['VT/VF risk assessment', 'documented_vt_vf, complaints_syncope_presyncope, documented_pvcs, documented_nsvt', 'hf_initial_assessment'],
-    ['Weight', 'weight', 'hf_initial_assessment'],
-    ['Height', 'height', 'hf_initial_assessment'],
-    ['Heart rate', 'heart_rate', 'hf_initial_assessment'],
-    ['Heart rate variability', 'heart_rate_variability', 'hf_advanced_investigations'],
-    ['Respiratory rate', 'respiratory_rate', 'hf_initial_assessment'],
-    ['O₂ Saturation (%)', 'oxygen_saturation', 'hf_initial_assessment'],
-    ['Blood pressure sitting', 'systolic_bp_sitting', 'hf_initial_assessment'],
-    ['Blood pressure standing', 'systolic_bp_standing', 'hf_initial_assessment'],
-    ['Mental status', 'mental_status_alert_oriented', 'hf_initial_assessment'],
-    ['Symptoms1', 'dyspnea_at_rest', 'hf_initial_assessment'],
-    ['Symptoms2', 'dyspnea_with_exertion', 'hf_initial_assessment'],
-    ['Symptoms3', 'All remaining active symptoms from 3rd onwards', 'hf_initial_assessment'],
-    ['Clinical signs of volume overload1', 'peripheral_edema', 'hf_initial_assessment'],
-    ['Clinical signs of volume overload2', 'All remaining active volume overload signs from 2nd onwards', 'hf_initial_assessment'],
-    ['Type of Heart failure', 'hf_type', 'hf_gdmt_evaluation'],
-    ['Comorbidities1', 'cad', 'hf_final_clinical_assessment'],
-    ['Comorbidities2', 'renal_failure / diabetes_mellitus', 'hf_final_clinical_assessment'],
-    ['Comorbidities3', 'hypertension / other active comorbidity', 'hf_final_clinical_assessment'],
-    ['Comorbidities4', 'All remaining active comorbidities from 4th onwards (comma-separated)', 'hf_final_clinical_assessment'],
-    ['Risk factors1', 'smoking', 'hf_final_clinical_assessment'],
-    ['Stage of HF', 'stage_c', 'hf_final_clinical_assessment'],
-    ['Functional Status', 'nyha_class', 'hf_gdmt_evaluation'],
-    ['AF status', 'af_nsr', 'hf_final_clinical_assessment'],
-    ['Major adverse cardiac events (Y/N)', 'mace_hospitalization', 'hf_final_clinical_assessment'],
-    ['Major adverse cardiac events ( unstructured )', 'mace_other_details', 'hf_final_clinical_assessment'],
-    ['Major procedures(if any specify)', 'mace_major_procedure', 'hf_final_clinical_assessment'],
-    ['Death', 'is_death', 'hf_gdmt_evaluation'],
-    ['Death Date', 'death_date', 'hf_gdmt_evaluation'],
-    ['Location of Death', 'death_hospital', 'hf_gdmt_evaluation'],
-    ['ECG Q waves', 'ecg_qwaves_yes', 'hf_cardiac_investigations'],
-    ['Q waves Leads', 'ecg_qwave_leads', 'hf_cardiac_investigations'],
-    ['Any blockages', 'ecg_lbbb, ecg_rbbb, ecg_block_other, ecg_block_other_details', 'hf_cardiac_investigations'],
-    ['QT', 'ecg_qt', 'hf_cardiac_investigations'],
-    ['QTC', 'ecg_qtc', 'hf_cardiac_investigations'],
-    ['ECHO(RWMI)', 'rwmi_global', 'hf_cardiac_investigations'],
-    ['EF%', 'ef_percent', 'hf_gdmt_evaluation'],
-    ['Holter/Event Recorder', 'holter_test_date', 'hf_advanced_investigations'],
-    ['Lab tests Potassium', 'potassium_result', 'hf_lab_tests'],
-    ['Creatinine', 'creatinine_result', 'hf_lab_tests'],
-    ['Hb', 'hb_result', 'hf_lab_tests'],
-    ['BNP', 'bnp_result', 'hf_lab_tests'],
-    ['Sodium', 'sodium_result', 'hf_lab_tests'],
-    ['Uric acid', 'other_lab_test_result (when test name is Uric Acid)', 'hf_lab_tests'],
-    ['Total Cholesterol', 'other_lab_test_result (when test name is Total Cholesterol)', 'hf_lab_tests'],
-    ['NT-proBNP', 'nt_pro_bnp_result', 'hf_lab_tests'],
-    ['Current device therapy', 'current_device_yes', 'hf_device_therapy'],
-    ['Drugs', 'drugs', 'hf_recommendations'],
-    ['Generic Names', 'beta_blocker_other_name', 'hf_medical_therapy_part1'],
-    ['Drug Category', '', ''],
-    ['Beta blocker', 'rx_beta_blocker', 'hf_gdmt_evaluation'],
-    ['ACE inhibitor', 'rx_ace_inhibitor', 'hf_gdmt_evaluation'],
-    ['ARB', 'rx_arb', 'hf_gdmt_evaluation'],
-    ['ARNI', 'rx_arni', 'hf_gdmt_evaluation'],
-    ['MRA', 'rx_mra', 'hf_gdmt_evaluation'],
-    ['SGLT2 inhibitor', 'rx_sglt2_inhibitor', 'hf_gdmt_evaluation'],
-    ['Number of GDMT Drugs Taken', 'prescribed_drugs_count', 'hf_gdmt_evaluation'],
-    ['Known Contraindication for Beta blocker', 'ci_beta_blocker', 'hf_gdmt_evaluation'],
-    ['Known Contraindication for ACE inhibitor', 'ci_ace_inhibitor', 'hf_gdmt_evaluation'],
-    ['Known Contraindication for ARB', 'ci_arb', 'hf_gdmt_evaluation'],
-    ['Known Contraindication for ARNI', 'ci_arni', 'hf_gdmt_evaluation'],
-    ['Known Contraindication for MRA', 'ci_mra', 'hf_gdmt_evaluation'],
-    ['Known Contraindication for SGLT2 inhibitor', 'ci_sglt2_inhibitor', 'hf_gdmt_evaluation'],
-    ['Deviation for Beta blocker2', '', ''],
-    ['Deviation for ACE inhibitor3', '', ''],
-    ['Deviation for ARB4', '', ''],
-    ['Deviation for ARNI5', '', ''],
-    ['Deviation for MRA6', '', ''],
-    ['Deviation for SGLT2 inhibitor7', '', ''],
-    ['Total Deviations present', 'deviations_count', 'hf_gdmt_evaluation'],
-    ['Total Variables', 'appropriate_care_count', 'hf_gdmt_evaluation'],
-    ['% of GDMT adhered to', 'adherence_percent', 'hf_gdmt_evaluation'],
-
-    // CI Flags (19 Columns)
-    ['UHID', 'uhid', 'hf_gdmt_evaluation'],
-    ['Systolic BP', 'systolic_bp_sitting', 'hf_initial_assessment'],
-    ['Heart rate', 'heart_rate', 'hf_initial_assessment'],
-    ['Potassium', 'potassium_result', 'hf_lab_tests'],
-    ['Creatinine', 'creatinine_result', 'hf_lab_tests'],
-    ['Clinical text (P,S,T,U,X,AO,AP,AQ,AR)', '', ''],
-    ['Drug text (BT,BU)', '', ''],
-    ['Bradycardia', 'ci_beta_blocker', 'hf_gdmt_evaluation'],
-    ['SBP < BB/ACEi/ARB threshold', 'ci_beta_blocker', 'hf_gdmt_evaluation'],
-    ['SBP < ARNI threshold', 'ci_arni', 'hf_gdmt_evaluation'],
-    ['Shock / inotropes', 'beta_not_used_hypotension', 'hf_medical_therapy_part1'],
-    ['Asthma / COPD', 'asthma', 'hf_final_clinical_assessment'],
-    ['Hyperkalaemia (ACEi/ARB/ARNI)', 'ci_ace_inhibitor', 'hf_gdmt_evaluation'],
-    ['Hyperkalaemia (MRA)', 'ci_mra', 'hf_gdmt_evaluation'],
-    ['Renal impairment (creatinine)', 'renal_failure', 'hf_final_clinical_assessment'],
-    ['AV block / sick sinus', 'beta_not_used_heart_blocks', 'hf_medical_therapy_part1'],
-    ['DKA', '', ''],
-    ['UTI / urosepsis', '', ''],
-    ['Severe renal (SGLT2)', 'ci_sglt2_inhibitor', 'hf_gdmt_evaluation']
-  ];
-
-  mappingData.forEach((rowVals, idx) => {
-    const row = ws.addRow(rowVals);
-    row.height = 20;
-    row.eachCell(cell => {
-      cell.border = BORDER_THIN;
-      cell.font = { name: 'Calibri', size: 10 };
-      cell.alignment = { vertical: 'middle' };
-    });
-
-    if (idx % 2 === 1) {
-      row.eachCell(cell => {
-        cell.fill = {
-          type: 'pattern',
-          pattern: 'solid',
-          fgColor: { argb: 'FFF8FAFC' }
-        };
-      });
-    }
-  });
-
-  autoFitColumns(ws, 20, 50);
-}
-
-/**
  * Main Export Function: Creates and triggers download of multi-sheet .xlsx
  */
 export async function exportCohortExcel(patients, analytics = {}) {
   // Fetch dedicated mapped Sheet1 data based strictly on mapping.xlsx rules and active filters
-  const hfIds = (patients || []).map(p => p.hfId).filter(Boolean);
+  const hfIds = (patients || []).map(p => p.hfId || p.hf_id || p.id).filter(Boolean);
   let sheet1Data = null;
   try {
     sheet1Data = await fetchHfSheet1Export(hfIds.length > 0 ? hfIds.join(',') : undefined);
@@ -1675,15 +1430,36 @@ export async function exportCohortExcel(patients, analytics = {}) {
   workbook.created = new Date();
   workbook.modified = new Date();
 
-  // Create worksheets in exact visual order to keep Tab #1 as Key Points
+  // Create worksheets in exact visual order to keep Tab #1 as Key Points (6-sheet structure)
   const wsKeyPoints = workbook.addWorksheet('Key Points');
   const wsGdmtSummary = workbook.addWorksheet('GDMT Summary');
   const wsSheet1 = workbook.addWorksheet('Sheet1');
+  const wsNotes = workbook.addWorksheet('Notes');
   const wsContraindications = workbook.addWorksheet('Contraindications');
   const wsCiFlags = workbook.addWorksheet('CI Flags');
 
   // 1. Build Sheet1 first to obtain exact rendered rows and columns
   const sheet1Rows = buildSheet1(workbook, patients, sheet1Data, wsSheet1);
+
+  // 2. Build Notes (Methodology & Clinical Observations)
+  wsNotes.columns = [
+    { header: 'Section', key: 'section', width: 28 },
+    { header: 'Clinical / Calculation Methodology Note', key: 'note', width: 92 }
+  ];
+  wsNotes.getRow(1).eachCell(c => {
+    c.font = HEADER_FONT_WHITE;
+    c.fill = HEADER_FILL_TEAL;
+    c.border = BORDER_THIN;
+  });
+  [
+    ['4-Pillar GDMT Framework', 'Adherence is evaluated across 4 guideline-directed pillars: Beta-Blocker, RAASi (ACEi/ARB/ARNI), MRA, and SGLT2 Inhibitor.'],
+    ['Contraindication Parity', 'Contraindication flags (CI Flags tab) inspect vitals (SBP < 90, HR < 60), labs (K+ > 5.5, Creatinine > 2.5), clinical diagnosis text, and documented reason flags.'],
+    ['Deviation Logic', 'A deviation occurs when a non-contraindicated pillar is omitted OR a contraindicated pillar is prescribed without clinical clearance.'],
+    ['Cohort Filtering', 'All active exports exclude soft-deleted and draft records.']
+  ].forEach(([section, note]) => {
+    const r = wsNotes.addRow([section, note]);
+    r.eachCell(c => { c.font = REF_FONT_REGULAR; c.border = BORDER_THIN; });
+  });
 
   // 2. Build Contraindications reference rules
   buildContraindicationsSheet(workbook, wsContraindications);
@@ -1709,7 +1485,8 @@ export async function exportCohortExcel(patients, analytics = {}) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  const dateStr = new Date().toISOString().split('T')[0];
+  const now = new Date();
+  const dateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   link.download = `HF_GDMT_Adherence_Audit_${dateStr}.xlsx`;
   document.body.appendChild(link);
   link.click();

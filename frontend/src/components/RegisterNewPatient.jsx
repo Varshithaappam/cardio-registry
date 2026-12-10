@@ -124,11 +124,13 @@ export default function RegisterNewPatient({
       const p = initialData.patient || initialData;
       setName(p.name || p.patient_name || '');
       const rawMr = p.mrNo || p.mr_no || '';
-      if (!rawMr || rawMr === 'DDH.0000' || rawMr === '0000' || !rawMr.toUpperCase().startsWith('DDH.')) {
+      if (!rawMr || rawMr === 'DDH.0000' || rawMr === '0000') {
         setMrNo('DDH.');
-      } else {
+      } else if (rawMr.toUpperCase().startsWith('DDH.')) {
         const sanitized = sanitizeMRNo(rawMr);
         setMrNo(sanitized === 'DDH.0000' ? 'DDH.' : sanitized);
+      } else {
+        setMrNo(rawMr);
       }
       setDob(formatDateForInput(p.dob || p.date_of_birth));
       setGender(p.gender || '');
@@ -139,11 +141,13 @@ export default function RegisterNewPatient({
       setSecondaryContactPhone(p.secondary_contact_phone || p.secondaryContactPhone || '');
       setEmail(p.email || '');
       const rawUhid = p.uhi || p.uhid || '';
-      if (!rawUhid || rawUhid === 'DDCH.00000' || rawUhid === '00000' || !rawUhid.toUpperCase().startsWith('DDCH.')) {
+      if (!rawUhid || rawUhid === 'DDCH.00000' || rawUhid === '00000') {
         setUhid('DDCH.');
-      } else {
+      } else if (rawUhid.toUpperCase().startsWith('DDCH.')) {
         const sanitizedUhid = sanitizeUHID(rawUhid);
         setUhid(sanitizedUhid === 'DDCH.00000' ? 'DDCH.' : sanitizedUhid);
+      } else {
+        setUhid(rawUhid);
       }
       const idType = p.national_id_type || p.nationalIdType || (p.aadhaar_number || p.aadhaarNumber ? 'Aadhaar' : 'ABHA');
       setNationalIdType(idType);
@@ -625,6 +629,7 @@ export default function RegisterNewPatient({
       dob,
       gender,
       bloodGroup: bloodGroup || 'Unknown',
+      insuranceMode: initialData?.patient?.insurance_mode || initialData?.insurance_mode || initialData?.patient?.insuranceMode || undefined,
       phone,
       secondaryContactPhone,
       secondary_contact_phone: secondaryContactPhone || null,
@@ -875,8 +880,8 @@ export default function RegisterNewPatient({
                   Patient Status <span className="text-red-500 font-bold">*</span>
                 </label>
                 <span className={`px-1.5 py-0.2 text-[9px] font-extrabold rounded uppercase tracking-wider ${patientStatus === 'ACTIVE' ? 'bg-emerald-100 text-emerald-800' :
-                    patientStatus === 'DECEASED' ? 'bg-rose-100 text-rose-800' :
-                      'bg-slate-100 text-slate-700'
+                  patientStatus === 'DECEASED' ? 'bg-rose-100 text-rose-800' :
+                    'bg-slate-100 text-slate-700'
                   }`}>
                   {patientStatus}
                 </span>
@@ -1061,8 +1066,8 @@ export default function RegisterNewPatient({
                     required
                     maxLength={8}
                     className={`w-full p-1.5 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 font-mono text-slate-900 pr-7 ${uniqueErrors.mr_no
-                        ? 'border-red-500 bg-red-50/50 focus:ring-red-400'
-                        : 'border-slate-300 focus:ring-blue-500/20 focus:border-blue-500'
+                      ? 'border-red-500 bg-red-50/50 focus:ring-red-400'
+                      : 'border-slate-300 focus:ring-blue-500/20 focus:border-blue-500'
                       }`}
                     value={mrNo}
                     onChange={(e) => {
@@ -1114,8 +1119,8 @@ export default function RegisterNewPatient({
                     maxLength={10}
                     placeholder="DDCH.14250"
                     className={`w-full p-1.5 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 font-mono pr-7 ${uniqueErrors.uhid
-                        ? 'border-red-500 bg-red-50/50 focus:ring-red-400'
-                        : 'border-slate-300 focus:ring-blue-500/20 focus:border-blue-500'
+                      ? 'border-red-500 bg-red-50/50 focus:ring-red-400'
+                      : 'border-slate-300 focus:ring-blue-500/20 focus:border-blue-500'
                       }`}
                     value={uhid}
                     onChange={(e) => {
@@ -1193,10 +1198,10 @@ export default function RegisterNewPatient({
                         ABHA Number
                       </label>
                       <span className={`text-[9px] font-mono px-1 py-0.2 rounded font-semibold ${abhaNumber.replace(/\D/g, '').length === 14
-                          ? 'bg-emerald-100 text-emerald-700 border border-emerald-300'
-                          : abhaNumber.replace(/\D/g, '').length > 0
-                            ? 'bg-amber-100 text-amber-700 border border-amber-300'
-                            : 'bg-slate-100 text-slate-500 border border-slate-200'
+                        ? 'bg-emerald-100 text-emerald-700 border border-emerald-300'
+                        : abhaNumber.replace(/\D/g, '').length > 0
+                          ? 'bg-amber-100 text-amber-700 border border-amber-300'
+                          : 'bg-slate-100 text-slate-500 border border-slate-200'
                         }`}>
                         {abhaNumber.replace(/\D/g, '').length}/14{abhaNumber.replace(/\D/g, '').length === 14 ? ' ✓' : ''}
                       </span>
@@ -1210,8 +1215,8 @@ export default function RegisterNewPatient({
                         maxLength={25}
                         placeholder="XX-XXXX-XXXX-XXXX"
                         className={`w-full p-1.5 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 font-mono pr-7 ${uniqueErrors.abha_number
-                            ? 'border-red-500 bg-red-50/50 focus:ring-red-400'
-                            : 'border-slate-300 focus:ring-blue-500/20 focus:border-blue-500'
+                          ? 'border-red-500 bg-red-50/50 focus:ring-red-400'
+                          : 'border-slate-300 focus:ring-blue-500/20 focus:border-blue-500'
                           }`}
                         value={abhaNumber}
                         onChange={(e) => {
@@ -1267,10 +1272,10 @@ export default function RegisterNewPatient({
                       Aadhaar Number
                     </label>
                     <span className={`text-[9px] font-mono px-1 py-0.2 rounded font-semibold ${aadhaarNumber.replace(/\D/g, '').length === 12
-                        ? 'bg-emerald-100 text-emerald-700 border border-emerald-300'
-                        : aadhaarNumber.replace(/\D/g, '').length > 0
-                          ? 'bg-amber-100 text-amber-700 border border-amber-300'
-                          : 'bg-slate-100 text-slate-500 border border-slate-200'
+                      ? 'bg-emerald-100 text-emerald-700 border border-emerald-300'
+                      : aadhaarNumber.replace(/\D/g, '').length > 0
+                        ? 'bg-amber-100 text-amber-700 border border-amber-300'
+                        : 'bg-slate-100 text-slate-500 border border-slate-200'
                       }`}>
                       {aadhaarNumber.replace(/\D/g, '').length}/12{aadhaarNumber.replace(/\D/g, '').length === 12 ? ' ✓' : ''}
                     </span>
@@ -1412,8 +1417,8 @@ export default function RegisterNewPatient({
                   key={opt}
                   onClick={() => setHypertension(opt)}
                   className={`flex-1 py-1 text-xs rounded-md border text-center transition-all ${hypertension === opt
-                      ? 'bg-blue-50/50 border-blue-500 text-blue-900 font-semibold shadow-sm'
-                      : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700 font-medium'
+                    ? 'bg-blue-50/50 border-blue-500 text-blue-900 font-semibold shadow-sm'
+                    : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700 font-medium'
                     }`}
                 >
                   {opt}
@@ -1432,8 +1437,8 @@ export default function RegisterNewPatient({
                   key={opt}
                   onClick={() => setSmoking(opt)}
                   className={`flex-1 py-1 text-xs rounded-md border text-center transition-all ${smoking === opt
-                      ? 'bg-blue-50/50 border-blue-500 text-blue-900 font-semibold shadow-sm'
-                      : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700 font-medium'
+                    ? 'bg-blue-50/50 border-blue-500 text-blue-900 font-semibold shadow-sm'
+                    : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700 font-medium'
                     }`}
                 >
                   {opt}
@@ -1450,10 +1455,13 @@ export default function RegisterNewPatient({
                 <button
                   type="button"
                   key={opt}
-                  onClick={() => setDiabetes(opt)}
+                  onClick={() => {
+                    setDiabetes(opt);
+                    if (opt === 'Yes' && !diabetesControl) setDiabetesControl('None');
+                  }}
                   className={`flex-1 py-1 text-xs rounded-md border text-center transition-all ${diabetes === opt
-                      ? 'bg-blue-50/50 border-blue-500 text-blue-900 font-semibold shadow-sm'
-                      : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700 font-medium'
+                    ? 'bg-blue-50/50 border-blue-500 text-blue-900 font-semibold shadow-sm'
+                    : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700 font-medium'
                     }`}
                 >
                   {opt}
@@ -1469,6 +1477,7 @@ export default function RegisterNewPatient({
                   value={diabetesControl}
                   onChange={(e) => setDiabetesControl(e.target.value)}
                 >
+                  <option value="">-- Select Control Mode --</option>
                   <option value="None">None (Uncontrolled)</option>
                   <option value="Diet">Dietary Control Only</option>
                   <option value="Oral">Oral Hypoglycemics (OHA)</option>
@@ -1487,10 +1496,13 @@ export default function RegisterNewPatient({
                 <button
                   type="button"
                   key={opt}
-                  onClick={() => setRenalFailure(opt)}
+                  onClick={() => {
+                    setRenalFailure(opt);
+                    if (opt === 'Yes' && !dialysisStatus) setDialysisStatus('No');
+                  }}
                   className={`flex-1 py-1 text-xs rounded-md border text-center transition-all ${renalFailure === opt
-                      ? 'bg-blue-50/50 border-blue-500 text-blue-900 font-semibold shadow-sm'
-                      : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700 font-medium'
+                    ? 'bg-blue-50/50 border-blue-500 text-blue-900 font-semibold shadow-sm'
+                    : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700 font-medium'
                     }`}
                 >
                   {opt}
@@ -1545,8 +1557,8 @@ export default function RegisterNewPatient({
           disabled={loading || isUniqueChecking || hasUniquenessErrors}
           title={hasUniquenessErrors ? 'Cannot submit with duplicate identifiers' : ''}
           className={`px-6 py-2 rounded-lg transition-all shadow-md flex items-center gap-2 ${loading || isUniqueChecking || hasUniquenessErrors
-              ? 'bg-slate-400 text-white cursor-not-allowed opacity-60'
-              : 'bg-blue-600 hover:bg-blue-700 text-white cursor-pointer active:scale-95'
+            ? 'bg-slate-400 text-white cursor-not-allowed opacity-60'
+            : 'bg-blue-600 hover:bg-blue-700 text-white cursor-pointer active:scale-95'
             }`}
         >
           {isUniqueChecking ? (

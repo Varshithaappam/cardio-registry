@@ -3,6 +3,15 @@ const patientMatchAuditService = require("../services/patientMatchAuditService")
 const identityResolutionEngine = require("../services/identityResolutionEngine");
 const { mapDatabaseError } = require("../utils/patientValidation");
 const { getAuthenticatedUser } = require("../utils/authUtils");
+const { getPermissionsMapForUser } = require("../services/rbacPermissionService");
+
+function parsePositiveInt(rawVal) {
+    if (rawVal === undefined || rawVal === null || !/^\d+$/.test(String(rawVal).trim())) {
+        return null;
+    }
+    const parsed = Number.parseInt(String(rawVal).trim(), 10);
+    return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+}
 
 function handlePatientError(res, error, action) {
     console.error(`${action} Error:`, {
@@ -11,10 +20,23 @@ function handlePatientError(res, error, action) {
         sqlMessage: error.sqlMessage
     });
 
-    if (error.statusCode) {
-        return res.status(error.statusCode).json({
+    const statusCode = error.statusCode || error.status;
+    if (statusCode) {
+        return res.status(statusCode).json({
             success: false,
-            message: error.message
+            message: statusCode >= 500 ? "Internal server error." : error.message
+        });
+    }
+
+    if (
+        error instanceof TypeError ||
+        error instanceof ReferenceError ||
+        error instanceof SyntaxError ||
+        error instanceof RangeError
+    ) {
+        return res.status(500).json({
+            success: false,
+            message: `Internal server error while executing ${action}.`
         });
     }
 
@@ -39,8 +61,11 @@ function handlePatientError(res, error, action) {
 async function registerPatient(req, res) {
     try {
         const user = getAuthenticatedUser(req);
-        const userId = user.userId || user.id || 1;
-        const userName = user.username || user.name || `User_${userId}`;
+        if (!user) {
+            return res.status(401).json({ success: false, message: "Unauthorized access." });
+        }
+        const userId = user.userId || user.id;
+        const userName = user.username || user.name;
         const confirmOverride = req.query.confirm_no_existing_match === 'true' ||
             req.body.confirm_no_existing_match === true ||
             req.body.force_create === true;
@@ -120,6 +145,9 @@ async function registerPatient(req, res) {
 async function resolveStaging(req, res) {
     try {
         const user = getAuthenticatedUser(req);
+        if (!user) {
+            return res.status(401).json({ success: false, message: "Unauthorized access." });
+        }
         const { staging_id, action, target_patient_id } = req.body;
 
         if (!staging_id || !action) {
@@ -129,9 +157,20 @@ async function resolveStaging(req, res) {
             });
         }
 
+        const normalizedAction = String(action).toUpperCase();
+        if (normalizedAction === 'MERGE') {
+            const perms = await getPermissionsMapForUser(req.user);
+            if (!perms?.PATIENT_REGISTRATION?.can_approve) {
+                return res.status(403).json({
+                    success: false,
+                    message: "Approval permission (PATIENT_REGISTRATION:approve) is required to merge patient records."
+                });
+            }
+        }
+
         const result = await patientService.resolveStagingPatient({
             staging_id: parseInt(staging_id, 10),
-            action: action.toUpperCase(),
+            action: normalizedAction,
             target_patient_id: target_patient_id ? parseInt(target_patient_id, 10) : null,
             user
         });
@@ -149,6 +188,9 @@ async function resolveStaging(req, res) {
 async function verifyPatient(req, res) {
     try {
         const user = getAuthenticatedUser(req);
+        if (!user) {
+            return res.status(401).json({ success: false, message: "Unauthorized access." });
+        }
         const stagingId = req.body.staging_id || null;
 
         // Perform fuzzy identity resolution
@@ -170,6 +212,9 @@ async function verifyPatient(req, res) {
 async function confirmMatch(req, res) {
     try {
         const user = getAuthenticatedUser(req);
+        if (!user) {
+            return res.status(401).json({ success: false, message: "Unauthorized access." });
+        }
         const candidateId = req.params.id || req.body.candidate_patient_id;
         const result = await patientService.confirmMatch({
             ...req.body,
@@ -192,6 +237,9 @@ async function confirmMatch(req, res) {
 async function rejectMatch(req, res) {
     try {
         const user = getAuthenticatedUser(req);
+        if (!user) {
+            return res.status(401).json({ success: false, message: "Unauthorized access." });
+        }
         const candidateId = req.params.id || req.body.candidate_patient_id;
         const result = await patientService.rejectMatch({
             ...req.body,
@@ -213,8 +261,10 @@ async function rejectMatch(req, res) {
  */
 async function getAuditLogs(req, res) {
     try {
-        const limit = parseInt(req.query.limit, 10) || 50;
-        const offset = parseInt(req.query.offset, 10) || 0;
+        const rawLimit = parseInt(req.query.limit, 10);
+        const limit = Number.isInteger(rawLimit) ? Math.min(Math.max(rawLimit, 1), 500) : 50;
+        const rawOffset = parseInt(req.query.offset, 10);
+        const offset = Number.isInteger(rawOffset) ? Math.max(rawOffset, 0) : 0;
         const patientId = req.query.patient_id ? parseInt(req.query.patient_id, 10) : null;
 
         const auditData = await patientService.getAuditHistory({ limit, offset, patientId });
@@ -250,7 +300,10 @@ async function getAllPatients(req, res) {
  */
 async function getPatientById(req, res) {
     try {
-        const regPatientId = req.params.id;
+        const regPatientId = parsePositiveInt(req.params.id);
+        if (!regPatientId) {
+            return res.status(400).json({ success: false, message: "Invalid patient ID." });
+        }
         const patient = await patientService.getPatientById(regPatientId);
 
         if (!patient) {
@@ -274,8 +327,15 @@ async function getPatientById(req, res) {
  */
 async function updatePatient(req, res) {
     try {
-        const regPatientId = req.params.id;
-        const userId = req.user?.id || req.user?.userId || 1;
+        const regPatientId = parsePositiveInt(req.params.id);
+        if (!regPatientId) {
+            return res.status(400).json({ success: false, message: "Invalid patient ID." });
+        }
+        const user = getAuthenticatedUser(req);
+        if (!user) {
+            return res.status(401).json({ success: false, message: "Unauthorized access." });
+        }
+        const userId = user.userId || user.id;
         const patient = await patientService.updatePatient(
             regPatientId,
             req.body,
@@ -304,8 +364,15 @@ async function updatePatient(req, res) {
  */
 async function deletePatient(req, res) {
     try {
-        const regPatientId = req.params.id;
-        const userId = req.user?.id || req.user?.userId || 1;
+        const regPatientId = parsePositiveInt(req.params.id);
+        if (!regPatientId) {
+            return res.status(400).json({ success: false, message: "Invalid patient ID." });
+        }
+        const user = getAuthenticatedUser(req);
+        if (!user) {
+            return res.status(401).json({ success: false, message: "Unauthorized access." });
+        }
+        const userId = user.userId || user.id;
         const result = await patientService.deletePatient(regPatientId, userId);
 
         if ((result.rowsAffected?.[0] || 0) === 0) {
@@ -326,7 +393,10 @@ async function deletePatient(req, res) {
 
 async function getPatientCounts(req, res) {
     try {
-        const regPatientId = req.params.regPatientId;
+        const regPatientId = parsePositiveInt(req.params.regPatientId);
+        if (!regPatientId) {
+            return res.status(400).json({ success: false, message: "Invalid patient ID." });
+        }
         const counts = await patientService.getPatientCounts(regPatientId);
         return res.status(200).json({
             success: true,
@@ -429,7 +499,10 @@ async function getNstemiCohort(req, res) {
  */
 async function getLongitudinalDossier(req, res) {
     try {
-        const regPatientId = req.params.id;
+        const regPatientId = parsePositiveInt(req.params.id);
+        if (!regPatientId) {
+            return res.status(400).json({ success: false, message: "Invalid patient ID." });
+        }
         const dossier = await patientService.getLongitudinalDossier(regPatientId);
         if (!dossier) {
             return res.status(404).json({
@@ -451,7 +524,10 @@ async function getLongitudinalDossier(req, res) {
  */
 async function getPatientVitalStatus(req, res) {
     try {
-        const id = Number(req.params.id);
+        const id = parsePositiveInt(req.params.id);
+        if (!id) {
+            return res.status(400).json({ success: false, message: "Invalid patient ID." });
+        }
         const vitalStatus = await patientService.getPatientVitalStatus(id);
         return res.status(200).json({
             success: true,
@@ -467,10 +543,16 @@ async function getPatientVitalStatus(req, res) {
  */
 async function rectifyDeathStatus(req, res) {
     try {
-        const id = Number(req.params.id);
+        const id = parsePositiveInt(req.params.id);
+        if (!id) {
+            return res.status(400).json({ success: false, message: "Invalid patient ID." });
+        }
         const user = getAuthenticatedUser(req);
-        const userId = user.userId || user.id || 1;
-        const userName = user.username || user.name || 'User';
+        if (!user) {
+            return res.status(401).json({ success: false, message: "Unauthorized access." });
+        }
+        const userId = user.userId || user.id;
+        const userName = user.username || user.name;
         const reason = req.body?.reason || req.body?.justification;
 
         const result = await patientService.rectifyPatientDeathStatus(id, {

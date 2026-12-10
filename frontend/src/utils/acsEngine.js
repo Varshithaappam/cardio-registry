@@ -615,6 +615,43 @@ export const ACS_MEDS = [
   { drug: 'Ivabradine', formKey: 'discharge_ivabradine', category: 'If Channel Inhibitor', fill: '#3b82f6' }
 ];
 
+export function resolveAcsStrategy(p) {
+  const isPami =
+    p.pami === true || p.pami === 'Yes' || p.pami === 1 || p.pami === '1' ||
+    String(p.treatmentStrategy || '').includes('PAMI') ||
+    String(p.treatmentStrategy || '').includes('Early Invasive');
+  const isLysis =
+    p.thrombolysis === true || p.thrombolysis === 'Yes' || p.thrombolysis === 1 || p.thrombolysis === '1' ||
+    String(p.treatmentStrategy || '').toLowerCase().includes('thrombo') ||
+    String(p.treatmentStrategy || '').toLowerCase().includes('lysis');
+  const isCons =
+    p.conservative === true || p.conservative === 'Yes' || p.conservative === 1 || p.conservative === '1' ||
+    String(p.treatmentStrategy || '').toLowerCase().includes('cons') ||
+    String(p.treatmentStrategy || '').includes('Selective Invasive');
+
+  if (isPami) return 'PAMI';
+  if (isLysis) return 'Thrombolysis';
+  if (isCons) return 'Conservative';
+  let s = p.treatmentStrategy || 'Conservative';
+  if (s === 'Early Invasive') s = 'PAMI';
+  else if (s === 'Selective Invasive') s = 'Conservative';
+  else if (s === 'Unspecified / Deferred' || s === 'Unspecified') s = 'Conservative';
+  return s;
+}
+
+export function getTimiTierForPatient(patient) {
+  const score = Number(patient?.timiScore ?? patient?.timi_total_score ?? 0);
+  const reg = String(patient?.registryType || '').toUpperCase();
+  if (reg === 'NSTEMI') {
+    if (score <= 5) return 'LOW';
+    if (score <= 11) return 'INTERMEDIATE';
+    return 'HIGH';
+  }
+  if (score <= 3) return 'LOW';
+  if (score <= 7) return 'INTERMEDIATE';
+  return 'HIGH';
+}
+
 export const checkTltAgent = (p, agentKey, formKey) => {
   return Boolean(
     p[formKey] === true ||
@@ -679,12 +716,9 @@ export function filterAcsCohort(cohort, filters = {}, registryType = 'ALL', char
       }
     }
 
-    // Global TIMI Risk Score Bucket Filter
+    // Global TIMI Risk Score Bucket Filter (unified per-registry cutoffs matching charts)
     if (activeFilters.timiTier && activeFilters.timiTier !== 'ALL') {
-      const score = patient.timiScore || 0;
-      if (activeFilters.timiTier === 'LOW' && score > 4) return false;
-      if (activeFilters.timiTier === 'INTERMEDIATE' && (score < 5 || score > 7)) return false;
-      if (activeFilters.timiTier === 'HIGH' && score < 8) return false;
+      if (getTimiTierForPatient(patient) !== activeFilters.timiTier) return false;
     }
 
     // -------------------------------------------------------------
@@ -742,12 +776,7 @@ export function filterAcsCohort(cohort, filters = {}, registryType = 'ALL', char
             if (!isSyncope(patient)) return false;
           }
         } else if (dim === 'strategy') {
-          let s = patient.treatmentStrategy || 'Conservative';
-          if (s === 'Early Invasive') s = 'PAMI';
-          else if (s === 'Selective Invasive') s = 'Conservative';
-          else if (s === 'Unspecified / Deferred' || s === 'Unspecified') {
-            s = 'Conservative';
-          }
+          const s = resolveAcsStrategy(patient);
           if (s.toLowerCase() !== String(val).toLowerCase()) {
             return false;
           }
@@ -791,15 +820,11 @@ export function filterAcsCohort(cohort, filters = {}, registryType = 'ALL', char
             if (flow !== null && flow !== undefined) return false;
           }
         } else if (dim === 'timiTier') {
-          const score = Number(patient.timiScore || 0);
+          const tier = getTimiTierForPatient(patient);
           const v = String(val).toLowerCase();
-          if (v.includes('low')) {
-            if (score > 3) return false;
-          } else if (v.includes('int')) {
-            if (score < 4 || score > 7) return false;
-          } else if (v.includes('high')) {
-            if (score < 8) return false;
-          }
+          if (v.includes('low') && tier !== 'LOW') return false;
+          if (v.includes('int') && tier !== 'INTERMEDIATE') return false;
+          if (v.includes('high') && tier !== 'HIGH') return false;
         } else if (dim === 'timiScoreBin') {
           const score = Number(patient.timiScore || 0);
           const [minStr, maxStr] = String(val).split('-');
@@ -888,19 +913,24 @@ export function computeAcsAnalytics(cohort = [], registryType = 'STEMI') {
   const stemiCount = cohort.filter(p => p.registryType === 'STEMI').length;
   const nstemiCount = cohort.filter(p => p.registryType === 'NSTEMI').length;
 
-  const totalAge = cohort.reduce((acc, p) => acc + (p.age || 0), 0);
-  const meanAge = Number((totalAge / total).toFixed(1));
+  const validAgePatients = cohort.filter(p => p.age !== null && p.age !== undefined && p.age !== '' && !isNaN(Number(p.age)) && Number(p.age) > 0);
+  const totalAge = validAgePatients.reduce((acc, p) => acc + Number(p.age), 0);
+  const meanAge = validAgePatients.length > 0 ? Number((totalAge / validAgePatients.length).toFixed(1)) : 0;
 
-  const males = cohort.filter(p => p.gender === 'Male').length;
-  const females = total - males;
+  const males = cohort.filter(p => /^(male|m)$/i.test(String(p.gender || '').trim())).length;
+  const females = cohort.filter(p => /^(female|f)$/i.test(String(p.gender || '').trim())).length;
   const malePercent = Number(((males / total) * 100).toFixed(1));
   const femalePercent = Number(((females / total) * 100).toFixed(1));
 
   const deaths = cohort.filter(p => p.death).length;
   const mortalityRate = Number(((deaths / total) * 100).toFixed(1));
 
-  const totalTimi = cohort.reduce((acc, p) => acc + (p.timiScore || 0), 0);
-  const avgTimiScore = Number((totalTimi / total).toFixed(1));
+  const validTimiPatients = cohort.filter(p => {
+    const val = p.timiScore ?? p.timi_total_score;
+    return val !== null && val !== undefined && val !== '' && !isNaN(Number(val));
+  });
+  const totalTimi = validTimiPatients.reduce((acc, p) => acc + Number(p.timiScore ?? p.timi_total_score), 0);
+  const avgTimiScore = validTimiPatients.length > 0 ? Number((totalTimi / validTimiPatients.length).toFixed(1)) : 0;
 
   // Door to Balloon (STEMI Primary PCI)
   // Only records that actually contain a valid non-null, non-empty, positive numeric door-to-balloon time
@@ -941,9 +971,10 @@ export function computeAcsAnalytics(cohort = [], registryType = 'STEMI') {
   }).length;
   const cathComplianceRate = cathCohort.length > 0 ? Number(((cathCompliant / cathCohort.length) * 100).toFixed(1)) : 0;
 
-  // Procedural Success (TIMI Flow Grade 3)
-  const timi3Success = cohort.filter(p => p.postProcTimiFlow === 3).length;
-  const proceduralSuccessRate = Number(((timi3Success / total) * 100).toFixed(1));
+  // Procedural Success (TIMI Flow Grade 3) among patients with recorded post-cath TIMI flow
+  const cathFlowCohort = cohort.filter(p => p.postProcTimiFlow !== null && p.postProcTimiFlow !== undefined && p.postProcTimiFlow !== '');
+  const timi3Success = cathFlowCohort.filter(p => p.postProcTimiFlow === 3).length;
+  const proceduralSuccessRate = cathFlowCohort.length > 0 ? Number(((timi3Success / cathFlowCohort.length) * 100).toFixed(1)) : 0;
 
   // Detect whether to use NSTEMI (Orange & Blue) or STEMI (Red & Blue)
   const isNstemi = registryType === 'NSTEMI' || cohort.some(p => p.registryType === 'NSTEMI' && !cohort.some(x => x.registryType === 'STEMI'));
@@ -959,12 +990,16 @@ export function computeAcsAnalytics(cohort = [], registryType = 'STEMI') {
     { bracket: '>= 75y', min: 75, max: 120, fill: '#1e40af' }
   ];
 
+  const ageDenom = validAgePatients.length;
   const ageDistribution = ageBuckets.map(b => {
-    const count = cohort.filter(p => p.age >= b.min && p.age <= b.max).length;
+    const count = validAgePatients.filter(p => {
+      const ageVal = Number(p.age);
+      return ageVal >= b.min && ageVal <= b.max;
+    }).length;
     return {
       bracket: b.bracket,
       count,
-      percent: Number(((count / total) * 100).toFixed(1)),
+      percent: ageDenom > 0 ? Number(((count / ageDenom) * 100).toFixed(1)) : 0,
       fill: b.fill
     };
   });
@@ -1081,23 +1116,8 @@ export function computeAcsAnalytics(cohort = [], registryType = 'STEMI') {
   defaultStrategies.forEach(k => { strategyCounts[k] = 0; });
 
   cohort.forEach(p => {
-    const isPami = p.pami === true || p.pami === 'Yes' || p.pami === 1 || p.pami === '1' || String(p.treatmentStrategy || '').includes('PAMI') || String(p.treatmentStrategy || '').includes('Early Invasive');
-    const isLysis = p.thrombolysis === true || p.thrombolysis === 'Yes' || p.thrombolysis === 1 || p.thrombolysis === '1' || String(p.treatmentStrategy || '').toLowerCase().includes('thrombo') || String(p.treatmentStrategy || '').toLowerCase().includes('lysis');
-    const isCons = p.conservative === true || p.conservative === 'Yes' || p.conservative === 1 || p.conservative === '1' || String(p.treatmentStrategy || '').toLowerCase().includes('cons') || String(p.treatmentStrategy || '').includes('Selective Invasive');
-
-    if (isLysis) {
-      strategyCounts['Thrombolysis'] = (strategyCounts['Thrombolysis'] || 0) + 1;
-    } else if (isPami) {
-      strategyCounts['PAMI'] = (strategyCounts['PAMI'] || 0) + 1;
-    } else if (isCons) {
-      strategyCounts['Conservative'] = (strategyCounts['Conservative'] || 0) + 1;
-    } else {
-      let s = p.treatmentStrategy || 'Conservative';
-      if (s === 'Early Invasive') s = 'PAMI';
-      else if (s === 'Selective Invasive') s = 'Conservative';
-      else if (s === 'Unspecified / Deferred' || s === 'Unspecified') s = 'Conservative';
-      strategyCounts[s] = (strategyCounts[s] || 0) + 1;
-    }
+    const s = resolveAcsStrategy(p);
+    strategyCounts[s] = (strategyCounts[s] || 0) + 1;
   });
 
   const treatmentStrategy = Object.entries(strategyCounts)
@@ -1117,8 +1137,20 @@ export function computeAcsAnalytics(cohort = [], registryType = 'STEMI') {
       };
     });
 
-  // 6. Thrombolysis Details -> Drug (All 4 Form Options) - Blue Palette
-  const tltCohort = cohort.filter(p => p.thrombolysisAgent || p.drug_stk || p.drug_tenecteplase || p.drug_uk || p.drug_reteplase);
+  // 6. Thrombolysis Details -> Drug (All 4 Form Options) - aligned with getTltAgentCount
+  const hasValidAgent = (val) => {
+    if (!val) return false;
+    const s = String(val).trim().toLowerCase();
+    return Boolean(s && !['n/a', 'na', 'none', 'no', 'null', 'undefined', '-'].includes(s));
+  };
+  const tltCohort = cohort.filter(p =>
+    hasValidAgent(p.thrombolysisAgent) || hasValidAgent(p.thrombolyticAgent) ||
+    hasValidAgent(p.thrombolysisAgents) || hasValidAgent(p.thrombolyticAgents) ||
+    p.drug_stk === true || p.drug_stk === 'Yes' ||
+    p.drug_tenecteplase === true || p.drug_tenecteplase === 'Yes' ||
+    p.drug_uk === true || p.drug_uk === 'Yes' ||
+    p.drug_reteplase === true || p.drug_reteplase === 'Yes'
+  );
   const tltTotal = tltCohort.length;
 
   const getTltAgentCount = (agentKey, formKey) => {
@@ -1196,15 +1228,17 @@ export function computeAcsAnalytics(cohort = [], registryType = 'STEMI') {
   const timi3 = cohort.filter(p => p.postProcTimiFlow === 3).length;
   const timi2 = cohort.filter(p => p.postProcTimiFlow === 2).length;
   const timi01 = cohort.filter(p => p.postProcTimiFlow !== null && p.postProcTimiFlow !== undefined && p.postProcTimiFlow < 2).length;
-  const unrecordedTimi = total - (timi3 + timi2 + timi01);
+  const recordedTimiTotal = timi3 + timi2 + timi01;
+  const unrecordedTimi = total - recordedTimiTotal;
+  const timiDenom = recordedTimiTotal > 0 ? recordedTimiTotal : total;
 
   const proceduralSuccess = [
-    { name: 'TIMI Flow Grade 3', count: timi3, percent: Number(((timi3 / total) * 100).toFixed(1)), fill: '#1d4ed8' },
-    { name: 'TIMI Flow Grade 2', count: timi2, percent: Number(((timi2 / total) * 100).toFixed(1)), fill: '#3b82f6' },
-    { name: 'TIMI Flow Grade 0/1', count: timi01, percent: Number(((timi01 / total) * 100).toFixed(1)), fill: '#60a5fa' }
+    { name: 'TIMI Flow Grade 3', count: timi3, percent: timiDenom > 0 ? Number(((timi3 / timiDenom) * 100).toFixed(1)) : 0, fill: '#1d4ed8' },
+    { name: 'TIMI Flow Grade 2', count: timi2, percent: timiDenom > 0 ? Number(((timi2 / timiDenom) * 100).toFixed(1)) : 0, fill: '#3b82f6' },
+    { name: 'TIMI Flow Grade 0/1', count: timi01, percent: timiDenom > 0 ? Number(((timi01 / timiDenom) * 100).toFixed(1)) : 0, fill: '#60a5fa' }
   ];
 
-  if (unrecordedTimi > 0) {
+  if (recordedTimiTotal === 0 && unrecordedTimi > 0) {
     proceduralSuccess.push({
       name: 'No Cath / Unrecorded',
       count: unrecordedTimi,
@@ -1229,22 +1263,24 @@ export function computeAcsAnalytics(cohort = [], registryType = 'STEMI') {
     { drug: 'Ivabradine', formKey: 'discharge_ivabradine', category: 'If Channel Inhibitor', fill: '#3b82f6' }
   ];
 
+  const dischargeEligibleCohort = cohort.filter(p => !p.death);
+  const dischargeTotal = dischargeEligibleCohort.length;
   const gdmtMeds = allMedKeys.map(m => {
-    const prescribedCount = cohort.filter(p =>
+    const prescribedCount = dischargeEligibleCohort.filter(p =>
       p[m.formKey] === true ||
       p[m.formKey] === 'Yes' ||
       (m.drug === 'Aspirin' && p.discharge_aspirin) ||
       (m.drug === 'Statin' && (p.discharge_statin || p.dischargeStatin)) ||
       (m.drug === 'Beta-blocker' && (p.discharge_beta_blocker || p.dischargeBetaBlocker))
     ).length;
-    const prescribedRate = Number(((prescribedCount / total) * 100).toFixed(1));
+    const prescribedRate = dischargeTotal > 0 ? Number(((prescribedCount / dischargeTotal) * 100).toFixed(1)) : 0;
     return {
       drug: m.drug,
       category: m.category,
       prescribedCount,
-      omittedCount: total - prescribedCount,
+      omittedCount: Math.max(0, dischargeTotal - prescribedCount),
       prescribedRate,
-      omittedRate: Number((100 - prescribedRate).toFixed(1)),
+      omittedRate: dischargeTotal > 0 ? Number((100 - prescribedRate).toFixed(1)) : 0,
       fill: m.fill
     };
   });
@@ -1328,10 +1364,15 @@ export function computeAcsAnalytics(cohort = [], registryType = 'STEMI') {
  * Generate and download Excel audit file for ACS Registry (STEMI and NSTEMI)
  */
 export async function generateAcsAuditExcel(cohort, filters = {}, registryType = 'ALL') {
+  const regUpper = String(registryType || 'ALL').toUpperCase();
+  const scopedCohort = (regUpper && regUpper !== 'ALL')
+    ? (cohort || []).filter(p => String(p.registryType || '').toUpperCase() === regUpper)
+    : (cohort || []);
+
   // If filters provided, ensure active cohort honors filters
   const targetCohort = (filters && Object.keys(filters).length > 0)
-    ? filterAcsCohort(cohort, filters)
-    : cohort;
+    ? filterAcsCohort(scopedCohort, filters)
+    : scopedCohort;
 
   const analytics = computeAcsAnalytics(targetCohort);
   const workbook = new ExcelJS.Workbook();
@@ -1362,19 +1403,20 @@ export async function generateAcsAuditExcel(cohort, filters = {}, registryType =
     };
   });
 
+  const isNstemiExport = regUpper === 'NSTEMI';
   const summaryRows = [
     ['Demographics', 'Cohort Total Audited Records', `${analytics.kpi.totalRecords} Records`, '100% Case Enrollment'],
     ['Demographics', 'Mean Patient Age', `${analytics.kpi.meanAge} Years`, 'National Benchmark ~60y'],
     ['Demographics', 'Gender Distribution', `Male: ${analytics.kpi.malePercent}% | Female: ${analytics.kpi.femalePercent}%`, 'ACC-NCDR Standard'],
-    ['Clinical Acuity', 'In-Hospital Mortality', `${analytics.kpi.totalDeaths} (${analytics.kpi.mortalityRate}%)`, 'Target < 6.0% in STEMI'],
+    ['Clinical Acuity', 'In-Hospital Mortality', `${analytics.kpi.totalDeaths} (${analytics.kpi.mortalityRate}%)`, isNstemiExport ? 'Target < 4.0% in NSTEMI' : 'Target < 6.0% in STEMI'],
     ['Clinical Acuity', 'Mean Admission TIMI Risk Score', `${analytics.kpi.avgTimiScore} Points`, 'Risk Stratification Score'],
-    ['Reperfusion Timings', 'Mean Door-to-Balloon (D2B) Time', `${analytics.kpi.meanDoorToBalloon} mins (N = ${analytics.kpi.d2bCount}, ${analytics.kpi.d2bComplianceRate}% compliant)`, 'Guideline Target <= 90 mins'],
-    ['Reperfusion Timings', 'Mean Door-to-Needle (D2N) Time', `${analytics.kpi.meanDoorToNeedle} mins (N = ${analytics.kpi.d2nCount}, ${analytics.kpi.d2nComplianceRate}% compliant)`, 'Guideline Target <= 30 mins'],
+    ['Reperfusion Timings', isNstemiExport ? 'Mean Door-to-Cath Time' : 'Mean Door-to-Balloon (D2B) Time', `${analytics.kpi.meanDoorToBalloon} mins (N = ${analytics.kpi.d2bCount}, ${analytics.kpi.d2bComplianceRate}% compliant)`, isNstemiExport ? 'Guideline Target < 24 hrs (Early Invasive)' : 'Guideline Target <= 90 mins'],
+    ...(isNstemiExport ? [] : [['Reperfusion Timings', 'Mean Door-to-Needle (D2N) Time', `${analytics.kpi.meanDoorToNeedle} mins (N = ${analytics.kpi.d2nCount}, ${analytics.kpi.d2nComplianceRate}% compliant)`, 'Guideline Target <= 30 mins']]),
     ['Procedural Outcomes', 'Procedural Success (TIMI Flow 3)', `${analytics.kpi.proceduralSuccessRate}%`, 'Target >= 90% Flow Restoration'],
-    ['Discharge GDMT', 'Aspirin Therapy', `${analytics.gdmtMeds.find(m => m.drug === 'Aspirin')?.prescribedRate || 95}% Prescribed`, 'Class I Indication (>=90%)'],
-    ['Discharge GDMT', 'Statin Therapy', `${analytics.gdmtMeds.find(m => m.drug === 'Statin')?.prescribedRate || 92}% Prescribed`, 'Class I Indication (>=90%)'],
-    ['Discharge GDMT', 'Beta-Blocker Therapy', `${analytics.gdmtMeds.find(m => m.drug === 'Beta-blocker')?.prescribedRate || 88}% Prescribed`, 'Class I Indication (>=85%)'],
-    ['Discharge GDMT', 'Clopidogrel / P2Y12 Inhibitors', `${analytics.gdmtMeds.find(m => m.drug === 'Clopidogrel')?.prescribedRate || 70}% Prescribed`, 'Dual Antiplatelet Indication']
+    ['Discharge GDMT', 'Aspirin Therapy', `${analytics.gdmtMeds.find(m => m.drug === 'Aspirin')?.prescribedRate ?? 0}% Prescribed`, 'Class I Indication (>=90%)'],
+    ['Discharge GDMT', 'Statin Therapy', `${analytics.gdmtMeds.find(m => m.drug === 'Statin')?.prescribedRate ?? 0}% Prescribed`, 'Class I Indication (>=90%)'],
+    ['Discharge GDMT', 'Beta-Blocker Therapy', `${analytics.gdmtMeds.find(m => m.drug === 'Beta-blocker')?.prescribedRate ?? 0}% Prescribed`, 'Class I Indication (>=85%)'],
+    ['Discharge GDMT', 'Clopidogrel / P2Y12 Inhibitors', `${analytics.gdmtMeds.find(m => m.drug === 'Clopidogrel')?.prescribedRate ?? 0}% Prescribed`, 'Dual Antiplatelet Indication']
   ];
 
   summaryRows.forEach((rowVals, rIdx) => {
@@ -1493,7 +1535,8 @@ export async function generateAcsAuditExcel(cohort, filters = {}, registryType =
     // 3. IP No
     const ipNo = p.ipNo || p.ip_no || p.patient_ip_no || 'N/A';
 
-    // 4. ACS No / Registry No
+    // 4. ACS No / Registry No & 8. Type
+    const typeStr = p.registryType || registryType || 'STEMI';
     const rawAcsNo = p.acsNo || p.acs_no || (p.stemiId ? `ACS.${String(p.stemiId).padStart(4, '0')}` : (p.nstemiId ? `ACS.${String(p.nstemiId).padStart(4, '0')}` : (p.id ? `ACS.${String(p.id).replace(/\D/g, '').padStart(4, '0')}` : 'N/A')));
     const acsNo = typeStr === 'STEMI'
       ? (/^STEMI-/i.test(rawAcsNo) ? rawAcsNo : `STEMI-${rawAcsNo}`)
@@ -1510,10 +1553,7 @@ export async function generateAcsAuditExcel(cohort, filters = {}, registryType =
     const patientName = p.patientName || p.patient_name || (p.stemiId ? `Patient ST-${p.stemiId}` : (p.nstemiId ? `Patient NS-${p.nstemiId}` : 'Patient'));
 
     // 7. Primary Consultant
-    const primaryConsultant = p.primaryConsultant || p.primary_consultant || 'Dr. K. Sridhar (Cardiologist)';
-
-    // 8. Type
-    const typeStr = p.registryType || registryType || 'STEMI';
+    const primaryConsultant = p.primaryConsultant || p.primary_consultant || 'Not recorded';
 
     // 9. Gender
     const gender = p.gender || 'N/A';
@@ -1541,10 +1581,10 @@ export async function generateAcsAuditExcel(cohort, filters = {}, registryType =
     // 14. Presentation (show all selected by comma separation)
     const presList = collectOptions(
       [
-        [p.typical_angina || p.typicalAngina, 'Typical angina'],
-        [p.atypical_chest_pain || p.atypicalChestPain, 'Atypical chest pain'],
-        [p.breathlessness, 'Breathlessness'],
-        [p.syncope_presyncope || p.syncopePresyncope, 'Syncope/ Pre-syncope']
+        [isYes(p.typical_angina) || isYes(p.typicalAngina), 'Typical angina'],
+        [isYes(p.atypical_chest_pain) || isYes(p.atypicalChestPain), 'Atypical chest pain'],
+        [isYes(p.breathlessness), 'Breathlessness'],
+        [isYes(p.syncope_presyncope) || isYes(p.syncopePresyncope), 'Syncope/ Pre-syncope']
       ],
       p.presentation,
       p.presentations
@@ -1562,7 +1602,7 @@ export async function generateAcsAuditExcel(cohort, filters = {}, registryType =
         [p.history_dm_htn_angina, 'H/o DM/ HTN/ Angina (+1)'],
         [p.sbp_lt_100, 'SBP < 100 mmHg (+3)'],
         [p.heart_rate_gt_100, 'Heart Rate > 100/ min (+2)'],
-        [p.killip_class_ii_to_iv || ['II', 'III', 'IV', 'Class II', 'Class III', 'Class IV'].includes(p.killipClass), 'Killip Class (+2)'],
+        [isYes(p.killip_class_ii_to_iv) || ['II', 'III', 'IV', 'Class II', 'Class III', 'Class IV'].includes(p.killipClass), 'Killip Class (+2)'],
         [p.anterior_mi_or_lbbb, 'Ant MI/ LBBB (+1)'],
         [p.weight_lt_67kg, 'Weight < 67 kg (+1)'],
         [p.reperfusion_gt_4hrs, 'Time to reperfusion > 4 hrs (+1)'],
@@ -1586,15 +1626,15 @@ export async function generateAcsAuditExcel(cohort, filters = {}, registryType =
         [p.pami, 'PAMI'],
         [p.thrombolysis, 'Thrombolysis'],
         [p.conservative, 'Conservative'],
-        [p.earlyInvasive || p.early_invasive, 'Early Invasive'],
-        [p.selectiveInvasive || p.selective_invasive, 'Selective Invasive']
+        [isYes(p.earlyInvasive) || isYes(p.early_invasive), 'Early Invasive'],
+        [isYes(p.selectiveInvasive) || isYes(p.selective_invasive), 'Selective Invasive']
       ],
       p.treatmentStrategy,
       p.strategy,
       p.strategies
     );
     if (stratList.length === 0) {
-      stratList.push(String(typeStr).toUpperCase().includes('NSTEMI') ? 'Early Invasive' : 'Conservative');
+      stratList.push('Unspecified');
     }
     const strategyStr = stratList.join(', ');
 
@@ -1608,12 +1648,12 @@ export async function generateAcsAuditExcel(cohort, filters = {}, registryType =
         [p.hypertension, 'Hypertension'],
         [p.diabetes, 'Diabetes'],
         [p.smoking, 'Smoking'],
-        [p.renalFailure || p.renal_failure, 'Renal Failure'],
+        [isYes(p.renalFailure) || isYes(p.renal_failure), 'Renal Failure'],
         [p.copd, 'COPD'],
         [p.cva, 'CVA'],
-        [p.priorAcs || p.prior_acs, 'Prior ACS'],
-        [p.priorPtca || p.prior_ptca, 'Prior PTCA'],
-        [p.priorCabg || p.prior_cabg, 'Prior CABG']
+        [isYes(p.priorAcs) || isYes(p.prior_acs), 'Prior ACS'],
+        [isYes(p.priorPtca) || isYes(p.prior_ptca), 'Prior PTCA'],
+        [isYes(p.priorCabg) || isYes(p.prior_cabg), 'Prior CABG']
       ],
       p.other_background,
       p.other_comorbidities,
@@ -1625,18 +1665,18 @@ export async function generateAcsAuditExcel(cohort, filters = {}, registryType =
     // 21. Medications (show all selected by comma separation)
     const medList = collectOptions(
       [
-        [p.discharge_aspirin || p.aspirin, 'Aspirin'],
-        [p.discharge_statin || p.statin, 'Statin'],
-        [p.discharge_beta_blocker || p.beta_blocker, 'Beta-blocker'],
-        [p.discharge_clopidogrel || p.clopidogrel, 'Clopidogrel'],
-        [p.discharge_ticagrelor || p.ticagrelor, 'Ticagrelor'],
-        [p.discharge_prasugrel || p.prasugrel, 'Prasugrel'],
-        [p.discharge_nitrate || p.nitrate, 'Nitrates'],
-        [p.discharge_nicorandil || p.nicorandil, 'Nicorandil'],
-        [p.discharge_calcium_channel_blocker || p.calcium_channel_blocker, 'CCB'],
-        [p.discharge_ranolazine || p.ranolazine, 'Ranolazine'],
-        [p.discharge_trimetazidine || p.trimetazidine, 'Trimetazidine'],
-        [p.discharge_ivabradine || p.ivabradine, 'Ivabradine']
+        [isYes(p.discharge_aspirin) || isYes(p.aspirin), 'Aspirin'],
+        [isYes(p.discharge_statin) || isYes(p.statin), 'Statin'],
+        [isYes(p.discharge_beta_blocker) || isYes(p.beta_blocker), 'Beta-blocker'],
+        [isYes(p.discharge_clopidogrel) || isYes(p.clopidogrel), 'Clopidogrel'],
+        [isYes(p.discharge_ticagrelor) || isYes(p.ticagrelor), 'Ticagrelor'],
+        [isYes(p.discharge_prasugrel) || isYes(p.prasugrel), 'Prasugrel'],
+        [isYes(p.discharge_nitrate) || isYes(p.nitrate), 'Nitrates'],
+        [isYes(p.discharge_nicorandil) || isYes(p.nicorandil), 'Nicorandil'],
+        [isYes(p.discharge_calcium_channel_blocker) || isYes(p.calcium_channel_blocker), 'CCB'],
+        [isYes(p.discharge_ranolazine) || isYes(p.ranolazine), 'Ranolazine'],
+        [isYes(p.discharge_trimetazidine) || isYes(p.trimetazidine), 'Trimetazidine'],
+        [isYes(p.discharge_ivabradine) || isYes(p.ivabradine), 'Ivabradine']
       ],
       p.discharge_other_medication,
       p.other_medications,
@@ -1648,10 +1688,10 @@ export async function generateAcsAuditExcel(cohort, filters = {}, registryType =
     // 22. Thrombolytic Agents (show all selected by comma separation e.g. Tenecteplase, STK, Reteplase)
     const lyticList = collectOptions(
       [
-        [p.drug_tenecteplase || p.tenecteplase, 'Tenecteplase'],
-        [p.drug_stk || p.stk || p.streptokinase, 'STK'],
-        [p.drug_reteplase || p.reteplase, 'Reteplase'],
-        [p.drug_uk || p.uk || p.urokinase, 'UK']
+        [isYes(p.drug_tenecteplase) || isYes(p.tenecteplase), 'Tenecteplase'],
+        [isYes(p.drug_stk) || isYes(p.stk) || isYes(p.streptokinase), 'STK'],
+        [isYes(p.drug_reteplase) || isYes(p.reteplase), 'Reteplase'],
+        [isYes(p.drug_uk) || isYes(p.uk) || isYes(p.urokinase), 'UK']
       ],
       p.thrombolysisAgent,
       p.thrombolysis_agent,
@@ -1666,14 +1706,14 @@ export async function generateAcsAuditExcel(cohort, filters = {}, registryType =
     // 23. Culprit Vessel (show all selected by comma separation e.g. LAD, RCA, LCX)
     const vesselList = collectOptions(
       [
-        [p.vessel_lad || p.lad, 'LAD'],
-        [p.vessel_rca || p.rca, 'RCA'],
-        [p.vessel_lcx || p.lcx, 'LCX'],
-        [p.vessel_diagonal || p.diagonal, 'Diagonal'],
-        [p.vessel_lmca || p.lmca, 'LMCA'],
-        [p.vessel_om || p.om, 'OM'],
-        [p.vessel_pda || p.pda, 'PDA'],
-        [p.vessel_ramus || p.ramus, 'Ramus']
+        [isYes(p.vessel_lad) || isYes(p.lad), 'LAD'],
+        [isYes(p.vessel_rca) || isYes(p.rca), 'RCA'],
+        [isYes(p.vessel_lcx) || isYes(p.lcx), 'LCX'],
+        [isYes(p.vessel_diagonal) || isYes(p.diagonal), 'Diagonal'],
+        [isYes(p.vessel_lmca) || isYes(p.lmca), 'LMCA'],
+        [isYes(p.vessel_om) || isYes(p.om), 'OM'],
+        [isYes(p.vessel_pda) || isYes(p.pda), 'PDA'],
+        [isYes(p.vessel_ramus) || isYes(p.ramus), 'Ramus']
       ],
       p.culpritVessel,
       p.culprit_vessel,
@@ -1774,7 +1814,9 @@ export async function generateAcsAuditExcel(cohort, filters = {}, registryType =
   const url = window.URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `ACS_Registry_Analytics_${registryType}_${new Date().toISOString().slice(0, 10)}.xlsx`;
+  const now = new Date();
+  const dateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  a.download = `ACS_Registry_Analytics_${registryType}_${dateStr}.xlsx`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);

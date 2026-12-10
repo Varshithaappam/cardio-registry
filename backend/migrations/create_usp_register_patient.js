@@ -14,6 +14,7 @@ async function createRegisterPatientSP() {
         @blood_group           NVARCHAR(7)   = 'Unknown',
         @insurance_mode        NVARCHAR(24)  = 'Unknown',
         @phone_no              VARCHAR(15)   = NULL,
+        @secondary_contact_phone VARCHAR(20) = NULL,
         @email                 VARCHAR(100)  = NULL,
         @hypertension          NVARCHAR(7)   = 'No',
         @smoking               NVARCHAR(7)   = 'No',
@@ -33,6 +34,9 @@ async function createRegisterPatientSP() {
         @occupation            VARCHAR(255)  = NULL,
         @uhid                  VARCHAR(50)   = NULL,
         @abha_number           VARCHAR(50)   = NULL,
+        @national_id_type      VARCHAR(20)   = NULL,
+        @aadhaar_number        VARCHAR(20)   = NULL,
+        @abha_address          VARCHAR(100)  = NULL,
         @patient_status        VARCHAR(20)   = 'ACTIVE',
         @date_of_death         DATE          = NULL,
         @merged_into_patient_id INT          = NULL,
@@ -43,21 +47,23 @@ async function createRegisterPatientSP() {
 
         INSERT INTO dbo.patient_demographics (
             mr_no, ip_no, patient_name, date_of_birth, gender, blood_group,
-            insurance_mode, phone_no, email, hypertension, smoking, diabetes,
+            insurance_mode, phone_no, secondary_contact_phone, email, hypertension, smoking, diabetes,
             diabetes_control_type, renal_failure, active_dialysis_status, address,
             house_flat_no, street_locality, village_town, mandal, district, state, pincode,
             higher_education, occupation, uhid, abha_number,
+            national_id_type, aadhaar_number, abha_address,
             patient_status, date_of_death, merged_into_patient_id,
             created_at, updated_at
         )
         VALUES (
             @mr_no, @ip_no, @patient_name, @date_of_birth, @gender, @blood_group,
-            @insurance_mode, @phone_no, @email, @hypertension, @smoking, @diabetes,
+            @insurance_mode, @phone_no, @secondary_contact_phone, @email, @hypertension, @smoking, @diabetes,
             @diabetes_control_type, @renal_failure, @active_dialysis_status, @address,
             @house_flat_no, @street_locality, @village_town, @mandal, @district, @state, @pincode,
             @higher_education, @occupation, @uhid, @abha_number,
+            @national_id_type, @aadhaar_number, @abha_address,
             ISNULL(@patient_status, 'ACTIVE'), @date_of_death, @merged_into_patient_id,
-            GETDATE(), GETDATE()
+            SYSDATETIME(), SYSDATETIME()
         );
 
         SET @NewPatientId = SCOPE_IDENTITY();

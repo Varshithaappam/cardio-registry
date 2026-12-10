@@ -71,8 +71,8 @@ export const getVitalsWarning = (fieldName, value) => {
   let range = null;
   if (key.includes('weight')) range = VITALS_CLINICAL_RANGES.weight;
   else if (key.includes('height')) range = VITALS_CLINICAL_RANGES.height;
-  else if (key.includes('hr') || key.includes('heartrate') || key.includes('pulse')) range = VITALS_CLINICAL_RANGES.heartRate;
-  else if (key.includes('rr') || key.includes('respiratoryrate')) range = VITALS_CLINICAL_RANGES.rr;
+  else if (key === 'hr' || key === 'vhr' || key.includes('heartrate') || key.includes('pulse')) range = VITALS_CLINICAL_RANGES.heartRate;
+  else if (key === 'rr' || key === 'vrr' || key.includes('respiratoryrate')) range = VITALS_CLINICAL_RANGES.rr;
   else if (key.includes('o2') || key.includes('spo2') || key.includes('saturation')) range = VITALS_CLINICAL_RANGES.o2;
   else if (key.includes('sys') || key.includes('systolic')) range = VITALS_CLINICAL_RANGES.sysBp;
   else if (key.includes('dia') || key.includes('diastolic')) range = VITALS_CLINICAL_RANGES.diaBp;
@@ -176,9 +176,9 @@ export const validateField = (fieldName, value) => {
     return { isValid: false, error: 'Max 30 characters allowed.', warning: null, status: 'Invalid', color: 'text-red-500 font-bold' };
   }
 
-  if (fieldName === 'phone' || fieldName === 'caregiverPhone' || fieldName === 'secondaryContactPhone' || fieldName === 'secondary_contact_phone') {
-    const phoneRegex = /^\d{10}$/;
-    if (!phoneRegex.test(strVal)) {
+  if (['phone', 'phoneno', 'phonenumber', 'mobile', 'caregiverphone', 'secondarycontactphone'].includes(normField)) {
+    const digitsOnly = strVal.replace(/\D/g, '');
+    if (!/^\d{10}$/.test(digitsOnly)) {
       return { isValid: false, error: 'Please enter a valid 10-digit phone number.', warning: null, status: 'Invalid', color: 'text-red-500 font-bold' };
     }
     return { isValid: true, error: null, warning: null, status: 'Normal', color: 'text-green-600 font-bold' };
@@ -223,45 +223,4 @@ export const mapFormToDBPayload = (formData) => {
     }
   }
   return cleaned;
-};
-
-/**
- * Validates Heart Failure Registry Form data conditionally matching MS SQL schema rules.
- */
-export const validateHFForm = (formData = {}, isDraft = false) => {
-  if (isDraft) {
-    return { isValid: true, errors: {}, missingFields: [] };
-  }
-
-  const errors = {};
-  const isYes = (val) => val === true || val === 1 || val === '1' || val === 'Yes' || String(val).toLowerCase() === 'yes';
-
-  if (formData.vUnableToWeigh !== 'Yes' && (!formData.vWeight || String(formData.vWeight).trim() === '')) {
-    errors.vWeight = 'Weight is required unless unable to weigh is selected.';
-  }
-
-  if (isYes(formData.history_past_mi) && formData.past_mi_years_ago !== undefined && formData.past_mi_years_ago !== null && String(formData.past_mi_years_ago).trim() !== '') {
-    const years = Number(formData.past_mi_years_ago);
-    if (isNaN(years) || years >= 125 || years < 0) {
-      errors.pastMiYearsAgo = 'Must be less than 125 years.';
-    }
-  }
-
-  const maceDeath = formData.maceDeath || formData.mace_death || formData.finalAssessment?.maceDeath;
-  const maceDeathDate = formData.maceDeathDate || formData.death_date || formData.finalAssessment?.maceDeathDate;
-  if (isYes(maceDeath) && maceDeathDate) {
-    const todayStr = getLocalDateString();
-    let dateStr = String(maceDeathDate).trim();
-    if (/^\d{2}[-/]\d{2}[-/]\d{4}$/.test(dateStr)) {
-      dateStr = formatDateForDatabase(dateStr);
-    } else if (dateStr.includes('T')) {
-      dateStr = dateStr.split('T')[0];
-    }
-    if (dateStr > todayStr) {
-      errors.maceDeathDate = 'Date of death cannot be in the future.';
-    }
-  }
-
-  const isValid = Object.keys(errors).length === 0;
-  return { isValid, errors, missingFields: Object.values(errors) };
 };

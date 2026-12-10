@@ -3,10 +3,13 @@ const hfModel = require("../models/hfModel");
 const { logAudit } = require("../utils/auditLogger");
 const { logAuditTrail, sanitizeAuditPayload } = require("../utils/logAuditTrail");
 const { materializeSingleHfGdmt } = require("./gdmtEvaluationService");
+const patientService = require("./patientService");
 const {
     initializeScheduleForDischarge,
     ensureScheduleForRecordIfEmpty,
-    supersedeOpenTasksForRegistry
+    supersedeOpenTasksForRegistry,
+    closeTasksOnPatientDeceased,
+    supersedeRecordTasksOnRevertToDraft
 } = require("./followupRuleService");
 
 /**
@@ -17,9 +20,23 @@ function formatRegistryNumber(id) {
     return `HF${String(id).padStart(5, '0')}`;
 }
 
+const toNullableNum = (val) => {
+    if (val === undefined || val === null) return null;
+    if (typeof val === 'string' && val.trim() === '') return null;
+    const n = Number(val);
+    return Number.isFinite(n) ? n : null;
+};
+
 const toSqlDate = (dateVal) => {
     if (!dateVal) return null;
     try {
+        if (typeof dateVal === 'string') {
+            const trimmed = dateVal.trim();
+            if (!trimmed) return null;
+            if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+            const dmy = trimmed.match(/^(\d{2})[-/](\d{2})[-/](\d{4})$/);
+            if (dmy) return `${dmy[3]}-${dmy[2]}-${dmy[1]}`;
+        }
         const d = new Date(dateVal);
         if (isNaN(d.getTime())) return null;
         return d.toISOString().split('T')[0];
@@ -27,6 +44,18 @@ const toSqlDate = (dateVal) => {
         console.error("Error parsing date:", dateVal, err);
         return null;
     }
+};
+
+const normalizeReasonString = (val) => {
+    if (Array.isArray(val)) {
+        const joined = val.map(v => String(v || '').trim()).filter(Boolean).join(', ');
+        return joined || null;
+    }
+    if (typeof val === 'string') {
+        const cleaned = val.split(',').map(v => v.trim()).filter(Boolean).join(', ');
+        return cleaned || null;
+    }
+    return null;
 };
 
 const toNullableCost = (val) => {
@@ -55,20 +84,60 @@ async function saveHfAssessment(data, userId = 1) {
         const isDraft = data.isDraft === true || data.status === 'draft' || data.status === 'DRAFT';
         const statusVal = isDraft ? 'draft' : 'final';
 
+        const hasAnyKey = (keys) => keys.some((k) => data[k] !== undefined);
+        const costFieldKeys = [
+            'bed_charges', 'drugs_disposables_cost', 'package_cost',
+            'laboratory_cost', 'non_invasive_lab_cost', 'consultation_cost',
+            'radiology_cost', 'miscellaneous_cost', 'total_cost'
+        ];
+        const hasFollowupSection = Boolean(
+            data.followupAssessment || data.hf_followup_assessments ||
+            hasAnyKey(['is_followup_required', 'isFollowupRequired', 'scheduled_followup_date', 'scheduledFollowupDate'])
+        );
+        const shouldWriteAdministrative = !isEdit || hasAnyKey([
+            'administrative', 'visitType', 'visit_type', 'inpatientDetails', 'assessmentDate', 'assessment_date',
+            'dischargeDate', 'discharge_date', 'admissionType', 'admission_type', 'admissionReason', 'admission_reason',
+            'hospitalizationDays', 'visitId', 'visit_id', 'encounterId', 'care_mr_no', 'careMrNo'
+        ]);
+        const shouldWriteInitialAssessment = !isEdit || hasAnyKey([
+            'initialAssessment', 'initialClinicalAssessment', 'medicalHistory', 'recentHospitalizations',
+            'vtVfRiskAssessment', 'nyhaClass', 'nyha_class', 'lvef', 'etiology', 'clinicalSymptoms',
+            'previousDiagnosis', 'past_mi_years_ago', 'heart_rate', 'sbp', 'dbp', 'pedal_edema', 'jvp'
+        ]);
+        const shouldWriteFinalAssessment = !isEdit || hasAnyKey([
+            'finalAssessment', 'finalClinicalAssessment', 'maceDeath', 'patientOutcome',
+            'death_hospital', 'death_home', 'mace_death', 'discharge_status'
+        ]);
+        const shouldWriteMedicalTherapy = Boolean(data.medicalTherapy);
+        const shouldWriteDeviceTherapy = Boolean(data.deviceTherapy);
+        const shouldWriteHospitalization = Boolean(data.hospitalization) || hasAnyKey(costFieldKeys);
+        const shouldWritePatientEducation = Boolean(data.patientEducation);
+        const shouldWriteRecommendations = Boolean(data.recommendations);
+        const shouldWriteInvestigations = Boolean(data.investigations);
+        const shouldWriteFollowup = hasFollowupSection;
+
         let hf_id = null;
         let hf_registry_no = null;
         // If data.id is a valid database record ID (number or non-hfa string number)
         if (data.id && !String(data.id).startsWith("hfa-") && !isNaN(Number(data.id))) {
             hf_id = Number(data.id);
 
-            // Retrieve the existing hf_registry_no from the database
+            // Retrieve the existing hf_registry_no from the database (must be active / not soft-deleted)
             const { recordset: regRows } = await conn.query(
-                'SELECT [hf_registry_no] FROM [hf_registry] WHERE [hf_id] = @hfId;',
+                'SELECT [hf_registry_no], [is_deleted] FROM [hf_registry] WHERE [hf_id] = @hfId;',
                 { hfId: hf_id }
             );
-            if (regRows.length > 0) {
-                hf_registry_no = regRows[0].hf_registry_no;
+            if (!regRows || regRows.length === 0) {
+                const notFoundErr = new Error(`Heart Failure record #${hf_id} not found.`);
+                notFoundErr.statusCode = 404;
+                throw notFoundErr;
             }
+            if (regRows[0].is_deleted === 1 || regRows[0].is_deleted === true) {
+                const deletedErr = new Error(`Heart Failure record #${hf_id} has been deleted and cannot be edited until restored.`);
+                deletedErr.statusCode = 409;
+                throw deletedErr;
+            }
+            hf_registry_no = regRows[0].hf_registry_no;
 
             // Update status and audit timestamps on existing record
             await conn.query(
@@ -76,29 +145,31 @@ async function saveHfAssessment(data, userId = 1) {
                 { statusVal, userId, hfId: hf_id }
             );
 
-            // Delete existing child table rows in a single batch statement
-            const childTables = [
-                'hf_administrative',
-                'hf_initial_assessment',
-                'hf_final_clinical_assessment',
-                'hf_medical_therapy_part1',
-                'hf_medical_therapy_part2',
-                'hf_medical_therapy_part3',
-                'hf_device_therapy',
-                'hf_hospitalization',
-                'hf_patient_education',
-                'hf_recommendations',
-                'hf_lab_tests',
-                'hf_cardiac_investigations',
-                'hf_advanced_investigations',
-                'hf_followup_assessments'
-            ];
-            const batchDeleteSql = childTables.map(table => `DELETE FROM [${table}] WHERE [hf_id] = @hfId;`).join(' ');
-            await conn.query(batchDeleteSql, { hfId: hf_id });
+            // Only delete child tables whose corresponding sections were actually sent in this payload
+            const tablesToDelete = [];
+            if (shouldWriteAdministrative) tablesToDelete.push('hf_administrative');
+            if (shouldWriteInitialAssessment) tablesToDelete.push('hf_initial_assessment');
+            if (shouldWriteFinalAssessment) tablesToDelete.push('hf_final_clinical_assessment');
+            if (shouldWriteMedicalTherapy) {
+                tablesToDelete.push('hf_medical_therapy_part1', 'hf_medical_therapy_part2', 'hf_medical_therapy_part3');
+            }
+            if (shouldWriteDeviceTherapy) tablesToDelete.push('hf_device_therapy');
+            if (shouldWriteHospitalization) tablesToDelete.push('hf_hospitalization');
+            if (shouldWritePatientEducation) tablesToDelete.push('hf_patient_education');
+            if (shouldWriteRecommendations) tablesToDelete.push('hf_recommendations');
+            if (shouldWriteInvestigations) {
+                tablesToDelete.push('hf_lab_tests', 'hf_cardiac_investigations', 'hf_advanced_investigations');
+            }
+            if (shouldWriteFollowup) tablesToDelete.push('hf_followup_assessments');
+
+            if (tablesToDelete.length > 0) {
+                const batchDeleteSql = tablesToDelete.map(table => `DELETE FROM [${table}] WHERE [hf_id] = @hfId;`).join(' ');
+                await conn.query(batchDeleteSql, { hfId: hf_id });
+            }
         } else {
             // 1. Insert hf_registry with a placeholder and then update it with the final number & status
             hf_id = await hfModel.insertHfRegistry(conn, {
-                reg_patient_id: data.regPatientId,
+                reg_patient_id: data.regPatientId || data.reg_patient_id,
                 hf_registry_no: 'HF00000',
                 created_by: userId,
                 updated_by: userId,
@@ -110,11 +181,19 @@ async function saveHfAssessment(data, userId = 1) {
                 { hfRegistryNo: hf_registry_no, statusVal, userId, hfId: hf_id }
             );
 
-            // Update pre-uploaded documents to final hf_id
-            if (data.tempHfId) {
+            // Update pre-uploaded documents only when owned by current user (or admin)
+            if (data.tempHfId && /^temp-[a-zA-Z0-9_-]{4,64}$/.test(String(data.tempHfId).trim())) {
+                const tempHfId = String(data.tempHfId).trim();
+                const docOwnership = require('../routes/documentRoutes');
+                const isAdmin = docOwnership.isAdminUser ? docOwnership.isAdminUser(data._req) : false;
+                if (docOwnership.hasTempHfOwner?.(tempHfId) && !docOwnership.canAccessTempHf?.(tempHfId, userId, null, isAdmin)) {
+                    const err = new Error('Temporary upload identifier belongs to another user.');
+                    err.statusCode = 403;
+                    throw err;
+                }
                 await conn.query(
                     'UPDATE [hf_patient_documents] SET [hf_id] = @hfId WHERE [hf_id] = @tempHfId;',
-                    { hfId: hf_id, tempHfId: data.tempHfId }
+                    { hfId: hf_id, tempHfId }
                 );
             }
         }
@@ -142,13 +221,9 @@ async function saveHfAssessment(data, userId = 1) {
             care_mr_no = null;
         }
 
-        // Resolve assessed_by user_id from payload or authenticated user ID
-        let assessed_by = data.assessed_by || data.assessedBy || userId;
-        if (!assessed_by || isNaN(Number(assessed_by))) {
-            assessed_by = userId || 1;
-        } else {
-            assessed_by = Number(assessed_by);
-        }
+        // Resolve assessed_by strictly from authenticated userId
+        const authUserId = Number(userId);
+        const assessed_by = Number.isInteger(authUserId) && authUserId > 0 ? authUserId : null;
 
         // Validate dates (discharge_date >= assessment_date / admission_date)
         const assessment_date = toSqlDate(data.assessmentDate);
@@ -187,25 +262,29 @@ async function saveHfAssessment(data, userId = 1) {
         }
 
         if (!finalVisitId) {
-            // Generate next sequence: IPXXXXX, OPXXXXX, HMXMXXX
+            // Generate next sequence: IPXXXXX, OPXXXXX, HMXMXXX safely inside transaction
             const prefixPattern = `${prefix}%`;
             const { recordset: maxVisitRows } = await conn.query(
-                `SELECT TOP 1 [visit_id] 
-                 FROM [hf_administrative] 
-                 WHERE [visit_id] LIKE @prefixPattern 
-                 ORDER BY [visit_id] DESC;`,
-                { prefixPattern }
+                `SELECT MAX(TRY_CAST(SUBSTRING([visit_id], LEN(@prefix) + 1, 20) AS BIGINT)) AS [max_num]
+                 FROM [hf_administrative] WITH (UPDLOCK, HOLDLOCK)
+                 WHERE [visit_id] LIKE @prefixPattern;`,
+                { prefix, prefixPattern }
             );
 
-            let nextNum = 1;
-            if (maxVisitRows.length > 0 && maxVisitRows[0].visit_id) {
-                const lastVisitId = maxVisitRows[0].visit_id;
-                const numMatch = lastVisitId.match(/\d+/);
-                if (numMatch) {
-                    nextNum = parseInt(numMatch[0], 10) + 1;
+            let nextNum = Number(maxVisitRows[0]?.max_num || 0) + 1;
+            let candidate = `${prefix}${String(nextNum).padStart(5, '0')}`;
+            for (let attempt = 0; attempt < 25; attempt++) {
+                const { recordset: existsRows } = await conn.query(
+                    'SELECT 1 AS [exists] FROM [hf_administrative] WHERE [visit_id] = @candidate;',
+                    { candidate }
+                );
+                if (!existsRows || existsRows.length === 0) {
+                    break;
                 }
+                nextNum += 1;
+                candidate = `${prefix}${String(nextNum).padStart(5, '0')}`;
             }
-            finalVisitId = `${prefix}${String(nextNum).padStart(5, '0')}`;
+            finalVisitId = candidate;
         }
 
         // 2. Insert hf_administrative
@@ -245,11 +324,13 @@ async function saveHfAssessment(data, userId = 1) {
             progressive_worsening: data.inpatientDetails?.precipitatingFactors?.includes('Progressive worsening') ? 'Yes' : 'No',
             precipitating_other: data.inpatientDetails?.otherPrecipitatingFactor,
             admission_type: data.inpatientDetails?.admission_type || data.inpatientDetails?.admissionType || data.admission_type || data.admissionType || null,
-            admission_reason: data.inpatientDetails?.admission_reason || data.inpatientDetails?.admissionReason || data.admission_reason || data.admissionReason || null,
-            other_admission_reason: data.inpatientDetails?.nonHfAdmissionReason,
-            hospitalization_days: data.inpatientDetails?.daysHospitalized ? Number(data.inpatientDetails.daysHospitalized) : null
+            admission_reason: normalizeReasonString(data.inpatientDetails?.admission_reason || data.inpatientDetails?.admissionReason || data.admission_reason || data.admissionReason),
+            other_admission_reason: normalizeReasonString(data.inpatientDetails?.nonHfAdmissionReason),
+            hospitalization_days: toNullableNum(data.inpatientDetails?.daysHospitalized)
         };
-        await hfModel.insertHfAdministrative(conn, withHfId(adminData));
+        if (shouldWriteAdministrative) {
+            await hfModel.insertHfAdministrative(conn, withHfId(adminData));
+        }
 
         // 3. Insert hf_initial_assessment
         if (data.past_mi_years_ago !== undefined && data.past_mi_years_ago !== null && String(data.past_mi_years_ago).trim() !== '') {
@@ -272,8 +353,8 @@ async function saveHfAssessment(data, userId = 1) {
             past_mi_location: data.past_mi_location,
             history_other: data.history_other,
             previous_hf_hospitalization: data.previous_hf_hospitalization,
-            recent_hospitalization_dates: data.recent_hospitalization_dates,
-            recent_hospitalization_reasons: data.recent_hospitalization_reasons,
+            recent_hospitalization_dates: data.previous_hf_hospitalization === 'Yes' ? toSqlDate(data.recent_hospitalization_dates) : null,
+            recent_hospitalization_reasons: data.previous_hf_hospitalization === 'Yes' ? (data.recent_hospitalization_reasons || null) : null,
             documented_vt_vf: data.documented_vt_vf,
             documented_pvcs: data.documented_pvcs,
             complaints_syncope_presyncope: data.complaints_syncope || data.complaints_syncope_presyncope || ((data.syncope_frequency || data.syncopeFrequency) ? 'Yes' : 'No'),
@@ -322,7 +403,9 @@ async function saveHfAssessment(data, userId = 1) {
             clinical_sign_other: data.clinical_sign_other,
             clinical_sign_other_details: data.clinical_sign_other_details
         };
-        await hfModel.insertHfInitialAssessment(conn, withHfId(initialData));
+        if (shouldWriteInitialAssessment) {
+            await hfModel.insertHfInitialAssessment(conn, withHfId(initialData));
+        }
 
         // 4. Insert hf_final_clinical_assessment
         // Validate Date of Death cannot be in the future
@@ -410,7 +493,9 @@ async function saveHfAssessment(data, userId = 1) {
             other_note: data.finalAssessment?.otherNote || data.other_note || null,
             death_note: data.finalAssessment?.deathNote || data.death_note || null
         };
-        await hfModel.insertHfFinalClinicalAssessment(conn, withHfId(finalData));
+        if (shouldWriteFinalAssessment) {
+            await hfModel.insertHfFinalClinicalAssessment(conn, withHfId(finalData));
+        }
 
         // 5, 6, 7. Insert medicalTherapy parts 1, 2, 3
         if (data.medicalTherapy) {
@@ -455,7 +540,7 @@ async function saveHfAssessment(data, userId = 1) {
         }
         const explicitTotal = toNullableCost(costSrc.total_cost);
         if (hasAnyCost || explicitTotal !== null) {
-            parsedCosts.total_cost = hasAnyCost ? Number(computedTotal.toFixed(2)) : explicitTotal;
+            parsedCosts.total_cost = explicitTotal !== null ? explicitTotal : Number(computedTotal.toFixed(2));
             await hfModel.insertHfHospitalization(conn, withHfId(parsedCosts));
         }
 
@@ -633,20 +718,20 @@ async function saveHfAssessment(data, userId = 1) {
                 stress_test_done: data.investigations.stressStatus === 'Done' ? 'Yes' : 'No',
                 stress_test_date: toSqlDate(data.investigations.stressDate),
                 stress_test_not_done: data.investigations.stressStatus === 'Not Done' ? 'Yes' : 'No',
-                stress_mets_achieved: data.investigations.stressMets ? Number(data.investigations.stressMets) : null,
+                stress_mets_achieved: toNullableNum(data.investigations.stressMets),
                 stress_target_heart_rate_achieved: data.investigations.stressTargetHr || null,
                 stress_ischemic_changes_yes: (data.investigations.stressIschemicChanges === 'Yes' || data.investigations.stressIschemicChanges === 'Present') ? 'Yes' : 'No',
                 stress_ischemic_changes_no: (data.investigations.stressIschemicChanges === 'No' || data.investigations.stressIschemicChanges === 'Absent') ? 'Yes' : 'No',
                 stress_arrhythmias_yes: data.investigations.stressArrhythmias === 'Yes' ? 'Yes' : 'No',
                 stress_arrhythmias_no: data.investigations.stressArrhythmias === 'No' ? 'Yes' : 'No',
                 mri_test_date: toSqlDate(data.investigations.mriDate),
-                mri_lvef: data.investigations.mriLvef ? Number(data.investigations.mriLvef) : null,
+                mri_lvef: toNullableNum(data.investigations.mriLvef),
                 mri_scar_present: (data.investigations.mriScar === 'Yes' || data.investigations.mriScar === 'Present') ? 'Yes' : 'No',
                 mri_scar_absent: (data.investigations.mriScar === 'No' || data.investigations.mriScar === 'Absent') ? 'Yes' : 'No',
                 pet_test_date: toSqlDate(data.investigations.petDate),
                 six_minute_walk_done: data.investigations.sixMwtStatus === 'Done' ? 'Yes' : 'No',
                 six_minute_walk_date: toSqlDate(data.investigations.sixMwtDate),
-                six_minute_walk_distance: data.investigations.sixMwtDistance ? Number(data.investigations.sixMwtDistance) : null,
+                six_minute_walk_distance: toNullableNum(data.investigations.sixMwtDistance),
                 six_minute_walk_heart_rate_recovery: data.investigations.sixMwtHrRecovery || null,
                 six_minute_walk_not_done: data.investigations.sixMwtStatus === 'Not Done' ? 'Yes' : 'No',
                 six_minute_walk_reason: data.investigations.sixMwtNotDoneReason || null,
@@ -702,14 +787,14 @@ async function saveHfAssessment(data, userId = 1) {
                 self_care_instructions: isNo ? sanitizeString(fa.self_care_instructions || fa.selfCareInstructions) : null
             };
 
-            try {
-                await hfModel.insertHfFollowupAssessment(conn, followupData);
+            await hfModel.insertHfFollowupAssessment(conn, followupData);
 
-                // Sync rule-driven monthly schedule with patient_followup_tasks (scoped to Heart Failure)
-                const targetPatientId = data.regPatientId || data.reg_patient_id;
-                const visitModeVal = followupData.visit_mode;
-                const instructionsVal = followupData.special_instructions || followupData.self_care_instructions;
+            // Sync rule-driven monthly schedule with patient_followup_tasks (scoped to Heart Failure, finalized encounters only)
+            const targetPatientId = data.regPatientId || data.reg_patient_id;
+            const visitModeVal = followupData.visit_mode;
+            const instructionsVal = followupData.special_instructions || followupData.self_care_instructions;
 
+            if (!isDraft) {
                 if (isYes) {
                     const scheduleOpts = {
                         transaction: conn,
@@ -742,71 +827,86 @@ async function saveHfAssessment(data, userId = 1) {
                         }
                     );
                 }
-            } catch (faErr) {
-                console.error("Error inserting into hf_followup_assessments:", faErr);
+            } else if (isEdit && targetPatientId) {
+                await supersedeRecordTasksOnRevertToDraft(conn, targetPatientId, 'Heart Failure Registry', hf_id);
             }
         } else if (!isDraft && discharge_date) {
             // Auto-initialize HF monthly follow-up schedule when a patient is discharged even without manual interval section
-            try {
-                const targetPatientId = data.regPatientId || data.reg_patient_id;
-                const scheduleOpts = {
-                    transaction: conn,
-                    regPatientId: targetPatientId,
-                    sourceRegistry: 'Heart Failure Registry',
-                    sourceRecordId: hf_id,
-                    dischargeDate: discharge_date,
-                    admissionDate: assessment_date
-                };
-                if (isEdit) {
-                    await ensureScheduleForRecordIfEmpty(scheduleOpts);
-                } else {
-                    await initializeScheduleForDischarge(scheduleOpts);
+            const targetPatientId = data.regPatientId || data.reg_patient_id;
+            const scheduleOpts = {
+                transaction: conn,
+                regPatientId: targetPatientId,
+                sourceRegistry: 'Heart Failure Registry',
+                sourceRecordId: hf_id,
+                dischargeDate: discharge_date,
+                admissionDate: assessment_date
+            };
+            if (isEdit) {
+                await ensureScheduleForRecordIfEmpty(scheduleOpts);
+            } else {
+                await initializeScheduleForDischarge(scheduleOpts);
+            }
+        }
+
+        // Synchronize patient_demographics.patient_status and supersede open follow-up tasks when death is logged
+        const hfDeathReported =
+            String(data.finalAssessment?.maceDeath || data.inpatientDetails?.maceDeath || data.maceDeath || '').toLowerCase() === 'yes' ||
+            String(data.patientOutcome || '').toLowerCase() === 'death';
+        if (hfDeathReported && (data.regPatientId || data.reg_patient_id)) {
+            const targetPid = Number(data.regPatientId || data.reg_patient_id);
+            const rawDeathDate = data.finalAssessment?.maceDeathDate || data.inpatientDetails?.maceDeathDate || data.maceDeathDate || null;
+            await conn.query(
+                `UPDATE [dbo].[patient_demographics]
+                 SET [patient_status] = 'DECEASED',
+                     [date_of_death] = COALESCE(@dod, [date_of_death]),
+                     [updated_at] = GETDATE()
+                 WHERE [reg_patient_id] = @pid;`,
+                {
+                    pid: targetPid,
+                    dod: toSqlDate(rawDeathDate)
                 }
-            } catch (faErr) {
-                console.error("Error auto-initializing HF discharge follow-up:", faErr);
+            );
+            await closeTasksOnPatientDeceased(conn, targetPid, 'Deceased');
+        } else if (isEdit && (data.regPatientId || data.reg_patient_id)) {
+            const targetPid = parseInt(data.regPatientId || data.reg_patient_id, 10);
+            if (!isNaN(targetPid) && targetPid > 0) {
+                await patientService.syncPatientVitalStatusFromRegistries(conn, targetPid);
             }
         }
 
         // Approach 3: Automatically materialize GDMT evaluation into dbo.hf_gdmt_evaluation
-        try {
-            await materializeSingleHfGdmt(hf_id, conn);
-        } catch (matErr) {
-            console.error('[GDMT Materialization] Error materializing hf_id ' + hf_id + ':', matErr);
-        }
+        await materializeSingleHfGdmt(hf_id, conn);
 
         await conn.commit();
 
-        // Run audit logging asynchronously in the background so it never blocks the HTTP response
-        (async () => {
-            try {
-                const actionType = isEdit ? 'UPDATE' : 'CREATE';
-                const activeUserId = userId || data.user_id || data.userId || 7;
-                const auditReq = data._req;
-                const auditNewData = sanitizeAuditPayload(data);
-                const auditOldData = sanitizeAuditPayload(previousAssessment);
+        try {
+            const actionType = isEdit ? 'UPDATE' : 'CREATE';
+            const activeUserId = userId || data.user_id || data.userId || null;
+            const auditReq = data._req;
+            const auditNewData = sanitizeAuditPayload(data);
+            const auditOldData = sanitizeAuditPayload(previousAssessment);
 
-                // Strip synthetic frontend helper objects to avoid ghost diffs
-                if (auditOldData) delete auditOldData.vtvfRiskAssessment;
-                if (auditNewData) delete auditNewData.vtvfRiskAssessment;
+            // Strip synthetic frontend helper objects to avoid ghost diffs
+            if (auditOldData) delete auditOldData.vtvfRiskAssessment;
+            if (auditNewData) delete auditNewData.vtvfRiskAssessment;
 
-                await logAudit(hf_id, activeUserId, actionType, auditOldData, auditNewData);
+            await logAudit(hf_id, activeUserId, actionType, auditOldData, auditNewData);
 
-                if (auditReq) {
-                    const targetPatientId = data.regPatientId || data.reg_patient_id || previousAssessment?.regPatientId || previousAssessment?.reg_patient_id;
-                    await logAuditTrail(
-                        auditReq,
-                        actionType,
-                        'HF',
-                        hf_registry_no || `HF #${hf_id}`,
-                        targetPatientId,
-                        auditOldData,
-                        auditNewData
-                    );
-                }
-            } catch (auditErr) {
-                console.error("Error writing audit log in saveHfAssessment:", auditErr.message);
+            if (auditReq) {
+                const targetPatientId = data.regPatientId || data.reg_patient_id || previousAssessment?.regPatientId || previousAssessment?.reg_patient_id;
+                await logAuditTrail(
+                    auditReq,
+                    actionType,
+                    'HF',
+                    hf_registry_no || `HF #${hf_id}`,
+                    targetPatientId,
+                    auditOldData,
+                    auditNewData
+                );
             }
-        })().catch(e => console.error("Unhandled audit log error in saveHfAssessment:", e.message));
+        } catch (auditErr) {
+            console.error("Error writing audit log in saveHfAssessment:", auditErr.message);
+        }
 
         return { hf_id, hf_registry_no };
     } catch (err) {
@@ -1110,7 +1210,7 @@ async function getHfAssessment(hf_id) {
             past_mi_location: initial.past_mi_location,
             history_other: initial.history_other,
             previous_hf_hospitalization: initial.previous_hf_hospitalization,
-            recent_hospitalization_dates: initial.recent_hospitalization_dates,
+            recent_hospitalization_dates: toSqlDate(initial.recent_hospitalization_dates),
             recent_hospitalization_reasons: initial.recent_hospitalization_reasons,
             documented_vt_vf: initial.documented_vt_vf,
             complaints_syncope: (initial.complaints_syncope_presyncope === 'Yes' || (initial.syncope_frequency && String(initial.syncope_frequency).trim() !== '')) ? 'Yes' : 'No',

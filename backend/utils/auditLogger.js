@@ -3,22 +3,11 @@ const { sanitizeAuditPayload } = require('./logAuditTrail');
 
 async function resolveAuditUserId(userId) {
   const requestedUserId = userId ? Number(userId) : null;
-  if (requestedUserId && !Number.isNaN(requestedUserId) && requestedUserId !== 1) {
+  if (requestedUserId && Number.isInteger(requestedUserId) && requestedUserId > 0) {
     const { recordset } = await db.query('SELECT [user_id] FROM [users] WHERE [user_id] = @userId;', { userId: requestedUserId });
     if (recordset.length > 0) return requestedUserId;
   }
-
-  // Look up varshitha_appam (user_id 7) if requestedUserId is 1 or missing
-  const { recordset: varshithaRows } = await db.query(`SELECT TOP 1 [user_id] FROM [users] WHERE [username] = 'varshitha_appam';`);
-  if (varshithaRows.length > 0) return varshithaRows[0].user_id;
-
-  if (requestedUserId && !Number.isNaN(requestedUserId)) {
-    const { recordset } = await db.query('SELECT [user_id] FROM [users] WHERE [user_id] = @userId;', { userId: requestedUserId });
-    if (recordset.length > 0) return requestedUserId;
-  }
-
-  const { recordset } = await db.query('SELECT TOP 1 [user_id] FROM [users] ORDER BY [user_id] ASC;');
-  return recordset[0]?.user_id || null;
+  return null;
 }
 
 async function writeAudit(targetDb, values, includeSnapshots) {
@@ -63,23 +52,4 @@ const logAudit = async (hfId, userId, action, previousData = null, newData = nul
   }
 };
 
-const logRegistryAction = async (dbConnection, { hf_id, user_id, action_type, changed_fields }) => {
-  const targetDb = dbConnection?.query ? dbConnection : db;
-  const details = typeof changed_fields === 'object' ? JSON.stringify(changed_fields) : String(changed_fields);
-  const values = {
-    hfId: Number(hf_id),
-    userId: Number(user_id) || 1,
-    actionType: action_type,
-    previousValues: null,
-    newValues: details,
-    changedFields: details
-  };
-
-  try {
-    await writeAudit(targetDb, values, true);
-  } catch (error) {
-    console.error('[AuditLogger] Error writing audit log:', error.message);
-  }
-};
-
-module.exports = { logAudit, logRegistryAction };
+module.exports = { logAudit };

@@ -32,6 +32,7 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  PhoneCall,
   X
 } from 'lucide-react';
 import {
@@ -55,9 +56,10 @@ import {
 import { fetchGdmtCohort } from '../../api/gdmtApi';
 import { fetchStemiCohort, fetchNstemiCohort } from '../../api/acsApi';
 import { usePermissions } from '../../context/PermissionContext';
-import { fetchExecutiveDashboardMetrics } from '../../api/executiveDashboardApi';
+import { useAlert } from '../../context/AlertContext';
+import { fetchExecutiveDashboardMetrics, fetchExecutiveFollowupTasks } from '../../api/executiveDashboardApi';
 import { computeAnalytics } from '../../utils/gdmtEngine';
-import { computeAcsAnalytics } from '../../utils/acsEngine';
+import { computeAcsAnalytics, resolveAcsStrategy } from '../../utils/acsEngine';
 import { exportExecutiveDashboardExcel } from '../../utils/executiveExcelGenerator';
 import {
   getAcsBilledCost,
@@ -83,28 +85,31 @@ const formatLakhOrCr = (val) => {
 };
 
 // Basis Pill Badge (C = Current / Unique Patients, H = History Also / All Encounters, HC = Hybrid)
-const BasisBadge = ({ type = 'H', compact = false }) => {
-  if (type === 'C') {
-    return (
-      <span
-        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[9.5px] font-extrabold tracking-wide uppercase bg-sky-50 text-sky-700 border border-sky-200 shrink-0"
-        title="CURRENT: Based on unique patients / most recent clinical status"
-      >
-        <span>{compact ? 'C' : 'C · Current'}</span>
-      </span>
-    );
-  }
-  if (type === 'HC') {
-    return (
-      <span
-        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[9.5px] font-extrabold tracking-wide uppercase bg-purple-50 text-purple-700 border border-purple-200 shrink-0"
-        title="HYBRID: Chronic comorbidities Current, acute markers History Also, alive/deceased denominator Current"
-      >
-        <span>{compact ? 'H/C' : 'H/C · Hybrid'}</span>
-      </span>
-    );
-  }
-  return (
+const BasisBadge = ({ type = 'H', compact = false, recs = null }) => {
+  const recsPill = recs !== null && recs !== undefined ? (
+    <span
+      className="inline-flex items-center px-2 py-0.5 rounded-md text-[9.5px] font-extrabold tracking-wide bg-slate-100 text-slate-700 border border-slate-200 shrink-0"
+      title={`Based on ${recs} records`}
+    >
+      {recs} recs
+    </span>
+  ) : null;
+
+  const badge = type === 'C' ? (
+    <span
+      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[9.5px] font-extrabold tracking-wide uppercase bg-sky-50 text-sky-700 border border-sky-200 shrink-0"
+      title="CURRENT: Based on unique patients / most recent clinical status"
+    >
+      <span>{compact ? 'C' : 'C · Current'}</span>
+    </span>
+  ) : type === 'HC' ? (
+    <span
+      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[9.5px] font-extrabold tracking-wide uppercase bg-purple-50 text-purple-700 border border-purple-200 shrink-0"
+      title="HYBRID: Chronic comorbidities Current, acute markers History Also, alive/deceased denominator Current"
+    >
+      <span>{compact ? 'H/C' : 'H/C · Hybrid'}</span>
+    </span>
+  ) : (
     <span
       className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[9.5px] font-extrabold tracking-wide uppercase bg-amber-50 text-amber-700 border border-amber-200 shrink-0"
       title="HISTORY ALSO: Based on all admissions / clinical encounters"
@@ -112,18 +117,28 @@ const BasisBadge = ({ type = 'H', compact = false }) => {
       <span>{compact ? 'H' : 'H · History Also'}</span>
     </span>
   );
+
+  if (!recsPill) return badge;
+  return (
+    <span className="inline-flex items-center gap-1.5 shrink-0">
+      {recsPill}
+      {badge}
+    </span>
+  );
 };
 
-export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort = [] }) {
-  const { can } = usePermissions();
+export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort = [], initialStemiCohort = [], initialNstemiCohort = [], onTotalRecordsChange }) {
+  const { showAlert } = useAlert();
+  const { can, permissionsLoaded } = usePermissions();
   const canViewExecOverview = can('EXECUTIVE_DASHBOARD', 'view');
   const canViewFinancial = can('FINANCIAL_DASHBOARD', 'view');
   const canExportDashboard = can('DASHBOARD_EXPORT', 'approve');
 
   // Raw Cohort States
   const [hfCohort, setHfCohort] = useState(initialHfCohort || []);
-  const [stemiCohort, setStemiCohort] = useState([]);
-  const [nstemiCohort, setNstemiCohort] = useState([]);
+  const [stemiCohort, setStemiCohort] = useState(initialStemiCohort || []);
+  const [nstemiCohort, setNstemiCohort] = useState(initialNstemiCohort || []);
+  const [followupTasks, setFollowupTasks] = useState([]);
   const [backendMetrics, setBackendMetrics] = useState(null);
   const [isLoading, setIsLoading] = useState(!initialHfCohort || initialHfCohort.length === 0);
   const [error, setError] = useState(null);
@@ -147,9 +162,21 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
       setHfCohort(initialHfCohort);
       setIsLoading(false);
     }
-  }, [initialHfCohort, hfCohort.length]);
+    if (initialStemiCohort && initialStemiCohort.length > 0 && stemiCohort.length === 0) {
+      setStemiCohort(initialStemiCohort);
+    }
+    if (initialNstemiCohort && initialNstemiCohort.length > 0 && nstemiCohort.length === 0) {
+      setNstemiCohort(initialNstemiCohort);
+    }
+  }, [initialHfCohort, hfCohort.length, initialStemiCohort, stemiCohort.length, initialNstemiCohort, nstemiCohort.length]);
 
   // Load datasets concurrently across all clinical registries and executive metrics endpoint
+  const canExec = canViewExecOverview || canViewFinancial;
+  const canHfView = canExec || can('HF_REGISTRY', 'view');
+  const canStemiView = canExec || can('STEMI_REGISTRY', 'view');
+  const canNstemiView = canExec || can('NSTEMI_REGISTRY', 'view');
+  const canFollowupTasksView = can('FOLLOWUP_MODULE', 'view') || can('HF_REGISTRY', 'view') || can('STEMI_REGISTRY', 'view') || can('NSTEMI_REGISTRY', 'view');
+
   useEffect(() => {
     let isMounted = true;
 
@@ -160,41 +187,48 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
       setError(null);
 
       try {
-        const canExec = canViewExecOverview || canViewFinancial;
-        const canHf = canExec || can('HF_REGISTRY', 'view');
-        const canStemi = canExec || can('STEMI_REGISTRY', 'view');
-        const canNstemi = canExec || can('NSTEMI_REGISTRY', 'view');
-
         const promises = [
           initialHfCohort && initialHfCohort.length > 0
             ? Promise.resolve({ data: initialHfCohort })
-            : (canHf ? fetchGdmtCohort() : Promise.resolve({ data: [] })),
-          canStemi ? fetchStemiCohort(false) : Promise.resolve({ data: [] }),
-          canNstemi ? fetchNstemiCohort() : Promise.resolve({ data: [] }),
-          canExec ? fetchExecutiveDashboardMetrics() : Promise.resolve(null)
+            : (canHfView ? fetchGdmtCohort() : Promise.resolve({ data: [] })),
+          initialStemiCohort && initialStemiCohort.length > 0
+            ? Promise.resolve({ data: initialStemiCohort })
+            : (canStemiView ? fetchStemiCohort(false) : Promise.resolve({ data: [] })),
+          initialNstemiCohort && initialNstemiCohort.length > 0
+            ? Promise.resolve({ data: initialNstemiCohort })
+            : (canNstemiView ? fetchNstemiCohort() : Promise.resolve({ data: [] })),
+          canExec ? fetchExecutiveDashboardMetrics() : Promise.resolve(null),
+          canFollowupTasksView ? fetchExecutiveFollowupTasks() : Promise.resolve([])
         ];
 
         const results = await Promise.allSettled(promises);
         if (!isMounted) return;
 
-        const [hfRes, stemiRes, nstemiRes, execRes] = results;
+        const [hfRes, stemiRes, nstemiRes, execRes, fuRes] = results;
 
-        if (hfRes.status === 'fulfilled' && hfRes.value?.data && hfRes.value.data.length > 0) {
+        if (hfRes.status === 'fulfilled' && Array.isArray(hfRes.value?.data)) {
           setHfCohort(hfRes.value.data);
         } else if (initialHfCohort && initialHfCohort.length > 0) {
           setHfCohort(initialHfCohort);
         }
 
-        if (stemiRes.status === 'fulfilled' && stemiRes.value?.data && stemiRes.value.data.length > 0) {
+        if (stemiRes.status === 'fulfilled' && Array.isArray(stemiRes.value?.data)) {
           setStemiCohort(stemiRes.value.data);
         }
 
-        if (nstemiRes.status === 'fulfilled' && nstemiRes.value?.data && nstemiRes.value.data.length > 0) {
+        if (nstemiRes.status === 'fulfilled' && Array.isArray(nstemiRes.value?.data)) {
           setNstemiCohort(nstemiRes.value.data);
         }
 
         if (execRes.status === 'fulfilled' && execRes.value?.kpis) {
           setBackendMetrics(execRes.value);
+          if (typeof onTotalRecordsChange === 'function' && execRes.value.kpis.totalRecords !== undefined) {
+            onTotalRecordsChange(execRes.value.kpis.totalRecords);
+          }
+        }
+
+        if (fuRes.status === 'fulfilled' && Array.isArray(fuRes.value)) {
+          setFollowupTasks(fuRes.value);
         }
       } catch (err) {
         console.error('Error loading executive registry data:', err);
@@ -211,12 +245,13 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
       }
     }
 
+    if (!permissionsLoaded) return;
     loadData();
 
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [permissionsLoaded, canExec, canHfView, canStemiView, canNstemiView, canFollowupTasksView, initialHfCohort]);
 
   // Global Filter States
   const [filters, setFilters] = useState({
@@ -234,7 +269,8 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
 
   const [activePopover, setActivePopover] = useState(null); // 'date' | 'age' | 'status' | 'gender' | 'payment' | 'consultant' | null
 
-  // Date Preset Handler
+  // Date Preset Handler (local calendar date formatting avoids UTC midnight day shift)
+  const formatLocalYmd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const handleDatePreset = (preset) => {
     const now = new Date();
     if (preset === 'All Time') {
@@ -244,32 +280,32 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
       setFilters(f => ({
         ...f,
         datePreset: 'Last 30 Days',
-        startDate: past.toISOString().split('T')[0],
-        endDate: now.toISOString().split('T')[0]
+        startDate: formatLocalYmd(past),
+        endDate: formatLocalYmd(now)
       }));
     } else if (preset === 'Last 3 Months') {
       const past = new Date(now.getTime() - 90 * 24 * 3600 * 1000);
       setFilters(f => ({
         ...f,
         datePreset: 'Last 3 Months',
-        startDate: past.toISOString().split('T')[0],
-        endDate: now.toISOString().split('T')[0]
+        startDate: formatLocalYmd(past),
+        endDate: formatLocalYmd(now)
       }));
     } else if (preset === 'Last 6 Months') {
       const past = new Date(now.getTime() - 180 * 24 * 3600 * 1000);
       setFilters(f => ({
         ...f,
         datePreset: 'Last 6 Months',
-        startDate: past.toISOString().split('T')[0],
-        endDate: now.toISOString().split('T')[0]
+        startDate: formatLocalYmd(past),
+        endDate: formatLocalYmd(now)
       }));
     } else if (preset === 'YTD') {
       const startOfYear = new Date(now.getFullYear(), 0, 1);
       setFilters(f => ({
         ...f,
         datePreset: 'YTD',
-        startDate: startOfYear.toISOString().split('T')[0],
-        endDate: now.toISOString().split('T')[0]
+        startDate: formatLocalYmd(startOfYear),
+        endDate: formatLocalYmd(now)
       }));
     }
   };
@@ -323,6 +359,325 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
       filters.consultant !== 'All'
     );
   }, [filters]);
+
+  // Filter follow-up tasks consistently with global cohort filters
+  const filteredFollowupTasks = useMemo(() => {
+    if (!followupTasks || followupTasks.length === 0) return [];
+    if (!isFilterActive) return followupTasks;
+
+    const makeKeys = (p, reg) => {
+      const keys = [];
+      const pid = p?.regPatientId || p?.reg_patient_id || p?.patient_id || p?.patientId;
+      if (pid) keys.push(`${reg}:${pid}`);
+      if (p?.uhid) keys.push(`UHID:${String(p.uhid).trim().toLowerCase()}`);
+      if (p?.mrNo || p?.mr_no) keys.push(`MR:${String(p.mrNo || p.mr_no).trim().toLowerCase()}`);
+      return keys;
+    };
+
+    const allowedKeys = new Set();
+    filteredHfCohort.forEach(p => makeKeys(p, 'HF').forEach(k => allowedKeys.add(k)));
+    filteredStemiCohort.forEach(p => makeKeys(p, 'STEMI').forEach(k => allowedKeys.add(k)));
+    filteredNstemiCohort.forEach(p => makeKeys(p, 'NSTEMI').forEach(k => allowedKeys.add(k)));
+
+    return followupTasks.filter(t => {
+      const reg = t.registry_type || 'HF';
+      if (t.reg_patient_id && allowedKeys.has(`${reg}:${t.reg_patient_id}`)) return true;
+      if (t.uhid && allowedKeys.has(`UHID:${String(t.uhid).trim().toLowerCase()}`)) return true;
+      if (t.mr_no && allowedKeys.has(`MR:${String(t.mr_no).trim().toLowerCase()}`)) return true;
+      return false;
+    });
+  }, [followupTasks, isFilterActive, filteredHfCohort, filteredStemiCohort, filteredNstemiCohort]);
+
+  // Section 7: Follow-Up & Longitudinal Retention Analytics (Backend SQL default + filtered client engine)
+  const followupAnalytics = useMemo(() => {
+    const classifyStatus = (statusRaw) => {
+      const s = String(statusRaw || '').trim().toLowerCase();
+      if (s === 'completed' || s === 'protocol completed') return 'Completed';
+      if (s === 'deceased') return 'Deceased';
+      if (
+        s.includes('missed') ||
+        s.includes('overdue') ||
+        s.includes('lost to follow') ||
+        s.includes('unable to contact')
+      ) {
+        return 'Overdue';
+      }
+      return 'Pending';
+    };
+
+    const normalizeTimeframeOrder = (label) => {
+      const l = String(label || '').toLowerCase();
+      if (l.includes('30 day') || l.includes('1 month') || l.includes('1st')) return 1;
+      if (l.includes('2 month')) return 2;
+      if (l.includes('3 month') || l.includes('2nd')) return 3;
+      if (l.includes('6 month') || l.includes('3rd')) return 6;
+      if (l.includes('9 month')) return 9;
+      if (l.includes('12 month') || l.includes('1 year') || l.includes('4th')) return 12;
+      return 50;
+    };
+
+    const backendFu = !isFilterActive ? backendMetrics?.followUpSummary : null;
+    const hasRichBackendFu = Boolean(backendFu && (backendFu.byRegistry?.length > 0 || backendFu.milestones?.length > 0));
+
+    if (hasRichBackendFu) {
+      const milestones = (backendFu.milestones || []).map(m => ({
+        milestone: m.milestone,
+        Completed: m.Completed ?? m.completed ?? 0,
+        Pending: m.Pending ?? m.pending ?? 0,
+        Overdue: m.Overdue ?? m.overdue ?? 0,
+        Deceased: m.Deceased ?? m.deceased ?? 0,
+        total: m.total || 0,
+        compliancePct: Number(m.compliancePct ?? m.completionRate ?? 0)
+      })).sort((a, b) => normalizeTimeframeOrder(a.milestone) - normalizeTimeframeOrder(b.milestone));
+
+      return {
+        hasData: (backendFu.totalVisits ?? backendFu.totalTasks ?? 0) > 0 || milestones.length > 0,
+        usingTaskFeed: true,
+        usingBackendSql: true,
+        totalPatients: backendFu.totalPatients ?? 0,
+        totalVisits: backendFu.totalVisits ?? backendFu.totalTasks ?? 0,
+        completedVisits: backendFu.completedVisits ?? backendFu.completedTasks ?? 0,
+        pendingVisits: backendFu.pendingVisits ?? backendFu.pendingTasks ?? 0,
+        overdueVisits: backendFu.overdueVisits ?? backendFu.overdueTasks ?? 0,
+        deceasedCount: backendFu.deceasedCount ?? 0,
+        complianceRate: backendFu.complianceRate ?? 0,
+        dueThisMonthCount: backendFu.dueThisMonthCount ?? 0,
+        inGraceCount: backendFu.inGraceCount ?? 0,
+        protocolCompletedCount: backendFu.protocolCompletedCount ?? 0,
+        reachabilityRate: backendFu.reachabilityRate ?? 0,
+        attemptedEpisodes: backendFu.attemptedEpisodes ?? 0,
+        answeredEpisodes: backendFu.answeredEpisodes ?? 0,
+        milestones,
+        ltfuMonthlyTrend: backendFu.ltfuMonthlyTrend || [],
+        byRegistry: backendFu.byRegistry || [],
+        attemptDistribution: backendFu.attemptDistribution || [],
+        hfModeBreakdown: backendFu.hfModeBreakdown || [],
+        hfSummary: backendFu.hfSummary || { episodes: 0, total: 0, completed: 0, pending: 0, overdue: 0, deceased: 0, complianceRate: 0 },
+        acsComparison: backendFu.acsComparison || []
+      };
+    }
+
+    const tasksSource = filteredFollowupTasks;
+    const usingTaskFeed = tasksSource.length > 0;
+
+    if (!usingTaskFeed) {
+      return {
+        hasData: false,
+        usingTaskFeed: false,
+        usingBackendSql: false,
+        totalPatients: 0,
+        totalVisits: 0,
+        completedVisits: 0,
+        pendingVisits: 0,
+        overdueVisits: 0,
+        deceasedCount: 0,
+        complianceRate: 0,
+        dueThisMonthCount: 0,
+        inGraceCount: 0,
+        protocolCompletedCount: 0,
+        reachabilityRate: 0,
+        attemptedEpisodes: 0,
+        answeredEpisodes: 0,
+        milestones: [],
+        ltfuMonthlyTrend: [],
+        byRegistry: [],
+        attemptDistribution: [],
+        hfModeBreakdown: [],
+        hfSummary: { episodes: 0, total: 0, completed: 0, pending: 0, overdue: 0, deceased: 0, complianceRate: 0 },
+        acsComparison: []
+      };
+    }
+
+    let totalVisits = 0;
+    let completedVisits = 0;
+    let pendingVisits = 0;
+    let overdueVisits = 0;
+    let deceasedVisits = 0;
+
+    let dueThisMonthCount = 0;
+    let inGraceCount = 0;
+    let protocolCompletedCount = 0;
+    let attemptedEpisodes = 0;
+    let answeredEpisodes = 0;
+
+    const milestoneMap = new Map();
+    const ltfuMonthlyMap = new Map();
+    const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const regMap = {
+      HF: { registry: 'HF', Completed: 0, Pending: 0, Overdue: 0, Deceased: 0, episodes: 0, total: 0 },
+      STEMI: { registry: 'STEMI', Completed: 0, Pending: 0, Overdue: 0, Deceased: 0, episodes: 0, total: 0 },
+      NSTEMI: { registry: 'NSTEMI', Completed: 0, Pending: 0, Overdue: 0, Deceased: 0, episodes: 0, total: 0 }
+    };
+
+    const attemptBuckets = {
+      '0 Calls': { bucket: '0 Calls', episodes: 0, reached: 0, unreached: 0 },
+      '1 Call': { bucket: '1 Call', episodes: 0, reached: 0, unreached: 0 },
+      '2 Calls': { bucket: '2 Calls', episodes: 0, reached: 0, unreached: 0 },
+      '3+ Calls': { bucket: '3+ Calls', episodes: 0, reached: 0, unreached: 0 }
+    };
+
+    const hfModes = new Map();
+    const acsStats = {
+      STEMI: { registry: 'STEMI', completed: 0, pending: 0, overdue: 0, deceased: 0, protocolDone: 0, inGrace: 0, dueNow: 0, episodes: 0, totalVisits: 0 },
+      NSTEMI: { registry: 'NSTEMI', completed: 0, pending: 0, overdue: 0, deceased: 0, protocolDone: 0, inGrace: 0, dueNow: 0, episodes: 0, totalVisits: 0 }
+    };
+
+    tasksSource.forEach(t => {
+      const reg = regMap[t.registry_type] ? t.registry_type : 'HF';
+      regMap[reg].episodes += 1;
+      if (t.due_this_month) dueThisMonthCount += 1;
+      if (t.in_grace_window) inGraceCount += 1;
+      if (t.protocol_completed) protocolCompletedCount += 1;
+
+      const attempts = Number(t.attempt_count || 0);
+      const isReached = Boolean(t.last_answered_date) || classifyStatus(t.status) === 'Completed';
+      if (attempts > 0 || isReached) {
+        attemptedEpisodes += 1;
+        if (isReached) answeredEpisodes += 1;
+      }
+
+      const bKey = attempts === 0 ? '0 Calls' : (attempts === 1 ? '1 Call' : (attempts === 2 ? '2 Calls' : '3+ Calls'));
+      attemptBuckets[bKey].episodes += 1;
+      if (isReached) attemptBuckets[bKey].reached += 1;
+      else attemptBuckets[bKey].unreached += 1;
+
+      if (reg === 'HF') {
+        const modeRaw = String(t.visit_mode || '').trim();
+        const mode = /tele/i.test(modeRaw) ? 'Telephonic' : (/opd|clinic|person|hospital/i.test(modeRaw) ? 'In-Person / OPD' : (modeRaw || 'Not Specified'));
+        hfModes.set(mode, (hfModes.get(mode) || 0) + 1);
+      } else if (acsStats[reg]) {
+        acsStats[reg].episodes += 1;
+        if (t.protocol_completed) acsStats[reg].protocolDone += 1;
+        if (t.in_grace_window) acsStats[reg].inGrace += 1;
+        if (t.due_this_month) acsStats[reg].dueNow += 1;
+      }
+
+      const scheduleItems = Array.isArray(t.visit_schedule) && t.visit_schedule.length > 0
+        ? t.visit_schedule
+        : [{ timeframe: t.timeframe, visit_no: t.visit_no, status: t.status }];
+
+      scheduleItems.forEach(item => {
+        const bucket = classifyStatus(item.status);
+        const label = String(item.timeframe || '').trim() || `Visit ${item.visit_no || 1}`;
+
+        totalVisits += 1;
+        if (bucket === 'Completed') completedVisits += 1;
+        else if (bucket === 'Overdue') overdueVisits += 1;
+        else if (bucket === 'Deceased') deceasedVisits += 1;
+        else pendingVisits += 1;
+
+        regMap[reg].total += 1;
+        regMap[reg][bucket] += 1;
+
+        if (reg === 'STEMI' || reg === 'NSTEMI') {
+          acsStats[reg].totalVisits += 1;
+          acsStats[reg][bucket.toLowerCase()] += 1;
+        }
+
+        if (!milestoneMap.has(label)) {
+          milestoneMap.set(label, { milestone: label, Completed: 0, Pending: 0, Overdue: 0, Deceased: 0, total: 0 });
+        }
+        const mEntry = milestoneMap.get(label);
+        mEntry[bucket] += 1;
+        mEntry.total += 1;
+
+        const rawDue = item.due_month ? String(item.due_month).trim().slice(0, 7) : null;
+        const targetYm = item.target_date ? String(item.target_date).trim().slice(0, 7) : (t.target_date ? String(t.target_date).trim().slice(0, 7) : null);
+        const monthKey = (rawDue && /^\d{4}-\d{2}$/.test(rawDue)) ? rawDue : ((targetYm && /^\d{4}-\d{2}$/.test(targetYm)) ? targetYm : null);
+        if (monthKey) {
+          if (!ltfuMonthlyMap.has(monthKey)) {
+            const [yr, mo] = monthKey.split('-');
+            const mLabel = `${MONTH_NAMES[Math.max(0, Number(mo) - 1)] || mo} ${yr.slice(-2)}`;
+            ltfuMonthlyMap.set(monthKey, { monthKey, month: mLabel, ltfu: 0, overdue: 0, total: 0 });
+          }
+          const lm = ltfuMonthlyMap.get(monthKey);
+          lm.total += 1;
+          const statusLower = String(item.status || '').trim().toLowerCase();
+          if (statusLower.includes('lost to follow')) lm.ltfu += 1;
+          if (bucket === 'Overdue') lm.overdue += 1;
+        }
+      });
+    });
+
+    const ltfuMonthlyTrend = Array.from(ltfuMonthlyMap.values())
+      .sort((a, b) => a.monthKey.localeCompare(b.monthKey));
+
+    const actionableTotal = Math.max(0, totalVisits - deceasedVisits);
+    const complianceRate = actionableTotal > 0 ? Number(((completedVisits / actionableTotal) * 100).toFixed(1)) : 0;
+    const reachabilityRate = attemptedEpisodes > 0 ? Number(((answeredEpisodes / attemptedEpisodes) * 100).toFixed(1)) : 0;
+
+    const milestones = Array.from(milestoneMap.values())
+      .map(m => {
+        const mActionable = Math.max(0, m.total - m.Deceased);
+        return {
+          ...m,
+          compliancePct: mActionable > 0 ? Number(((m.Completed / mActionable) * 100).toFixed(1)) : 0
+        };
+      })
+      .sort((a, b) => normalizeTimeframeOrder(a.milestone) - normalizeTimeframeOrder(b.milestone));
+
+    const byRegistry = ['HF', 'STEMI', 'NSTEMI'].map(k => {
+      const r = regMap[k];
+      const act = Math.max(0, r.total - r.Deceased);
+      return {
+        ...r,
+        compliancePct: act > 0 ? Number(((r.Completed / act) * 100).toFixed(1)) : 0
+      };
+    });
+
+    const hfAct = Math.max(0, regMap.HF.total - regMap.HF.Deceased);
+    const hfSummary = {
+      episodes: regMap.HF.episodes,
+      total: regMap.HF.total,
+      completed: regMap.HF.Completed,
+      pending: regMap.HF.Pending,
+      overdue: regMap.HF.Overdue,
+      deceased: regMap.HF.Deceased,
+      complianceRate: hfAct > 0 ? Number(((regMap.HF.Completed / hfAct) * 100).toFixed(1)) : 0
+    };
+
+    const hfModeColors = ['#0d9488', '#0284c7', '#8b5cf6', '#64748b'];
+    const hfModeBreakdown = Array.from(hfModes.entries()).map(([name, count], idx) => ({
+      name,
+      count,
+      percent: regMap.HF.episodes > 0 ? Number(((count / regMap.HF.episodes) * 100).toFixed(1)) : 0,
+      fill: hfModeColors[idx % hfModeColors.length]
+    }));
+
+    const acsComparison = ['STEMI', 'NSTEMI'].map(k => {
+      const s = acsStats[k];
+      const act = Math.max(0, s.totalVisits - s.deceased);
+      return {
+        ...s,
+        complianceRate: act > 0 ? Number(((s.completed / act) * 100).toFixed(1)) : 0
+      };
+    });
+
+    return {
+      hasData: totalVisits > 0,
+      usingTaskFeed: true,
+      totalPatients: tasksSource.length,
+      totalVisits,
+      completedVisits,
+      pendingVisits,
+      overdueVisits,
+      deceasedCount: deceasedVisits,
+      complianceRate,
+      dueThisMonthCount,
+      inGraceCount,
+      protocolCompletedCount,
+      reachabilityRate,
+      attemptedEpisodes,
+      answeredEpisodes,
+      milestones,
+      ltfuMonthlyTrend,
+      byRegistry,
+      attemptDistribution: Object.values(attemptBuckets),
+      hfModeBreakdown,
+      hfSummary,
+      acsComparison
+    };
+  }, [filteredFollowupTasks, isFilterActive, backendMetrics]);
 
   const resetFilters = () => {
     setFilters({
@@ -459,13 +814,14 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
   const hfGdmtAdherence = hfAnalytics.kpi?.meanAdherencePercent !== undefined ? Number(hfAnalytics.kpi.meanAdherencePercent).toFixed(1) : (hfAnalytics.kpi?.adherenceRate !== undefined ? Number(hfAnalytics.kpi.adherenceRate).toFixed(1) : '0.0');
   const hfZeroDrugsPercent = hfAnalytics.kpi?.zeroDrugsPercent !== undefined ? Number(hfAnalytics.kpi.zeroDrugsPercent).toFixed(1) : '0.0';
 
-  // 4. Dynamic Total Revenue / Cost of Care (Combined STEMI + NSTEMI with individual breakdown)
+  // 4. Dynamic Total Revenue / Cost of Care (HF + STEMI + NSTEMI)
   const costStats = useMemo(() => {
     const sumCohortCost = (cohort) => cohort.reduce((sum, p) => sum + getAcsBilledCost(p), 0);
 
     const stemiCost = sumCohortCost(filteredStemiCohort);
     const nstemiCost = sumCohortCost(filteredNstemiCohort);
-    const combinedCost = stemiCost + nstemiCost;
+    const hfCost = sumCohortCost(filteredHfCohort);
+    const combinedCost = stemiCost + nstemiCost + hfCost;
 
     const formatCr = (val) => {
       if (!val || val === 0) return '₹ 0.00 Cr';
@@ -476,11 +832,13 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
       combinedDisplay: formatCr(combinedCost),
       stemiDisplay: formatCr(stemiCost),
       nstemiDisplay: formatCr(nstemiCost),
+      hfDisplay: formatCr(hfCost),
       combinedRaw: combinedCost,
       stemiRaw: stemiCost,
-      nstemiRaw: nstemiCost
+      nstemiRaw: nstemiCost,
+      hfRaw: hfCost
     };
-  }, [filteredStemiCohort, filteredNstemiCohort]);
+  }, [filteredStemiCohort, filteredNstemiCohort, filteredHfCohort]);
 
   // 5. Dynamic Average Length of Stay (Combined STEMI + NSTEMI with individual breakdown)
   const stayStats = useMemo(() => {
@@ -564,7 +922,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
           const currAdm = curr[dateField] || curr.admissionDate || curr.admission_date || curr.visit_date;
           if (prevDisch && currAdm) {
             const diffDays = (new Date(currAdm) - new Date(prevDisch)) / (1000 * 3600 * 24);
-            if (diffDays >= 0 && diffDays <= 30) {
+            if (diffDays > 0 && diffDays <= 30) {
               readmCount++;
             }
           }
@@ -620,15 +978,15 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
   const nstemiRca = filteredNstemiCohort.length > 0 ? (nstemiAnalytics.vessels?.find(v => /rca/i.test(v.name))?.percent ?? 0.0) : 0.0;
   const nstemiLcx = filteredNstemiCohort.length > 0 ? (nstemiAnalytics.vessels?.find(v => /lcx/i.test(v.name))?.percent ?? 0.0) : 0.0;
 
-  // Outcomes & Complications
-  const stemiReMi = filteredStemiCohort.length > 0 ? (stemiAnalytics.mace?.find(m => /re-mi|infarction|ischemia/i.test(m.event || m.name))?.rate ?? 0.0) : 0.0;
-  const nstemiReMi = filteredNstemiCohort.length > 0 ? (nstemiAnalytics.mace?.find(m => /re-mi|infarction|ischemia/i.test(m.event || m.name))?.rate ?? 0.0) : 0.0;
+  // Outcomes & Complications (acsEngine emits { metric, count, percent })
+  const stemiReMi = filteredStemiCohort.length > 0 ? (stemiAnalytics.mace?.find(m => /re-mi|infarction|ischemia/i.test(m.metric || m.event || m.name))?.percent ?? stemiAnalytics.mace?.find(m => /re-mi|infarction|ischemia/i.test(m.metric || m.event || m.name))?.rate ?? 0.0) : 0.0;
+  const nstemiReMi = filteredNstemiCohort.length > 0 ? (nstemiAnalytics.mace?.find(m => /re-mi|infarction|ischemia/i.test(m.metric || m.event || m.name))?.percent ?? nstemiAnalytics.mace?.find(m => /re-mi|infarction|ischemia/i.test(m.metric || m.event || m.name))?.rate ?? 0.0) : 0.0;
 
-  const stemiStroke = filteredStemiCohort.length > 0 ? (stemiAnalytics.mace?.find(m => /stroke|cva/i.test(m.event || m.name))?.rate ?? 0.0) : 0.0;
-  const nstemiStroke = filteredNstemiCohort.length > 0 ? (nstemiAnalytics.mace?.find(m => /stroke|cva/i.test(m.event || m.name))?.rate ?? 0.0) : 0.0;
+  const stemiStroke = filteredStemiCohort.length > 0 ? (stemiAnalytics.mace?.find(m => /stroke|cva/i.test(m.metric || m.event || m.name))?.percent ?? stemiAnalytics.mace?.find(m => /stroke|cva/i.test(m.metric || m.event || m.name))?.rate ?? 0.0) : 0.0;
+  const nstemiStroke = filteredNstemiCohort.length > 0 ? (nstemiAnalytics.mace?.find(m => /stroke|cva/i.test(m.metric || m.event || m.name))?.percent ?? nstemiAnalytics.mace?.find(m => /stroke|cva/i.test(m.metric || m.event || m.name))?.rate ?? 0.0) : 0.0;
 
-  const stemiBleed = filteredStemiCohort.length > 0 ? (stemiAnalytics.mace?.find(m => /bleed/i.test(m.event || m.name))?.rate ?? 0.0) : 0.0;
-  const nstemiBleed = filteredNstemiCohort.length > 0 ? (nstemiAnalytics.mace?.find(m => /bleed/i.test(m.event || m.name))?.rate ?? 0.0) : 0.0;
+  const stemiBleed = filteredStemiCohort.length > 0 ? (stemiAnalytics.mace?.find(m => /bleed/i.test(m.metric || m.event || m.name))?.percent ?? stemiAnalytics.mace?.find(m => /bleed/i.test(m.metric || m.event || m.name))?.rate ?? 0.0) : 0.0;
+  const nstemiBleed = filteredNstemiCohort.length > 0 ? (nstemiAnalytics.mace?.find(m => /bleed/i.test(m.metric || m.event || m.name))?.percent ?? nstemiAnalytics.mace?.find(m => /bleed/i.test(m.metric || m.event || m.name))?.rate ?? 0.0) : 0.0;
 
   // Comorbidities
   const hfHtn = filteredHfCohort.length > 0 ? (hfAnalytics.kpi?.hypertensionPercent ?? 0.0) : 0.0;
@@ -639,13 +997,15 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
   const stemiDm = filteredStemiCohort.length > 0 ? (stemiAnalytics.comorbidities?.find(c => /diabet/i.test(c.name))?.percent ?? 0.0) : 0.0;
   const nstemiDm = filteredNstemiCohort.length > 0 ? (nstemiAnalytics.comorbidities?.find(c => /diabet/i.test(c.name))?.percent ?? 0.0) : 0.0;
 
-  // HF GDMT Drugs from live analytics
+  // HF GDMT Drugs from live analytics (4 guideline pillars + RAASi class breakdown)
+  const hfTotalDenom = filteredHfCohort.length || 1;
   const hfBetaBlockerPct = filteredHfCohort.length > 0 ? (hfAnalytics.performanceMatrix?.find(p => p.pillarKey === 'betaBlocker')?.prescribedRate ?? 0.0) : 0.0;
+  const hfRaasiPct = filteredHfCohort.length > 0 ? (hfAnalytics.performanceMatrix?.find(p => p.pillarKey === 'raasi')?.prescribedRate ?? 0.0) : 0.0;
   const hfMraPct = filteredHfCohort.length > 0 ? (hfAnalytics.performanceMatrix?.find(p => p.pillarKey === 'mra')?.prescribedRate ?? 0.0) : 0.0;
-  const hfAcePct = filteredHfCohort.length > 0 ? (hfAnalytics.performanceMatrix?.find(p => p.pillarKey === 'aceInhibitor')?.prescribedRate ?? 0.0) : 0.0;
-  const hfArbPct = filteredHfCohort.length > 0 ? (hfAnalytics.performanceMatrix?.find(p => p.pillarKey === 'arb')?.prescribedRate ?? 0.0) : 0.0;
-  const hfArniPct = filteredHfCohort.length > 0 ? (hfAnalytics.performanceMatrix?.find(p => p.pillarKey === 'arni')?.prescribedRate ?? 0.0) : 0.0;
   const hfSglt2Pct = filteredHfCohort.length > 0 ? (hfAnalytics.performanceMatrix?.find(p => p.pillarKey === 'sglt2Inhibitor')?.prescribedRate ?? 0.0) : 0.0;
+  const hfAcePct = filteredHfCohort.length > 0 ? Number(((filteredHfCohort.filter(p => Number(p.aceInhibitor) === 1).length / hfTotalDenom) * 100).toFixed(1)) : 0.0;
+  const hfArbPct = filteredHfCohort.length > 0 ? Number(((filteredHfCohort.filter(p => Number(p.arb) === 1).length / hfTotalDenom) * 100).toFixed(1)) : 0.0;
+  const hfArniPct = filteredHfCohort.length > 0 ? Number(((filteredHfCohort.filter(p => Number(p.arni) === 1).length / hfTotalDenom) * 100).toFixed(1)) : 0.0;
 
   // NSTEMI Discharge Meds from live analytics
   const nstemiStatin = filteredNstemiCohort.length > 0 ? (nstemiAnalytics.gdmtMeds?.find(m => /statin/i.test(m.drug))?.prescribedRate ?? 0.0) : 0.0;
@@ -663,10 +1023,10 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
   const nstemiTimiGrade01 = filteredNstemiCohort.length > 0 ? (nstemiAnalytics.proceduralSuccess?.find(p => /grade 0\/1/i.test(p.name))?.percent ?? 0.0) : 0.0;
   const nstemiTimiUnrecorded = filteredNstemiCohort.length > 0 ? (nstemiAnalytics.proceduralSuccess?.find(p => /unrecorded|no cath/i.test(p.name))?.percent ?? 0.0) : 0.0;
 
-  // 1. Dynamic Cost of Care Breakdown Calculation (ACS Hospitalization from DB)
+  // 1. Dynamic Cost of Care Breakdown Calculation (All 3 Registries: HF, STEMI & NSTEMI)
   const costBreakdown = useMemo(() => {
-    const allAcs = [...filteredStemiCohort, ...filteredNstemiCohort];
-    const patientsWithCost = allAcs.filter(p => getAcsBilledCost(p) > 0);
+    const allAdmissions = [...filteredHfCohort, ...filteredStemiCohort, ...filteredNstemiCohort];
+    const patientsWithCost = allAdmissions.filter(p => getAcsBilledCost(p) > 0);
     const denom = patientsWithCost.length > 0 ? patientsWithCost.length : 1;
 
     let bedSum = 0;
@@ -678,15 +1038,15 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
     let radiologySum = 0;
     let miscSum = 0;
 
-    allAcs.forEach(p => {
-      bedSum += Number(p.bed_charges || 0);
-      drugsSum += Number(p.drugs_disposables_cost || 0);
-      packageSum += Number(p.package_cost || 0);
-      labSum += Number(p.laboratory_cost || 0);
-      nonInvasiveLabSum += Number(p.non_invasive_lab_cost || 0);
-      consultSum += Number(p.consultation_cost || 0);
-      radiologySum += Number(p.radiology_cost || 0);
-      miscSum += Number(p.miscellaneous_cost || 0);
+    allAdmissions.forEach(p => {
+      bedSum += Number(p.bed_charges ?? p.bedCharges ?? 0);
+      drugsSum += Number(p.drugs_disposables_cost ?? p.drugsDisposablesCost ?? 0);
+      packageSum += Number(p.package_cost ?? p.packageCost ?? 0);
+      labSum += Number(p.laboratory_cost ?? p.laboratoryCost ?? 0);
+      nonInvasiveLabSum += Number(p.non_invasive_lab_cost ?? p.nonInvasiveLabCost ?? 0);
+      consultSum += Number(p.consultation_cost ?? p.consultationCost ?? 0);
+      radiologySum += Number(p.radiology_cost ?? p.radiologyCost ?? 0);
+      miscSum += Number(p.miscellaneous_cost ?? p.miscellaneousCost ?? 0);
     });
 
     return [
@@ -699,7 +1059,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
       { label: 'Radiology', amount: Math.round(radiologySum / denom), totalAmount: radiologySum },
       { label: 'Miscellaneous', amount: Math.round(miscSum / denom), totalAmount: miscSum }
     ];
-  }, [filteredStemiCohort, filteredNstemiCohort]);
+  }, [filteredHfCohort, filteredStemiCohort, filteredNstemiCohort]);
 
   const totalCostPerAdmission = useMemo(() => {
     return costBreakdown.reduce((sum, item) => sum + item.amount, 0);
@@ -713,16 +1073,13 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
       const consList = [];
 
       cohort.forEach(p => {
-        const cost = Number(p.totalCost ?? p.total_cost ?? 0);
+        const cost = getAcsBilledCost(p);
         if (cost <= 0) return;
-        const strat = String(p.treatmentStrategy || p.strategy || '').toLowerCase();
-        const isPami = p.pami === 'Yes' || p.pami === true || strat.includes('pami') || strat.includes('primary');
-        const isLysis = p.thrombolysis === 'Yes' || p.thrombolysis === true || strat.includes('thrombo') || strat.includes('lysis');
-        const isCons = p.conservative === 'Yes' || p.conservative === true || strat.includes('cons');
+        const strat = resolveAcsStrategy(p);
 
-        if (isPami) pamiList.push(cost);
-        else if (isLysis) lysisList.push(cost);
-        else if (isCons) consList.push(cost);
+        if (strat === 'PAMI') pamiList.push(cost);
+        else if (String(strat).toUpperCase() === 'THROMBOLYSIS') lysisList.push(cost);
+        else consList.push(cost);
       });
 
       return {
@@ -746,45 +1103,40 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
   }, [filteredStemiCohort, filteredNstemiCohort, filteredHfCohort]);
 
   // 3. Dynamic Cost by Payer Distribution Chart Data (All 3 Registries: HF, STEMI, NSTEMI)
+  // Billed Payer Mix Distribution (strictly aligned with Cost & Revenue Realization billed cohort)
   const costByPayerData = useMemo(() => {
-    let gov = 0;
-    let ins = 0;
-    let aro = 0;
-    let selfPay = 0;
+    const schemeToLabel = [
+      { scheme: 'Govt', name: 'Government Reimbursement', color: '#d97706' },
+      { scheme: 'Insurance', name: 'Private Insurance', color: '#2563eb' },
+      { scheme: 'Arogyasree', name: 'Arogyasree', color: '#0d9488' },
+      { scheme: 'Cash', name: 'Direct / Cash', color: '#64748b' }
+    ];
 
+    const counts = { Govt: 0, Insurance: 0, Arogyasree: 0, Cash: 0 };
     [...filteredHfCohort, ...filteredStemiCohort, ...filteredNstemiCohort].forEach(p => {
-      const rawMode = p.rawInsuranceMode !== undefined
-        ? p.rawInsuranceMode
-        : (p.insuranceMode || p.insurance_mode || p.paymentMode || p.payment_mode || '');
-      const mode = String(rawMode || '').trim().toLowerCase();
-      if (!mode) return;
-      if (mode.includes('government') || mode.includes('cghs') || mode.includes('echs')) {
-        gov++;
-      } else if (mode.includes('private') || mode.includes('insurance') || mode.includes('tpa')) {
-        ins++;
+      if (getAcsBilledCost(p) <= 0) return;
+      const mode = String(p.insuranceMode || p.insurance_mode || p.paymentMode || p.payment_mode || '').trim().toLowerCase();
+      if (mode.includes('private') || mode.includes('insurance') || mode.includes('tpa')) {
+        counts.Insurance++;
       } else if (mode.includes('arogya')) {
-        aro++;
-      } else if (mode.includes('direct') || mode.includes('cash') || mode.includes('self')) {
-        selfPay++;
+        counts.Arogyasree++;
+      } else if (mode.includes('gov') || mode.includes('cghs') || mode.includes('echs')) {
+        counts.Govt++;
+      } else {
+        counts.Cash++;
       }
     });
 
-    const total = gov + ins + aro + selfPay;
-    if (total === 0) {
-      return [
-        { name: 'Government Reimbursement', value: 0, count: 0, color: '#d97706' },
-        { name: 'Private Insurance', value: 0, count: 0, color: '#2563eb' },
-        { name: 'Arogyasree', value: 0, count: 0, color: '#0d9488' },
-        { name: 'Direct / Cash', value: 0, count: 0, color: '#64748b' }
-      ];
-    }
-
-    return [
-      { name: 'Government Reimbursement', value: Number(((gov / total) * 100).toFixed(1)), count: gov, color: '#d97706' },
-      { name: 'Private Insurance', value: Number(((ins / total) * 100).toFixed(1)), count: ins, color: '#2563eb' },
-      { name: 'Arogyasree', value: Number(((aro / total) * 100).toFixed(1)), count: aro, color: '#0d9488' },
-      { name: 'Direct / Cash', value: Number(((selfPay / total) * 100).toFixed(1)), count: selfPay, color: '#64748b' }
-    ];
+    const total = counts.Govt + counts.Insurance + counts.Arogyasree + counts.Cash;
+    return schemeToLabel.map(item => {
+      const cnt = counts[item.scheme];
+      return {
+        name: item.name,
+        value: total > 0 ? Number(((cnt / total) * 100).toFixed(1)) : 0,
+        count: cnt,
+        color: item.color
+      };
+    });
   }, [filteredHfCohort, filteredStemiCohort, filteredNstemiCohort]);
 
   // Dynamic Risk Factors: Alive vs Deceased (From Form Specifications with Registry Switcher)
@@ -821,13 +1173,19 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
       const tot = uniquePts.length;
       if (tot === 0) return { b1: 0, b2: 0, b3: 0, b4: 0, count1: 0, count2: 0, count3: 0, count4: 0, total: 0 };
       let b1 = 0, b2 = 0, b3 = 0, b4 = 0;
+      const now = new Date();
       uniquePts.forEach(p => {
-        let a = Number(p.age);
-        if (isNaN(a) && p.date_of_birth) {
+        let a = (p.age !== null && p.age !== undefined && p.age !== '') ? Number(p.age) : NaN;
+        if ((isNaN(a) || a <= 0) && p.date_of_birth) {
           const dob = new Date(p.date_of_birth);
-          if (!isNaN(dob.getTime())) a = Math.floor((new Date() - dob) / (365.25 * 24 * 3600 * 1000));
+          if (!isNaN(dob.getTime())) {
+            let years = now.getFullYear() - dob.getFullYear();
+            const m = now.getMonth() - dob.getMonth();
+            if (m < 0 || (m === 0 && now.getDate() < dob.getDate())) years--;
+            a = years;
+          }
         }
-        if (!isNaN(a)) {
+        if (!isNaN(a) && a > 0 && a <= 120) {
           if (a < 50) b1++;
           else if (a <= 60) b2++;
           else if (a <= 70) b3++;
@@ -848,10 +1206,10 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
     const nstemiB = calcBracket(filteredNstemiCohort);
 
     return [
-      { bracket: '<50 yrs', HF: hfB.b1, STEMI: stemiB.b1, NSTEMI: nstemiB.b1 },
-      { bracket: '50-60 yrs', HF: hfB.b2, STEMI: stemiB.b2, NSTEMI: nstemiB.b2 },
-      { bracket: '61-70 yrs', HF: hfB.b3, STEMI: stemiB.b3, NSTEMI: nstemiB.b3 },
-      { bracket: '>70 yrs', HF: hfB.b4, STEMI: stemiB.b4, NSTEMI: nstemiB.b4 }
+      { bracket: '<50 yrs', HF: hfB.b1, HF_count: hfB.count1, STEMI: stemiB.b1, STEMI_count: stemiB.count1, NSTEMI: nstemiB.b1, NSTEMI_count: nstemiB.count1 },
+      { bracket: '50-60 yrs', HF: hfB.b2, HF_count: hfB.count2, STEMI: stemiB.b2, STEMI_count: stemiB.count2, NSTEMI: nstemiB.b2, NSTEMI_count: nstemiB.count2 },
+      { bracket: '61-70 yrs', HF: hfB.b3, HF_count: hfB.count3, STEMI: stemiB.b3, STEMI_count: stemiB.count3, NSTEMI: nstemiB.b3, NSTEMI_count: nstemiB.count3 },
+      { bracket: '>70 yrs', HF: hfB.b4, HF_count: hfB.count4, STEMI: stemiB.b4, STEMI_count: stemiB.count4, NSTEMI: nstemiB.b4, NSTEMI_count: nstemiB.count4 }
     ];
   }, [filteredHfCohort, filteredStemiCohort, filteredNstemiCohort, isFilterActive, backendMetrics]);
 
@@ -878,11 +1236,12 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
       const tot = uniquePts.length;
       if (tot === 0) return { male: 0, female: 0, maleCount: 0, femaleCount: 0, total: 0 };
       let males = 0;
+      let females = 0;
       uniquePts.forEach(p => {
         const g = String(p.gender || '').trim().toLowerCase();
         if (g === 'male' || g === 'm') males++;
+        else if (g === 'female' || g === 'f') females++;
       });
-      const females = tot - males;
       const malePct = Number(((males / tot) * 100).toFixed(1));
       const femalePct = Number(((females / tot) * 100).toFixed(1));
       return { male: malePct, female: femalePct, maleCount: males, femaleCount: females, total: tot };
@@ -893,9 +1252,9 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
     const nstemiG = calcGender(filteredNstemiCohort);
 
     return [
-      { registry: 'HF', Male: hfG.male, Female: hfG.female },
-      { registry: 'STEMI', Male: stemiG.male, Female: stemiG.female },
-      { registry: 'NSTEMI', Male: nstemiG.male, Female: nstemiG.female }
+      { registry: 'HF', Male: hfG.male, Female: hfG.female, Male_count: hfG.maleCount, Female_count: hfG.femaleCount, totalPatients: hfG.total },
+      { registry: 'STEMI', Male: stemiG.male, Female: stemiG.female, Male_count: stemiG.maleCount, Female_count: stemiG.femaleCount, totalPatients: stemiG.total },
+      { registry: 'NSTEMI', Male: nstemiG.male, Female: nstemiG.female, Male_count: nstemiG.maleCount, Female_count: nstemiG.femaleCount, totalPatients: nstemiG.total }
     ];
   }, [filteredHfCohort, filteredStemiCohort, filteredNstemiCohort, isFilterActive, backendMetrics]);
 
@@ -920,21 +1279,21 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
     const isBreath = p => p.breathlessness === true || p.breathlessness === 'Yes' || matchOpt(p.presentation, 'Breathlessness') || matchOpt(p.presentations, 'Breathlessness');
     const isSync = p => p.syncope_presyncope === true || p.syncope_presyncope === 'Yes' || matchOpt(p.presentation, 'Syncope/ Pre-syncope') || matchOpt(p.presentations, 'Syncope/ Pre-syncope');
 
-    const sTyp = Number(((filteredStemiCohort.filter(isTyp).length / stemiTot) * 100).toFixed(1));
-    const sAtyp = Number(((filteredStemiCohort.filter(isAtyp).length / stemiTot) * 100).toFixed(1));
-    const sBreath = Number(((filteredStemiCohort.filter(isBreath).length / stemiTot) * 100).toFixed(1));
-    const sSync = Number(((filteredStemiCohort.filter(isSync).length / stemiTot) * 100).toFixed(1));
+    const sTypCnt = filteredStemiCohort.filter(isTyp).length;
+    const sAtypCnt = filteredStemiCohort.filter(isAtyp).length;
+    const sBreathCnt = filteredStemiCohort.filter(isBreath).length;
+    const sSyncCnt = filteredStemiCohort.filter(isSync).length;
 
-    const nTyp = Number(((filteredNstemiCohort.filter(isTyp).length / nstemiTot) * 100).toFixed(1));
-    const nAtyp = Number(((filteredNstemiCohort.filter(isAtyp).length / nstemiTot) * 100).toFixed(1));
-    const nBreath = Number(((filteredNstemiCohort.filter(isBreath).length / nstemiTot) * 100).toFixed(1));
-    const nSync = Number(((filteredNstemiCohort.filter(isSync).length / nstemiTot) * 100).toFixed(1));
+    const nTypCnt = filteredNstemiCohort.filter(isTyp).length;
+    const nAtypCnt = filteredNstemiCohort.filter(isAtyp).length;
+    const nBreathCnt = filteredNstemiCohort.filter(isBreath).length;
+    const nSyncCnt = filteredNstemiCohort.filter(isSync).length;
 
     return [
-      { presentation: 'Typical Angina', STEMI: sTyp, NSTEMI: nTyp },
-      { presentation: 'Atypical Pain', STEMI: sAtyp, NSTEMI: nAtyp },
-      { presentation: 'Breathlessness', STEMI: sBreath, NSTEMI: nBreath },
-      { presentation: 'Syncope', STEMI: sSync, NSTEMI: nSync }
+      { presentation: 'Typical Angina', STEMI: Number(((sTypCnt / stemiTot) * 100).toFixed(1)), STEMI_count: sTypCnt, STEMI_total: filteredStemiCohort.length, NSTEMI: Number(((nTypCnt / nstemiTot) * 100).toFixed(1)), NSTEMI_count: nTypCnt, NSTEMI_total: filteredNstemiCohort.length },
+      { presentation: 'Atypical Pain', STEMI: Number(((sAtypCnt / stemiTot) * 100).toFixed(1)), STEMI_count: sAtypCnt, STEMI_total: filteredStemiCohort.length, NSTEMI: Number(((nAtypCnt / nstemiTot) * 100).toFixed(1)), NSTEMI_count: nAtypCnt, NSTEMI_total: filteredNstemiCohort.length },
+      { presentation: 'Breathlessness', STEMI: Number(((sBreathCnt / stemiTot) * 100).toFixed(1)), STEMI_count: sBreathCnt, STEMI_total: filteredStemiCohort.length, NSTEMI: Number(((nBreathCnt / nstemiTot) * 100).toFixed(1)), NSTEMI_count: nBreathCnt, NSTEMI_total: filteredNstemiCohort.length },
+      { presentation: 'Syncope', STEMI: Number(((sSyncCnt / stemiTot) * 100).toFixed(1)), STEMI_count: sSyncCnt, STEMI_total: filteredStemiCohort.length, NSTEMI: Number(((nSyncCnt / nstemiTot) * 100).toFixed(1)), NSTEMI_count: nSyncCnt, NSTEMI_total: filteredNstemiCohort.length }
     ];
   }, [filteredStemiCohort, filteredNstemiCohort, isFilterActive, backendMetrics]);
 
@@ -944,14 +1303,14 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
       return backendMetrics.riskStratification.timiRiskDistribution;
     }
 
-    // NSTEMI (Scale 0-21): Low (0-4), Medium (5-10), High (11-21)
+    // NSTEMI (Scale 0-21): Low (0-5), Medium (6-11), High (12-21) — aligned with acsEngine.getTimiTierForPatient
     const nstTotal = filteredNstemiCohort.length;
     let nstLow = 0, nstMed = 0, nstHigh = 0, nstSum = 0;
     filteredNstemiCohort.forEach(p => {
       const s = Number(p.timiScore ?? p.timi_total_score ?? p.timi_risk_score ?? 0);
       nstSum += s;
-      if (s <= 4) nstLow++;
-      else if (s <= 10) nstMed++;
+      if (s <= 5) nstLow++;
+      else if (s <= 11) nstMed++;
       else nstHigh++;
     });
     const nstAvg = nstTotal > 0 ? (nstSum / nstTotal).toFixed(1) : '—';
@@ -1059,18 +1418,18 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
     ];
   }, [filteredHfCohort, filteredStemiCohort, filteredNstemiCohort]);
 
-  // New Financial Graph 1: Visual Cost Component Composition (Cath Lab vs Drugs vs Beds vs Labs)
+  // New Financial Graph 1: Visual Cost Component Composition (All 3 Registries: HF, STEMI & NSTEMI)
   const costComponentComposition = useMemo(() => {
-    const allAcs = [...filteredStemiCohort, ...filteredNstemiCohort].filter(p => getAcsBilledCost(p) > 0);
-    const denom = allAcs.length > 0 ? allAcs.length : 1;
+    const allBilled = [...filteredHfCohort, ...filteredStemiCohort, ...filteredNstemiCohort].filter(p => getAcsBilledCost(p) > 0);
+    const denom = allBilled.length > 0 ? allBilled.length : 1;
 
     let cathLab = 0, drugs = 0, beds = 0, labs = 0, other = 0;
-    allAcs.forEach(p => {
-      cathLab += Number(p.package_cost || 0);
-      drugs += Number(p.drugs_disposables_cost || 0);
-      beds += Number(p.bed_charges || 0);
-      labs += Number(p.laboratory_cost || 0) + Number(p.non_invasive_lab_cost || 0);
-      other += Number(p.consultation_cost || 0) + Number(p.radiology_cost || 0) + Number(p.miscellaneous_cost || 0);
+    allBilled.forEach(p => {
+      cathLab += Number(p.package_cost ?? p.packageCost ?? 0);
+      drugs += Number(p.drugs_disposables_cost ?? p.drugsDisposablesCost ?? 0);
+      beds += Number(p.bed_charges ?? p.bedCharges ?? 0);
+      labs += Number(p.laboratory_cost ?? p.laboratoryCost ?? 0) + Number(p.non_invasive_lab_cost ?? p.nonInvasiveLabCost ?? 0);
+      other += Number(p.consultation_cost ?? p.consultationCost ?? 0) + Number(p.radiology_cost ?? p.radiologyCost ?? 0) + Number(p.miscellaneous_cost ?? p.miscellaneousCost ?? 0);
     });
 
     const grand = (cathLab + drugs + beds + labs + other) || 1;
@@ -1081,7 +1440,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
       { name: 'Beds & ICU', amount: beds, avgAmount: Math.round(beds / denom), percent: Number(((beds / grand) * 100).toFixed(1)), color: '#d97706' },
       { name: 'Consults & Other', amount: other, avgAmount: Math.round(other / denom), percent: Number(((other / grand) * 100).toFixed(1)), color: '#64748b' }
     ];
-  }, [filteredStemiCohort, filteredNstemiCohort]);
+  }, [filteredHfCohort, filteredStemiCohort, filteredNstemiCohort]);
 
   // New Financial Graph 2: Cost by Culprit Vessel & Procedural Acuity (LAD vs RCA vs LCx vs Multivessel)
   const costByCulpritVessel = useMemo(() => {
@@ -1163,7 +1522,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
       const cost = getAcsBilledCost(p);
       if (cost <= 0) return;
       const s = Number(p.timiScore ?? p.timi_total_score ?? p.timi_risk_score ?? 0);
-      const tier = s <= 4 ? 'Low Risk' : s <= 10 ? 'Medium Risk' : 'High Risk';
+      const tier = s <= 5 ? 'Low Risk' : s <= 11 ? 'Medium Risk' : 'High Risk';
       tiers[tier].sum += cost;
       tiers[tier].count++;
       tiers[tier].nstemiSum += cost;
@@ -1366,10 +1725,10 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
     });
   }, [filteredHfCohort, filteredStemiCohort, filteredNstemiCohort, isFilterActive, backendMetrics]);
 
-  // Combined / Display Metrics - Prioritizing verified backend database queries when default, and dynamically recalculating when filtered
-  const useDirectDb = !isFilterActive && backendMetrics?.kpis;
+  // Use live cohort-computed metrics (140 HF + 63 STEMI + 47 NSTEMI = 250) consistently across all KPIs and graphs
+  const useDirectDb = false;
 
-  const displayTotalRecords = useDirectDb && backendMetrics.kpis.totalRecords != null ? backendMetrics.kpis.totalRecords : totalRecords;
+  const displayTotalRecords = totalRecords > 0 ? totalRecords : (useDirectDb && backendMetrics.kpis.totalRecords != null ? backendMetrics.kpis.totalRecords : totalRecords);
   const displayHfRecords = useDirectDb && backendMetrics.kpis.hfTotal != null ? backendMetrics.kpis.hfTotal : totalHfRecords;
   const displayStemiRecords = useDirectDb && backendMetrics.kpis.stemiTotal != null ? backendMetrics.kpis.stemiTotal : totalStemiRecords;
   const displayNstemiRecords = useDirectDb && backendMetrics.kpis.nstemiTotal != null ? backendMetrics.kpis.nstemiTotal : totalNstemiRecords;
@@ -1405,6 +1764,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
   const displayCathNstemiRate = useDirectDb && backendMetrics.kpis.cathNstemiRate != null ? backendMetrics.kpis.cathNstemiRate : (typeof cathNstemiRate === 'number' ? cathNstemiRate.toFixed(1) : cathNstemiRate);
 
   const displayCombinedCost = useDirectDb && backendMetrics.kpis.combinedCostDisplay ? backendMetrics.kpis.combinedCostDisplay : costStats.combinedDisplay;
+  const displayHfCost = useDirectDb && backendMetrics.kpis.hfCostDisplay ? backendMetrics.kpis.hfCostDisplay : costStats.hfDisplay;
   const displayStemiCost = useDirectDb && backendMetrics.kpis.stemiCostDisplay ? backendMetrics.kpis.stemiCostDisplay : costStats.stemiDisplay;
   const displayNstemiCost = useDirectDb && backendMetrics.kpis.nstemiCostDisplay ? backendMetrics.kpis.nstemiCostDisplay : costStats.nstemiDisplay;
   const billedStemiCount = useMemo(() => filteredStemiCohort.filter(p => getAcsBilledCost(p) > 0).length, [filteredStemiCohort]);
@@ -1419,7 +1779,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
 
   // Active Cost, Stay, Risk, and Payer Collections
   const activeCostBreakdown = (!isFilterActive && backendMetrics?.costBreakdown?.length > 0) ? backendMetrics.costBreakdown : costBreakdown;
-  const activeTotalCostPerAdmission = (!isFilterActive && backendMetrics?.totalCostPerAdmission) ? backendMetrics.totalCostPerAdmission : totalCostPerAdmission;
+  const activeTotalCostPerAdmission = (!isFilterActive && backendMetrics?.totalCostPerAdmission != null) ? backendMetrics.totalCostPerAdmission : totalCostPerAdmission;
   const activeAverageCostData = (!isFilterActive && backendMetrics?.averageCostByStrategy?.length > 0) ? backendMetrics.averageCostByStrategy : averageCostData;
   const activeCostByPayerData = (!isFilterActive && backendMetrics?.costByPayer?.length > 0) ? backendMetrics.costByPayer : costByPayerData;
   const activeCrossRegistryRiskFactors = (!isFilterActive && backendMetrics?.riskStratification?.crossRegistryRiskFactors?.length > 0)
@@ -1589,12 +1949,14 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
           costAndRevenueByPayer: activeCostAndRevenueByPayer,
           riskFactorsChartData,
           riskFactorsByRegistry,
-          hfFinancial: activeHfFinancial
+          hfFinancial: activeHfFinancial,
+          followupAnalytics,
+          followupTasks: filteredFollowupTasks
         }
       });
     } catch (err) {
       console.error('Failed to export executive multi-sheet audit:', err);
-      alert('An error occurred during Excel generation. Please try again.');
+      await showAlert({ type: 'error', title: 'Export Failed', message: 'An error occurred during Excel generation. Please try again.' });
     } finally {
       setIsExporting(false);
     }
@@ -1654,8 +2016,8 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
             <span className="w-2.5 h-2.5 rounded-xs bg-amber-400 border border-amber-500"></span>
             <span>ACS (STEMI / NSTEMI)</span>
           </span>
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 font-bold text-[10px]">
-            <span className="w-2.5 h-2.5 rounded-xs bg-slate-200 border border-slate-300"></span>
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#FCFCFD] border border-slate-300/80 shadow-xs text-slate-700 font-bold text-[10px]">
+            <span className="w-2.5 h-2.5 rounded-xs bg-[#FCFCFD] border border-slate-400"></span>
             <span>All Registries</span>
           </span>
           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200">
@@ -1663,7 +2025,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
             <span>
               {activeExecTab === 'overview'
                 ? 'Clinical Quality & Risk Profile'
-                : `${activeBilledAcsCount} Billed ACS Admissions`}
+                : `${activeBilledAcsCount} Billed Admissions`}
             </span>
           </span>
         </div>
@@ -1874,11 +2236,23 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                   <div className="font-bold text-slate-800 px-2 py-1 border-b border-slate-100 mb-1">
                     Filter by Vital Status
                   </div>
-                  {[
-                    { label: 'All Records', desc: 'All patients, including deaths (246 total)' },
-                    { label: 'Exclude Death Records', desc: 'Living patients only (227 survivors)' },
-                    { label: 'Deceased Only', desc: 'Mortality audit view (19 deaths)' }
-                  ].map(item => (
+                  {(() => {
+                    const vitalMap = new Map();
+                    [...hfCohort, ...stemiCohort, ...nstemiCohort].forEach((rec) => {
+                      const key = String(rec.regPatientId || rec.reg_patient_id || rec.uhid || rec.mrNo || '');
+                      if (!key) return;
+                      const prev = vitalMap.get(key) || false;
+                      vitalMap.set(key, prev || isRegistryDeceased(rec));
+                    });
+                    const totalUnfilteredPts = (!isFilterActive && backendMetrics?.patientVitalSummary?.totalActivePatients) ? backendMetrics.patientVitalSummary.totalActivePatients : vitalMap.size;
+                    const deadUnfilteredPts = (!isFilterActive && backendMetrics?.patientVitalSummary?.deceasedCount != null) ? backendMetrics.patientVitalSummary.deceasedCount : Array.from(vitalMap.values()).filter(Boolean).length;
+                    const aliveUnfilteredPts = Math.max(0, totalUnfilteredPts - deadUnfilteredPts);
+                    return [
+                      { label: 'All Records', desc: `All patients, including deaths (${totalUnfilteredPts} total)` },
+                      { label: 'Exclude Death Records', desc: `Living patients only (${aliveUnfilteredPts} survivors)` },
+                      { label: 'Deceased Only', desc: `Mortality audit view (${deadUnfilteredPts} deaths)` }
+                    ];
+                  })().map(item => (
                     <button
                       key={item.label}
                       onClick={() => {
@@ -2106,60 +2480,60 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-3">
               {/* Card 1: Total Records */}
-              <div className="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-2xs flex flex-col justify-between min-h-[155px]">
+              <div className="bg-[#FCFCFD] border border-slate-300/80 ring-1 ring-slate-200/70 rounded-2xl shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08),0_1px_3px_rgba(15,23,42,0.04)] hover:border-slate-400/80 hover:shadow-[0_8px_20px_-6px_rgba(15,23,42,0.12)] transition-all duration-200 p-3.5 shadow-2xs flex flex-col justify-between min-h-[155px]">
                 <div>
                   <div className="flex items-center justify-between gap-1">
-                    <span className="text-[10px] font-bold tracking-tight text-slate-400 uppercase" title="Total Records">TOTAL RECORDS</span>
+                    <span className="text-[10px] font-bold tracking-tight text-slate-600 uppercase" title="Total Records">TOTAL RECORDS</span>
                     <BasisBadge type="H" compact />
                   </div>
                   <div className="text-2xl xl:text-3xl font-extrabold text-slate-900 mt-1">{displayTotalRecords}</div>
                 </div>
-                <div className="text-[11px] text-slate-600 font-medium mt-2 pt-2 border-t border-slate-100 space-y-1 leading-snug">
+                <div className="text-[11px] text-slate-600 font-medium mt-2 pt-2 border-t border-slate-200/80 space-y-1 leading-snug">
                   <div className="flex justify-between items-center">
-                    <span className="text-slate-400 font-normal">HF</span>
+                    <span className="text-slate-500 font-normal">HF</span>
                     <span className="font-bold text-slate-800">{displayHfRecords}</span>
                   </div>
                   <div className="flex justify-between items-center">
-                    <span className="text-slate-400 font-normal">STEMI</span>
+                    <span className="text-slate-500 font-normal">STEMI</span>
                     <span className="font-bold text-slate-800">{displayStemiRecords}</span>
                   </div>
                   <div className="flex justify-between items-center">
-                    <span className="text-slate-400 font-normal">NSTEMI</span>
+                    <span className="text-slate-500 font-normal">NSTEMI</span>
                     <span className="font-bold text-slate-800">{displayNstemiRecords}</span>
                   </div>
                 </div>
               </div>
 
               {/* Card 2: Total Mortality (All-Cause: Hospital + Home) */}
-              <div className="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-2xs flex flex-col justify-between min-h-[155px]">
+              <div className="bg-[#FCFCFD] border border-slate-300/80 ring-1 ring-slate-200/70 rounded-2xl shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08),0_1px_3px_rgba(15,23,42,0.04)] hover:border-slate-400/80 hover:shadow-[0_8px_20px_-6px_rgba(15,23,42,0.12)] transition-all duration-200 p-3.5 shadow-2xs flex flex-col justify-between min-h-[155px]">
                 <div>
                   <div className="flex items-center justify-between gap-1">
-                    <span className="text-[10px] font-bold tracking-tight text-slate-400 uppercase" title="Total Mortality">TOTAL MORTALITY</span>
-                    <BasisBadge type="C" compact />
+                    <span className="text-[10px] font-bold tracking-tight text-slate-600 uppercase" title="Total Mortality (Record Basis)">TOTAL MORTALITY</span>
+                    <BasisBadge type="R" compact />
                   </div>
                   <div className="text-2xl xl:text-3xl font-extrabold text-slate-900 mt-1 flex items-baseline gap-1.5">
                     <span>{displayOverallMortality}%</span>
-                    <span className="text-[10px] font-semibold text-slate-400">({displayTotalDeaths} deaths)</span>
+                    <span className="text-[10px] font-semibold text-slate-500">({displayTotalDeaths} deaths)</span>
                   </div>
                 </div>
-                <div className="text-[11px] text-slate-600 font-medium mt-2 pt-2 border-t border-slate-100 space-y-1 leading-snug">
+                <div className="text-[11px] text-slate-600 font-medium mt-2 pt-2 border-t border-slate-200/80 space-y-1 leading-snug">
                   <div className="flex justify-between items-center">
-                    <span className="text-slate-400 font-normal">HF</span>
+                    <span className="text-slate-500 font-normal">HF</span>
                     <span className="font-bold text-slate-800">{displayHfMortality}%</span>
                   </div>
                   <div className="flex justify-between items-center">
-                    <span className="text-slate-400 font-normal">STEMI</span>
+                    <span className="text-slate-500 font-normal">STEMI</span>
                     <span className="font-bold text-slate-800">{displayStemiMortality}%</span>
                   </div>
                   <div className="flex justify-between items-center">
-                    <span className="text-slate-400 font-normal">NSTEMI</span>
+                    <span className="text-slate-500 font-normal">NSTEMI</span>
                     <span className="font-bold text-slate-800">{displayNstemiMortality}%</span>
                   </div>
                 </div>
               </div>
 
               {/* Card 3: In-Hospital Mortality (Strictly In-Hospital Deaths) */}
-              <div className="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-2xs flex flex-col justify-between min-h-[155px]">
+              <div className="bg-[#FCFCFD] border border-slate-300/80 ring-1 ring-slate-200/70 rounded-2xl shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08),0_1px_3px_rgba(15,23,42,0.04)] hover:border-slate-400/80 hover:shadow-[0_8px_20px_-6px_rgba(15,23,42,0.12)] transition-all duration-200 p-3.5 shadow-2xs flex flex-col justify-between min-h-[155px]">
                 <div>
                   <div className="flex items-center justify-between gap-1">
                     <span className="text-[10px] font-bold tracking-tight text-rose-600 uppercase" title="In-Hospital Mortality">IN-HOSPITAL MORTALITY</span>
@@ -2170,55 +2544,55 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                     <span className="text-[10px] font-semibold text-rose-400">({displayTotalInHospDeaths} in-hosp)</span>
                   </div>
                 </div>
-                <div className="text-[11px] text-slate-600 font-medium mt-2 pt-2 border-t border-slate-100 space-y-1 leading-snug">
+                <div className="text-[11px] text-slate-600 font-medium mt-2 pt-2 border-t border-slate-200/80 space-y-1 leading-snug">
                   <div className="flex justify-between items-center">
-                    <span className="text-slate-400 font-normal">HF</span>
+                    <span className="text-slate-500 font-normal">HF</span>
                     <span className="font-bold text-slate-800">{displayHfInHospMortality}%</span>
                   </div>
                   <div className="flex justify-between items-center">
-                    <span className="text-slate-400 font-normal">STEMI</span>
+                    <span className="text-slate-500 font-normal">STEMI</span>
                     <span className="font-bold text-slate-800">{displayStemiInHospMortality}%</span>
                   </div>
                   <div className="flex justify-between items-center">
-                    <span className="text-slate-400 font-normal">NSTEMI</span>
+                    <span className="text-slate-500 font-normal">NSTEMI</span>
                     <span className="font-bold text-slate-800">{displayNstemiInHospMortality}%</span>
                   </div>
                 </div>
               </div>
 
               {/* Card 4: 30-Day Readmission Rate */}
-              <div className="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-2xs flex flex-col justify-between min-h-[155px]">
+              <div className="bg-[#FCFCFD] border border-slate-300/80 ring-1 ring-slate-200/70 rounded-2xl shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08),0_1px_3px_rgba(15,23,42,0.04)] hover:border-slate-400/80 hover:shadow-[0_8px_20px_-6px_rgba(15,23,42,0.12)] transition-all duration-200 p-3.5 shadow-2xs flex flex-col justify-between min-h-[155px]">
                 <div>
                   <div className="flex items-center justify-between gap-1">
-                    <span className="text-[10px] font-bold tracking-tight text-slate-400 uppercase" title="Readmission Rate">READMISSION RATE</span>
+                    <span className="text-[10px] font-bold tracking-tight text-slate-600 uppercase" title="Readmission Rate">READMISSION RATE</span>
                     <BasisBadge type="H" compact />
                   </div>
                   <div className="text-2xl xl:text-3xl font-extrabold text-slate-900 mt-1 flex items-baseline gap-1.5">
                     <span>{displayOverallReadmissionRate}%</span>
-                    <span className="text-[10px] font-semibold text-slate-400">({displayTotalReadmissions} readm)</span>
+                    <span className="text-[10px] font-semibold text-slate-500">({displayTotalReadmissions} readm)</span>
                   </div>
                 </div>
-                <div className="text-[11px] text-slate-600 font-medium mt-2 pt-2 border-t border-slate-100 space-y-1 leading-snug">
+                <div className="text-[11px] text-slate-600 font-medium mt-2 pt-2 border-t border-slate-200/80 space-y-1 leading-snug">
                   <div className="flex justify-between items-center">
-                    <span className="text-slate-400 font-normal">HF</span>
+                    <span className="text-slate-500 font-normal">HF</span>
                     <span className="font-bold text-slate-800">{displayHfReadmissionRate}%</span>
                   </div>
                   <div className="flex justify-between items-center">
-                    <span className="text-slate-400 font-normal">STEMI</span>
+                    <span className="text-slate-500 font-normal">STEMI</span>
                     <span className="font-bold text-slate-800">{displayStemiReadmissionRate}%</span>
                   </div>
                   <div className="flex justify-between items-center">
-                    <span className="text-slate-400 font-normal">NSTEMI</span>
+                    <span className="text-slate-500 font-normal">NSTEMI</span>
                     <span className="font-bold text-slate-800">{displayNstemiReadmissionRate}%</span>
                   </div>
                 </div>
               </div>
 
               {/* Card 5: Reperfusion Timeliness Met (Combined STEMI + NSTEMI) */}
-              <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-3.5 shadow-2xs flex flex-col justify-between min-h-[155px]">
+              <div className="bg-amber-50/70 border border-amber-300/75 ring-1 ring-amber-200/60 rounded-2xl shadow-[0_4px_14px_-4px_rgba(217,119,6,0.10),0_1px_3px_rgba(15,23,42,0.04)] hover:border-amber-400/80 hover:shadow-[0_8px_20px_-6px_rgba(217,119,6,0.15)] transition-all duration-200 p-3.5 shadow-2xs flex flex-col justify-between min-h-[155px]">
                 <div>
                   <div className="flex items-center justify-between gap-1">
-                    <span className="text-[10px] font-bold tracking-tight text-amber-800 uppercase" title="Door-to-Balloon Met">DOOR-TO-BALLOON MET</span>
+                    <span className="text-[10px] font-bold tracking-tight text-amber-800 uppercase" title="Reperfusion Timeliness Met (STEMI D2B ≤90m + NSTEMI Cath <24h)">REPERFUSION TIMELINESS MET</span>
                     <BasisBadge type="H" compact />
                   </div>
                   <div className="text-2xl xl:text-3xl font-extrabold text-slate-900 mt-1">{displayTimelinessRate}%</div>
@@ -2240,7 +2614,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
               </div>
 
               {/* Card 6: HF GDMT Adherence */}
-              <div className="bg-teal-50/70 border border-teal-200 rounded-2xl p-3.5 shadow-2xs flex flex-col justify-between min-h-[155px]">
+              <div className="bg-teal-50/70 border border-teal-300/75 ring-1 ring-teal-200/60 rounded-2xl shadow-[0_4px_14px_-4px_rgba(13,148,136,0.10),0_1px_3px_rgba(15,23,42,0.04)] hover:border-teal-400/80 hover:shadow-[0_8px_20px_-6px_rgba(13,148,136,0.15)] transition-all duration-200 p-3.5 shadow-2xs flex flex-col justify-between min-h-[155px]">
                 <div>
                   <div className="flex items-center justify-between gap-1">
                     <span className="text-[10px] font-bold tracking-tight text-teal-800 uppercase" title="HF GDMT Adherence">HF GDMT ADHERENCE</span>
@@ -2265,7 +2639,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
               </div>
 
               {/* Card 7: Average Length of Stay (Combined STEMI + NSTEMI) */}
-              <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-3.5 shadow-2xs flex flex-col justify-between min-h-[155px]">
+              <div className="bg-amber-50/70 border border-amber-300/75 ring-1 ring-amber-200/60 rounded-2xl shadow-[0_4px_14px_-4px_rgba(217,119,6,0.10),0_1px_3px_rgba(15,23,42,0.04)] hover:border-amber-400/80 hover:shadow-[0_8px_20px_-6px_rgba(217,119,6,0.15)] transition-all duration-200 p-3.5 shadow-2xs flex flex-col justify-between min-h-[155px]">
                 <div>
                   <div className="flex items-center justify-between gap-1">
                     <span className="text-[10px] font-bold tracking-tight text-amber-800 uppercase" title="Average Length of Stay">AVG LENGTH OF STAY</span>
@@ -2298,22 +2672,22 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
             <h2 className="text-sm font-bold text-slate-900 mb-3 tracking-tight">2. Patient Demographics & Baseline Profile</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               {/* Card 1: Age Distribution by Registry */}
-              <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
+              <div className="bg-[#FCFCFD] border border-slate-300/80 ring-1 ring-slate-200/70 rounded-2xl shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08),0_1px_3px_rgba(15,23,42,0.04)] hover:border-slate-400/80 hover:shadow-[0_8px_20px_-6px_rgba(15,23,42,0.12)] transition-all duration-200 p-5 shadow-2xs flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-1">
-                    <span className="text-[11px] font-bold text-slate-700 uppercase">AGE DISTRIBUTION BY REGISTRY</span>
+                    <span className="text-[11px] font-bold text-slate-800 uppercase">AGE DISTRIBUTION BY REGISTRY</span>
                     <div className="flex items-center gap-1.5">
                       <BasisBadge type="C" />
-                      <span className="text-[10px] font-bold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-md">
+                      <span className="text-[10px] font-bold text-blue-700 bg-white border border-slate-200 px-2 py-0.5 rounded-md">
                         HF: {hfUniqueCount} · STEMI: {stemiUniqueCount} · NSTEMI: {nstemiUniqueCount} Pts
                       </span>
                     </div>
                   </div>
-                  <p className="text-[10px] text-slate-400 mb-2">
+                  <p className="text-[10px] text-slate-500 mb-2">
                     &lt;50 · 50-60 · 61-70 · &gt;70 (%) across unique patients in each cohort ({overallUniquePatients} unique individuals)
                   </p>
 
-                  <div className="h-52 w-full">
+                  <div className="h-52 w-full bg-white rounded-xl p-2 border border-slate-200/90 shadow-[inset_0_1px_2px_rgba(15,23,42,0.03)]">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={ageDistributionData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                         <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
@@ -2322,11 +2696,10 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                         <Tooltip
                           formatter={(val, name, item) => {
                             const count = item?.payload?.[name + '_count'];
-                            const regStr = String(item?.payload?.registry || '').toLowerCase();
-                            const isHf = regStr.includes('heart') || regStr === 'hf';
-                            const isNstemi = regStr.includes('nstemi');
-                            const denom = item?.payload?.totalPatients || (isHf ? hfUniqueCount : (isNstemi ? nstemiUniqueCount : stemiUniqueCount));
-                            return count !== undefined && denom
+                            const denom = name === 'HF'
+                              ? hfUniqueCount
+                              : (name === 'NSTEMI' ? nstemiUniqueCount : stemiUniqueCount);
+                            return count !== undefined && denom > 0
                               ? [`${val}% (${count} of ${denom} pts)`, `${name} Patients`]
                               : [`${val}%`, `${name} Patients`];
                           }}
@@ -2343,22 +2716,22 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
               </div>
 
               {/* Card 2: Gender Distribution by Registry */}
-              <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
+              <div className="bg-[#FCFCFD] border border-slate-300/80 ring-1 ring-slate-200/70 rounded-2xl shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08),0_1px_3px_rgba(15,23,42,0.04)] hover:border-slate-400/80 hover:shadow-[0_8px_20px_-6px_rgba(15,23,42,0.12)] transition-all duration-200 p-5 shadow-2xs flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-1">
-                    <span className="text-[11px] font-bold text-slate-700 uppercase">GENDER DISTRIBUTION BY REGISTRY</span>
+                    <span className="text-[11px] font-bold text-slate-800 uppercase">GENDER DISTRIBUTION BY REGISTRY</span>
                     <div className="flex items-center gap-1.5">
                       <BasisBadge type="C" />
-                      <span className="text-[10px] font-bold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-md">
+                      <span className="text-[10px] font-bold text-blue-700 bg-white border border-slate-200 px-2 py-0.5 rounded-md">
                         HF: {hfUniqueCount} · STEMI: {stemiUniqueCount} · NSTEMI: {nstemiUniqueCount} Pts
                       </span>
                     </div>
                   </div>
-                  <p className="text-[10px] text-slate-400 mb-2">
+                  <p className="text-[10px] text-slate-500 mb-2">
                     Male (Blue) vs Female (Pink) % across unique patients in each cohort
                   </p>
 
-                  <div className="h-52 w-full">
+                  <div className="h-52 w-full bg-white rounded-xl p-2 border border-slate-200/90 shadow-[inset_0_1px_2px_rgba(15,23,42,0.03)]">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={genderDistributionData} margin={{ top: 15, right: 15, left: -15, bottom: 5 }}>
                         <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
@@ -2375,7 +2748,15 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                           }}
                         />
                         <YAxis stroke="#94a3b8" fontSize={9} domain={[0, 105]} ticks={[0, 25, 50, 75, 100]} tickFormatter={(v) => `${v}%`} />
-                        <Tooltip formatter={(val) => `${val}%`} />
+                        <Tooltip
+                          formatter={(val, name, item) => {
+                            const count = item?.payload?.[name + '_count'];
+                            const tot = item?.payload?.[name + '_total'] ?? item?.payload?.totalPatients;
+                            return count !== undefined && tot
+                              ? [`${val}% (${count} of ${tot} pts)`, name]
+                              : [`${val}%`, name];
+                          }}
+                        />
                         <Legend wrapperStyle={{ fontSize: '10px' }} />
                         <Bar dataKey="Male" fill="#2563eb" radius={[3, 3, 0, 0]}>
                           <LabelList dataKey="Male" position="top" formatter={(v) => `${v}%`} fontSize={9} fill="#1d4ed8" fontWeight={700} />
@@ -2391,28 +2772,28 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
               </div>
 
               {/* Card 3: Patient Multimorbidity (Cross-Registry Overlap) - 4 Categories Bar Chart */}
-              <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
+              <div className="bg-[#FCFCFD] border border-slate-300/80 ring-1 ring-slate-200/70 rounded-2xl shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08),0_1px_3px_rgba(15,23,42,0.04)] hover:border-slate-400/80 hover:shadow-[0_8px_20px_-6px_rgba(15,23,42,0.12)] transition-all duration-200 p-5 shadow-2xs flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-1">
-                    <span className="text-[11px] font-bold tracking-wider text-slate-700 uppercase">CROSS-REGISTRY PATIENT OVERLAP</span>
+                    <span className="text-[11px] font-bold tracking-wider text-slate-800 uppercase">CROSS-REGISTRY PATIENT OVERLAP</span>
                     <div className="flex items-center gap-1.5">
                       <BasisBadge type="C" />
                       <span className="text-[9.5px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">4 Categories</span>
-                      <span className="text-[10px] font-bold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-md">
+                      <span className="text-[10px] font-bold text-blue-700 bg-white border border-slate-200 px-2 py-0.5 rounded-md">
                         Total: {overallUniquePatients} Unique Patients
                       </span>
                     </div>
                   </div>
-                  <p className="text-[10px] text-slate-400 mb-2">
+                  <p className="text-[10px] text-slate-500 mb-2">
                     Multimorbidity overlap across all {overallUniquePatients} unique hospital patients (HF: {hfUniqueCount} · STEMI: {stemiUniqueCount} · NSTEMI: {nstemiUniqueCount})
                   </p>
 
-                  <div className="h-52 w-full">
+                  <div className="h-52 w-full bg-white rounded-xl p-2 border border-slate-200/90 shadow-[inset_0_1px_2px_rgba(15,23,42,0.03)]">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={crossRegistryOverlapData} margin={{ top: 20, right: 15, left: -15, bottom: 5 }}>
                         <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
                         <XAxis dataKey="name" stroke="#94a3b8" fontSize={10} interval={0} />
-                        <YAxis stroke="#94a3b8" fontSize={10} domain={[0, 20]} allowDecimals={false} />
+                        <YAxis stroke="#94a3b8" fontSize={10} allowDecimals={false} />
                         <Tooltip
                           formatter={(val) => [`${val} Patients`, 'Patient Count']}
                           contentStyle={{ backgroundColor: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0', fontSize: '12px' }}
@@ -2440,7 +2821,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
               </div>
 
               {/* Card 4: ACS Presentation Profile (STEMI vs NSTEMI) */}
-              <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
+              <div className="bg-amber-50/70 border border-amber-300/75 ring-1 ring-amber-200/60 rounded-2xl shadow-[0_4px_14px_-4px_rgba(217,119,6,0.10),0_1px_3px_rgba(15,23,42,0.04)] hover:border-amber-400/80 hover:shadow-[0_8px_20px_-6px_rgba(217,119,6,0.15)] transition-all duration-200 p-5 shadow-2xs flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-1">
                     <span className="text-[11px] font-bold text-amber-900 uppercase">ACS PRESENTATION PROFILE</span>
@@ -2461,7 +2842,15 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                         <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
                         <XAxis dataKey="presentation" stroke="#94a3b8" fontSize={9.5} interval={0} height={26} />
                         <YAxis stroke="#94a3b8" fontSize={9} domain={[0, 105]} ticks={[0, 25, 50, 75, 100]} tickFormatter={(v) => `${v}%`} />
-                        <Tooltip formatter={(val) => `${val}%`} />
+                        <Tooltip
+                          formatter={(val, name, item) => {
+                            const count = item?.payload?.[name + '_count'];
+                            const tot = item?.payload?.[name + '_total'] ?? item?.payload?.totalPatients;
+                            return count !== undefined && tot
+                              ? [`${val}% (${count} of ${tot} pts)`, name]
+                              : [`${val}%`, name];
+                          }}
+                        />
                         <Legend wrapperStyle={{ fontSize: '10px' }} />
                         <Bar dataKey="STEMI" fill="#d97706" radius={[3, 3, 0, 0]}>
                           <LabelList dataKey="STEMI" position="top" formatter={(v) => `${v}%`} fontSize={9} fill="#b45309" fontWeight={700} />
@@ -2507,7 +2896,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                     </div>
                     <div className="flex justify-between py-0.5">
                       <span className="text-slate-600">Mean age</span>
-                      <span className="font-bold text-slate-900">{hfAnalytics.kpi?.meanAge ? `${Math.round(hfAnalytics.kpi.meanAge)} yrs` : '51 yrs'}</span>
+                      <span className="font-bold text-slate-900">{filteredHfCohort.length > 0 && hfAnalytics.kpi?.meanAge ? `${Math.round(hfAnalytics.kpi.meanAge)} yrs` : '—'}</span>
                     </div>
                     <div className="flex justify-between py-0.5">
                       <span className="text-slate-600">Male / Female</span>
@@ -2531,7 +2920,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                     </div>
                     <div className="flex justify-between py-0.5">
                       <span className="text-slate-600">Deaths within 30 d</span>
-                      <span className="font-bold text-slate-900">{filteredHfCohort.length > 0 ? `${hfAnalytics.kpi?.thirtyDayMortalityRate ?? 0}%` : '—'}</span>
+                      <span className="font-bold text-slate-900">{filteredHfCohort.length > 0 ? `${hfAnalytics.kpi?.deathsWithin30DaysPercent ?? hfAnalytics.kpi?.thirtyDayMortalityRate ?? 0}%` : '—'}</span>
                     </div>
                   </div>
 
@@ -2630,17 +3019,17 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
               </div>
 
               {/* Card 3: NSTEMI */}
-              <div className="bg-amber-50/60 border-t-4 border-t-purple-600 border border-amber-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
+              <div className="bg-purple-50/60 border-t-4 border-t-purple-600 border border-purple-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
                 <div className="space-y-3.5 flex-1 flex flex-col">
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="font-extrabold text-base text-slate-900">NSTEMI</h3>
-                    <span className="text-[10.5px] font-bold text-amber-800 bg-white/85 border border-amber-200 px-2 py-0.5 rounded-md">
+                    <span className="text-[10.5px] font-bold text-purple-800 bg-white/85 border border-purple-200 px-2 py-0.5 rounded-md">
                       {displayNstemiRecords} recs · {nstemiUniqueCount} pts
                     </span>
                   </div>
 
                   {/* Container 1: CURRENT */}
-                  <div className="bg-white/85 border border-amber-200/80 rounded-xl p-3.5 space-y-1.5 text-xs">
+                  <div className="bg-white/85 border border-purple-200/80 rounded-xl p-3.5 space-y-1.5 text-xs">
                     <div className="flex items-center justify-between pb-1.5 mb-1 border-b border-sky-200/60">
                       <span className="text-[10px] font-extrabold tracking-wider uppercase text-sky-800">Unique Patients</span>
                       <BasisBadge type="C" />
@@ -2706,7 +3095,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
             <h2 className="text-sm font-bold text-slate-900 mb-3 tracking-tight">4. Quality vs target, outcomes and comorbidity</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
               {/* Panel 1: Quality vs Target (Redundant D2B removed, kept benchmarks) */}
-              <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-5 shadow-2xs space-y-4 flex flex-col justify-between">
+              <div className="bg-amber-50/70 border border-amber-300/75 ring-1 ring-amber-200/60 rounded-2xl shadow-[0_4px_14px_-4px_rgba(217,119,6,0.10),0_1px_3px_rgba(15,23,42,0.04)] hover:border-amber-400/80 hover:shadow-[0_8px_20px_-6px_rgba(217,119,6,0.15)] transition-all duration-200 p-5 shadow-2xs space-y-4 flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-bold tracking-wider text-amber-900 uppercase">QUALITY VS TARGET</span>
@@ -2752,7 +3141,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
 
 
               {/* Panel 3: Outcomes and Safety */}
-              <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
+              <div className="bg-amber-50/70 border border-amber-300/75 ring-1 ring-amber-200/60 rounded-2xl shadow-[0_4px_14px_-4px_rgba(217,119,6,0.10),0_1px_3px_rgba(15,23,42,0.04)] hover:border-amber-400/80 hover:shadow-[0_8px_20px_-6px_rgba(217,119,6,0.15)] transition-all duration-200 p-5 shadow-2xs flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-bold tracking-wider text-amber-900 uppercase">OUTCOMES AND SAFETY</span>
@@ -2795,55 +3184,58 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
               </div>
 
               {/* Panel 4: Follow-up Completion (Scheduled vs Done) */}
-              <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
-                <div>
-                  <div className="flex items-center justify-between gap-2 mb-1">
-                    <span className="text-[11px] font-bold tracking-wider text-slate-400 uppercase">FOLLOW-UP COMPLETION (SCHEDULED VS DONE)</span>
-                    <div className="flex items-center gap-1.5">
-                      <BasisBadge type="H" />
-                      <span className="text-[10px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md" title="Total scheduled visits across multi-interval protocols">
-                        {isFilterActive ? `${overallUniquePatients * 3} Visits / ${overallUniquePatients} Pts` : '274 Visits / 246 Pts'}
-                      </span>
+              {(() => {
+                const fu = (!isFilterActive && backendMetrics?.followUpSummary) ? backendMetrics.followUpSummary : null;
+                const totalTasks = fu?.totalTasks ?? 0;
+                const completedTasks = fu?.completedTasks ?? 0;
+                const milestones = (fu?.milestones || []).slice(0, 4);
+                const barColors = ['bg-emerald-600 text-emerald-700', 'bg-blue-600 text-blue-700', 'bg-purple-600 text-purple-700', 'bg-teal-600 text-teal-700'];
+                return (
+                  <div className="bg-[#FCFCFD] border border-slate-300/80 ring-1 ring-slate-200/70 rounded-2xl shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08),0_1px_3px_rgba(15,23,42,0.04)] hover:border-slate-400/80 hover:shadow-[0_8px_20px_-6px_rgba(15,23,42,0.12)] transition-all duration-200 p-5 shadow-2xs flex flex-col justify-between">
+                    <div>
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <span className="text-[11px] font-bold tracking-wider text-slate-800 uppercase">FOLLOW-UP COMPLETION (SCHEDULED VS DONE)</span>
+                        <div className="flex items-center gap-1.5">
+                          <BasisBadge type="H" />
+                          <span className="text-[10px] font-bold text-slate-600 bg-white border border-slate-200 px-2 py-0.5 rounded-md" title="Live scheduled follow-up tasks vs completed logs">
+                            {fu ? `${completedTasks}/${totalTasks} Tasks · ${overallUniquePatients} Pts` : `${overallUniquePatients} Filtered Pts`}
+                          </span>
+                        </div>
+                      </div>
+                      <p className="text-[10px] text-slate-400 mb-2">
+                        {fu
+                          ? `* Live SQL count: ${totalTasks} scheduled outreach task(s), ${completedTasks} completed (${fu.complianceRate ?? 0}% overall compliance)`
+                          : '* Global follow-up task milestone rates reflect full-cohort outreach tasks (clear filters to view global task completion)'}
+                      </p>
+
+                      {milestones.length > 0 ? (
+                        <div className="space-y-3 mt-3 text-xs">
+                          {milestones.map((m, idx) => {
+                            const [barBg, labelText] = barColors[idx % barColors.length].split(' ');
+                            const pct = Number(m.completionRate || 0);
+                            return (
+                              <div key={m.milestone}>
+                                <div className="flex justify-between text-slate-600 text-[11px] mb-1">
+                                  <span>{m.milestone}</span>
+                                  <span className={`font-bold ${labelText}`}>{pct}% ({m.completed}/{m.total})</span>
+                                </div>
+                                <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
+                                  <div className={`${barBg} h-2 rounded-full`} style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}></div>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div className="mt-4 py-6 text-center text-xs text-slate-400 bg-slate-50 rounded-xl border border-slate-100">
+                          {fu ? 'No follow-up tasks scheduled yet.' : 'Clear filters to inspect global scheduled follow-up task progress.'}
+                        </div>
+                      )}
                     </div>
+                    <p className="text-[10px] text-slate-400 mt-2">Post-discharge longitudinal registry adherence</p>
                   </div>
-                  <p className="text-[10px] text-slate-400 mb-2">
-                    * {isFilterActive ? `${overallUniquePatients * 3} scheduled protocol appointments across ${overallUniquePatients} cohort patients` : '274 total scheduled appointments across 246 patient records (multi-interval 1M, 6M & 12M protocol)'}
-                  </p>
-
-                  <div className="space-y-3 mt-3 text-xs">
-                    <div>
-                      <div className="flex justify-between text-slate-600 text-[11px] mb-1">
-                        <span>1st Follow-up (1-Month)</span>
-                        <span className="font-bold text-emerald-700">88% (241/274)</span>
-                      </div>
-                      <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
-                        <div className="bg-emerald-600 h-2 rounded-full" style={{ width: '88%' }}></div>
-                      </div>
-                    </div>
-
-                    <div>
-                      <div className="flex justify-between text-slate-600 text-[11px] mb-1">
-                        <span>2nd Follow-up (6-Month)</span>
-                        <span className="font-bold text-blue-700">72% (197/274)</span>
-                      </div>
-                      <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
-                        <div className="bg-blue-600 h-2 rounded-full" style={{ width: '72%' }}></div>
-                      </div>
-                    </div>
-
-                    <div>
-                      <div className="flex justify-between text-slate-600 text-[11px] mb-1">
-                        <span>3rd Follow-up (12-Month)</span>
-                        <span className="font-bold text-purple-700">58% (159/274)</span>
-                      </div>
-                      <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
-                        <div className="bg-purple-600 h-2 rounded-full" style={{ width: '58%' }}></div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-                <p className="text-[10px] text-slate-400 mt-2">Post-discharge longitudinal registry adherence</p>
-              </div>
+                );
+              })()}
             </div>
           </div>
 
@@ -2852,7 +3244,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
          ========================================================================= */}
           <div>
             <h2 className="text-sm font-bold text-slate-900 mb-3 tracking-tight">5. Standardized Risk Score Stratification (TIMI)</h2>
-            <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-5 shadow-2xs">
+            <div className="bg-amber-50/70 border border-amber-300/75 ring-1 ring-amber-200/60 rounded-2xl shadow-[0_4px_14px_-4px_rgba(217,119,6,0.10),0_1px_3px_rgba(15,23,42,0.04)] hover:border-amber-400/80 hover:shadow-[0_8px_20px_-6px_rgba(217,119,6,0.15)] transition-all duration-200 p-5 shadow-2xs">
               <div className="flex items-center justify-between gap-2 mb-1">
                 <span className="text-[11px] font-bold tracking-wider text-amber-900 uppercase">RISK SCORE DISTRIBUTION (TIMI)</span>
                 <div className="flex items-center gap-1.5">
@@ -2874,23 +3266,23 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                     </div>
 
                     <div className="w-full bg-slate-200 rounded-full h-3.5 overflow-hidden flex shadow-inner my-2">
-                      <div className="bg-emerald-500 h-3.5" style={{ width: `${timiRiskDistribution.nstemi.lowPct}%` }} title={`Low Risk (0-4): ${timiRiskDistribution.nstemi.lowPct}%`}></div>
-                      <div className="bg-amber-500 h-3.5" style={{ width: `${timiRiskDistribution.nstemi.medPct}%` }} title={`Medium Risk (5-10): ${timiRiskDistribution.nstemi.medPct}%`}></div>
-                      <div className="bg-rose-600 h-3.5" style={{ width: `${timiRiskDistribution.nstemi.highPct}%` }} title={`High Risk (11-21): ${timiRiskDistribution.nstemi.highPct}%`}></div>
+                      <div className="bg-emerald-500 h-3.5" style={{ width: `${timiRiskDistribution.nstemi.lowPct}%` }} title={`Low Risk (0-5): ${timiRiskDistribution.nstemi.lowPct}%`}></div>
+                      <div className="bg-amber-500 h-3.5" style={{ width: `${timiRiskDistribution.nstemi.medPct}%` }} title={`Medium Risk (6-11): ${timiRiskDistribution.nstemi.medPct}%`}></div>
+                      <div className="bg-rose-600 h-3.5" style={{ width: `${timiRiskDistribution.nstemi.highPct}%` }} title={`High Risk (12-21): ${timiRiskDistribution.nstemi.highPct}%`}></div>
                     </div>
 
                     <div className="flex justify-between items-center text-[11px] mt-2 font-semibold">
                       <span className="text-emerald-700 flex items-center gap-1.5">
                         <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
-                        Low (0–4): {timiRiskDistribution.nstemi.lowPct}%
+                        Low (0–5): {timiRiskDistribution.nstemi.lowPct}%
                       </span>
                       <span className="text-amber-700 flex items-center gap-1.5">
                         <span className="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
-                        Medium (5–10): {timiRiskDistribution.nstemi.medPct}%
+                        Medium (6–11): {timiRiskDistribution.nstemi.medPct}%
                       </span>
                       <span className="text-rose-700 flex items-center gap-1.5">
                         <span className="w-2.5 h-2.5 rounded-full bg-rose-600"></span>
-                        High (11–21): {timiRiskDistribution.nstemi.highPct}%
+                        High (12–21): {timiRiskDistribution.nstemi.highPct}%
                       </span>
                     </div>
                   </div>
@@ -2936,23 +3328,23 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
          ========================================================================= */}
           <div>
             <h2 className="text-sm font-bold text-slate-900 mb-3 tracking-tight">5b. Risk Factors Across All Registries (Common Comparison)</h2>
-            <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs">
+            <div className="bg-[#FCFCFD] border border-slate-300/80 ring-1 ring-slate-200/70 rounded-2xl shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08),0_1px_3px_rgba(15,23,42,0.04)] hover:border-slate-400/80 hover:shadow-[0_8px_20px_-6px_rgba(15,23,42,0.12)] transition-all duration-200 p-5 shadow-2xs">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
-                <span className="text-[11px] font-bold tracking-wider text-slate-700 uppercase">
+                <span className="text-[11px] font-bold tracking-wider text-slate-800 uppercase">
                   CROSS-REGISTRY RISK FACTORS &amp; COMORBIDITY PREVALENCE (%)
                 </span>
                 <div className="flex items-center gap-1.5">
                   <BasisBadge type="C" />
-                  <span className="text-[10px] font-bold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-md">
+                  <span className="text-[10px] font-bold text-blue-700 bg-white border border-slate-200 px-2 py-0.5 rounded-md">
                     HF (N={displayHfRecords}) · STEMI (N={displayStemiRecords}) · NSTEMI (N={displayNstemiRecords})
                   </span>
                 </div>
               </div>
-              <p className="text-[10px] text-slate-400 mb-4">
+              <p className="text-[10px] text-slate-500 mb-4">
                 Unified comparison of shared cardiovascular risk factors across Heart Failure, STEMI, and NSTEMI cohorts
               </p>
 
-              <div className="h-72 w-full">
+              <div className="h-72 w-full bg-white rounded-xl p-2 border border-slate-200/90 shadow-[inset_0_1px_2px_rgba(15,23,42,0.03)]">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={activeCrossRegistryRiskFactors} margin={{ top: 18, right: 20, left: -10, bottom: 20 }} barGap={4} barCategoryGap="22%">
                     <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
@@ -3039,7 +3431,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                         <h4 className="font-extrabold text-base text-slate-900 tracking-tight">
                           {riskFactorsChartData.registry} risk factors: alive vs deceased
                         </h4>
-                        <BasisBadge type="HC" />
+                        <BasisBadge type="HC" recs={riskFactorsChartData.aliveCount + riskFactorsChartData.deceasedCount} />
                       </div>
                       <p className="text-xs text-slate-500 mt-0.5">
                         Sample: {riskFactorsChartData.aliveCount} alive, {riskFactorsChartData.deceasedCount} deceased. {riskFactorsChartData.subtitleDesc}
@@ -3068,11 +3460,11 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                     <div className="flex items-center gap-4 text-xs font-semibold">
                       <div className="flex items-center gap-1.5">
                         <span className="w-3 h-3 rounded-xs bg-[#0f766e]"></span>
-                        <span className="text-slate-700">Alive</span>
+                        <span className="text-slate-700">Alive ({riskFactorsChartData.aliveCount})</span>
                       </div>
                       <div className="flex items-center gap-1.5">
                         <span className="w-3 h-3 rounded-xs bg-[#991b1b]"></span>
-                        <span className="text-slate-700">Deceased</span>
+                        <span className="text-slate-700">Deceased ({riskFactorsChartData.deceasedCount})</span>
                       </div>
                     </div>
                     <span className="text-[10.5px] text-slate-400 font-medium">
@@ -3116,10 +3508,11 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                             tickFormatter={(v) => `${v}%`}
                           />
                           <Tooltip
-                            formatter={(value, name, entry) => [
-                              `${value}% (${name === 'Alive' ? entry.payload.aliveN : entry.payload.deadN} patients)`,
-                              name
-                            ]}
+                            formatter={(value, name, entry) => {
+                              const count = name === 'Alive' ? entry.payload.aliveN : entry.payload.deadN;
+                              const total = name === 'Alive' ? riskFactorsChartData.aliveCount : riskFactorsChartData.deceasedCount;
+                              return [`${count} out of ${total} patients (${value}%)`, name];
+                            }}
                             contentStyle={{ backgroundColor: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0', fontSize: '12px' }}
                           />
                           <Bar dataKey="Alive" fill="#0f766e" radius={[4, 4, 0, 0]}>
@@ -3155,20 +3548,20 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                 {/* Part B: Granular Medication Regimens & Procedural TIMI Flow */}
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-stretch">
                   {/* Card 1: HF: GDMT Drug Use (%) */}
-                  <div className="bg-teal-50/70 border border-teal-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
+                  <div className="bg-teal-50/70 border border-teal-300/75 ring-1 ring-teal-200/60 rounded-2xl shadow-[0_4px_14px_-4px_rgba(13,148,136,0.10),0_1px_3px_rgba(15,23,42,0.04)] hover:border-teal-400/80 hover:shadow-[0_8px_20px_-6px_rgba(13,148,136,0.15)] transition-all duration-200 p-5 shadow-2xs flex flex-col justify-between">
                     <div>
                       <div className="flex items-center justify-between gap-2 mb-1">
                         <span className="text-[11px] font-bold tracking-wider text-teal-900 uppercase">HF: GDMT DRUG USE (%)</span>
-                        <BasisBadge type="C" />
+                        <BasisBadge type="C" recs={displayHfRecords} />
                       </div>
                       <p className="text-[10px] text-slate-500 mb-3">Active HF therapy ({hfUniqueCount} pts · {displayHfRecords} records)</p>
                       <div className="space-y-2.5 text-xs">
                         {[
                           { label: 'Beta blocker', pct: hfBetaBlockerPct },
+                          { label: 'RAASi (ACEi / ARB / ARNI)', pct: hfRaasiPct },
                           { label: 'MRA', pct: hfMraPct },
-                          { label: 'ACE inhibitor', pct: hfAcePct },
-                          { label: 'ARB', pct: hfArbPct },
-                          { label: 'ARNI · SGLT2i', pct: null, summary: `${hfArniPct}% · ${hfSglt2Pct}%` }
+                          { label: 'SGLT2 inhibitor', pct: hfSglt2Pct },
+                          { label: 'ACEi · ARB · ARNI', pct: null, summary: `${hfAcePct}% · ${hfArbPct}% · ${hfArniPct}%` }
                         ].map((item, idx) => (
                           item.pct !== null ? (
                             <div key={idx}>
@@ -3193,11 +3586,11 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                   </div>
 
                   {/* Card 2: NSTEMI Discharge Medicines */}
-                  <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
+                  <div className="bg-amber-50/70 border border-amber-300/75 ring-1 ring-amber-200/60 rounded-2xl shadow-[0_4px_14px_-4px_rgba(217,119,6,0.10),0_1px_3px_rgba(15,23,42,0.04)] hover:border-amber-400/80 hover:shadow-[0_8px_20px_-6px_rgba(217,119,6,0.15)] transition-all duration-200 p-5 shadow-2xs flex flex-col justify-between">
                     <div>
                       <div className="flex items-center justify-between gap-2 mb-1">
                         <span className="text-[11px] font-bold tracking-wider text-amber-900 uppercase">NSTEMI DISCHARGE MEDICINES (%)</span>
-                        <BasisBadge type="H" />
+                        <BasisBadge type="H" recs={displayNstemiRecords} />
                       </div>
                       <p className="text-[10px] text-slate-500 mb-3">Discharge Rx across {displayNstemiRecords} NSTEMI stays ({nstemiUniqueCount} pts)</p>
                       <div className="space-y-2.5 text-xs">
@@ -3243,11 +3636,11 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                   </div>
 
                   {/* Card 3: Post-Procedure TIMI Flow */}
-                  <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
+                  <div className="bg-amber-50/70 border border-amber-300/75 ring-1 ring-amber-200/60 rounded-2xl shadow-[0_4px_14px_-4px_rgba(217,119,6,0.10),0_1px_3px_rgba(15,23,42,0.04)] hover:border-amber-400/80 hover:shadow-[0_8px_20px_-6px_rgba(217,119,6,0.15)] transition-all duration-200 p-5 shadow-2xs flex flex-col justify-between">
                     <div>
                       <div className="flex items-center justify-between gap-2 mb-1">
                         <span className="text-[11px] font-bold tracking-wider text-amber-900 uppercase">POST-PROCEDURE TIMI FLOW</span>
-                        <BasisBadge type="H" />
+                        <BasisBadge type="H" recs={displayStemiRecords + displayNstemiRecords} />
                       </div>
                       <p className="text-[10px] text-slate-500 mb-2">Angiographic flow across {displayStemiRecords + displayNstemiRecords} ACS procedures</p>
 
@@ -3347,13 +3740,13 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
             <h2 className="text-sm font-bold text-slate-900 mb-3 tracking-tight">6. Trends over time (monthly admissions &amp; quality trends)</h2>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
               {/* Admissions per month */}
-              <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs">
+              <div className="bg-[#FCFCFD] border border-slate-300/80 ring-1 ring-slate-200/70 rounded-2xl shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08),0_1px_3px_rgba(15,23,42,0.04)] hover:border-slate-400/80 hover:shadow-[0_8px_20px_-6px_rgba(15,23,42,0.12)] transition-all duration-200 p-5 shadow-2xs">
                 <div className="flex items-center justify-between gap-2 mb-0.5">
-                  <span className="text-[11px] font-bold tracking-wider text-slate-400 uppercase">ADMISSIONS PER MONTH</span>
-                  <BasisBadge type="H" />
+                  <span className="text-[11px] font-bold tracking-wider text-slate-800 uppercase">ADMISSIONS PER MONTH</span>
+                  <BasisBadge type="H" recs={displayTotalRecords} />
                 </div>
-                <p className="text-[10px] text-slate-400 mb-2">Monthly admission trajectories (HF, STEMI, NSTEMI)</p>
-                <div className="h-44 w-full">
+                <p className="text-[10px] text-slate-500 mb-2">Monthly admission trajectories (HF, STEMI, NSTEMI)</p>
+                <div className="h-44 w-full bg-white rounded-xl p-2 border border-slate-200/90 shadow-[inset_0_1px_2px_rgba(15,23,42,0.03)]">
                   <ResponsiveContainer width="100%" height="100%">
                     <LineChart data={monthlyTrends}>
                       <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
@@ -3370,13 +3763,13 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
               </div>
 
               {/* Mortality Trend (In-Hospital Mortality Only) */}
-              <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs">
+              <div className="bg-[#FCFCFD] border border-slate-300/80 ring-1 ring-slate-200/70 rounded-2xl shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08),0_1px_3px_rgba(15,23,42,0.04)] hover:border-slate-400/80 hover:shadow-[0_8px_20px_-6px_rgba(15,23,42,0.12)] transition-all duration-200 p-5 shadow-2xs">
                 <div className="flex items-center justify-between gap-2 mb-0.5">
-                  <span className="text-[11px] font-bold tracking-wider text-slate-400 uppercase">MORTALITY TREND</span>
-                  <BasisBadge type="H" />
+                  <span className="text-[11px] font-bold tracking-wider text-slate-800 uppercase">MORTALITY TREND</span>
+                  <BasisBadge type="H" recs={displayTotalRecords} />
                 </div>
-                <p className="text-[10px] text-slate-400 mb-2">Monthly in-hospital mortality rate (%)</p>
-                <div className="h-44 w-full">
+                <p className="text-[10px] text-slate-500 mb-2">Monthly in-hospital mortality rate (%)</p>
+                <div className="h-44 w-full bg-white rounded-xl p-2 border border-slate-200/90 shadow-[inset_0_1px_2px_rgba(15,23,42,0.03)]">
                   <ResponsiveContainer width="100%" height="100%">
                     <LineChart data={monthlyTrends}>
                       <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
@@ -3391,10 +3784,10 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
               </div>
 
               {/* Door-to-Balloon & Door-to-Needle Trend */}
-              <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-5 shadow-2xs">
+              <div className="bg-amber-50/70 border border-amber-300/75 ring-1 ring-amber-200/60 rounded-2xl shadow-[0_4px_14px_-4px_rgba(217,119,6,0.10),0_1px_3px_rgba(15,23,42,0.04)] hover:border-amber-400/80 hover:shadow-[0_8px_20px_-6px_rgba(217,119,6,0.15)] transition-all duration-200 p-5 shadow-2xs">
                 <div className="flex items-center justify-between gap-2 mb-0.5">
                   <span className="text-[11px] font-bold tracking-wider text-amber-900 uppercase">REPERFUSION TIME TREND (D2B & D2N)</span>
-                  <BasisBadge type="H" />
+                  <BasisBadge type="H" recs={displayStemiRecords + displayNstemiRecords} />
                 </div>
                 <p className="text-[10px] text-slate-500 mb-2">Monthly mean Door-to-Balloon (≤90m) &amp; Door-to-Needle (≤30m)</p>
                 <div className="h-44 w-full">
@@ -3402,7 +3795,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                     <LineChart data={monthlyTrends}>
                       <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
                       <XAxis dataKey="month" stroke="#94a3b8" fontSize={10} />
-                      <YAxis stroke="#94a3b8" fontSize={10} domain={[0, 100]} tickFormatter={(v) => `${v}m`} />
+                      <YAxis stroke="#94a3b8" fontSize={10} domain={[0, 'auto']} tickFormatter={(v) => `${v}m`} />
                       <Tooltip formatter={(v, name) => (v != null ? [`${v} min`, name] : ['No data', name])} />
                       <Legend wrapperStyle={{ fontSize: '10px' }} />
                       <Line type="monotone" name="Mean D2B" dataKey="D2B" stroke="#059669" strokeWidth={2} dot={{ r: 3 }} connectNulls />
@@ -3410,6 +3803,312 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                     </LineChart>
                   </ResponsiveContainer>
                 </div>
+              </div>
+            </div>
+          </div>
+
+          {/* =========================================================================
+          SECTION 7: LONGITUDINAL FOLLOW-UP & RETENTION ANALYTICS (FRONTEND PHASE 1)
+         ========================================================================= */}
+          <div>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-bold text-slate-900 tracking-tight">7. Longitudinal Follow-Up &amp; Retention Analytics</h2>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  {followupAnalytics.usingTaskFeed
+                    ? `${followupAnalytics.totalPatients} Enrolled Episodes · ${followupAnalytics.totalVisits} Scheduled Visits`
+                    : `${followupAnalytics.totalVisits} Scheduled Visits (Global Summary)`}
+                </span>
+              </div>
+              <BasisBadge type="H" />
+            </div>
+
+            {/* 7.1 Headline Follow-Up KPI Strip (All Registries -> Half White) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
+              <div className="bg-[#FCFCFD] border border-slate-300/80 ring-1 ring-slate-200/70 rounded-2xl shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08),0_1px_3px_rgba(15,23,42,0.04)] hover:border-slate-400/80 hover:shadow-[0_8px_20px_-6px_rgba(15,23,42,0.12)] transition-all duration-200 p-4 flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-bold tracking-tight text-slate-700 uppercase">MILESTONE COMPLIANCE</span>
+                    <CheckCircle className="w-3.5 h-3.5 text-emerald-600" />
+                  </div>
+                  <div className="text-2xl font-extrabold text-emerald-700 mt-1">{followupAnalytics.complianceRate}%</div>
+                </div>
+                <p className="text-[11px] text-slate-500 mt-2 pt-2 border-t border-slate-200/70">
+                  {followupAnalytics.completedVisits} completed of {Math.max(0, followupAnalytics.totalVisits - followupAnalytics.deceasedCount)} actionable visits
+                </p>
+              </div>
+
+              <div className="bg-[#FCFCFD] border border-slate-300/80 ring-1 ring-slate-200/70 rounded-2xl shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08),0_1px_3px_rgba(15,23,42,0.04)] hover:border-slate-400/80 hover:shadow-[0_8px_20px_-6px_rgba(15,23,42,0.12)] transition-all duration-200 p-4 flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-bold tracking-tight text-slate-700 uppercase">ACTIVE PIPELINE &amp; GRACE</span>
+                    <Clock className="w-3.5 h-3.5 text-blue-600" />
+                  </div>
+                  <div className="text-2xl font-extrabold text-blue-700 mt-1">{followupAnalytics.pendingVisits}</div>
+                </div>
+                <p className="text-[11px] text-slate-500 mt-2 pt-2 border-t border-slate-200/70">
+                  Due this month: <strong className="text-slate-800">{followupAnalytics.dueThisMonthCount}</strong> · Grace window: <strong className="text-amber-700">{followupAnalytics.inGraceCount}</strong>
+                </p>
+              </div>
+
+              <div className="bg-[#FCFCFD] border border-slate-300/80 ring-1 ring-slate-200/70 rounded-2xl shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08),0_1px_3px_rgba(15,23,42,0.04)] hover:border-slate-400/80 hover:shadow-[0_8px_20px_-6px_rgba(15,23,42,0.12)] transition-all duration-200 p-4 flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-bold tracking-tight text-slate-700 uppercase">OVERDUE / LTFU RISK</span>
+                    <AlertTriangle className="w-3.5 h-3.5 text-rose-600" />
+                  </div>
+                  <div className="text-2xl font-extrabold text-rose-600 mt-1">{followupAnalytics.overdueVisits}</div>
+                </div>
+                <p className="text-[11px] text-slate-500 mt-2 pt-2 border-t border-slate-200/70">
+                  Missed, unreachable, or lost to follow-up visits ({followupAnalytics.deceasedCount} deceased closed)
+                </p>
+              </div>
+
+              <div className="bg-[#FCFCFD] border border-slate-300/80 ring-1 ring-slate-200/70 rounded-2xl shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08),0_1px_3px_rgba(15,23,42,0.04)] hover:border-slate-400/80 hover:shadow-[0_8px_20px_-6px_rgba(15,23,42,0.12)] transition-all duration-200 p-4 flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-bold tracking-tight text-slate-700 uppercase">CALL REACHABILITY</span>
+                    <PhoneCall className="w-3.5 h-3.5 text-teal-600" />
+                  </div>
+                  <div className="text-2xl font-extrabold text-slate-900 mt-1">{followupAnalytics.reachabilityRate}%</div>
+                </div>
+                <p className="text-[11px] text-slate-500 mt-2 pt-2 border-t border-slate-200/70">
+                  {followupAnalytics.answeredEpisodes}/{followupAnalytics.attemptedEpisodes} contacted · {followupAnalytics.protocolCompletedCount} ACS full protocols
+                </p>
+              </div>
+            </div>
+
+            {/* 7.2 Primary Cross-Registry Follow-Up Graphs (All Registries -> Half White) */}
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 mb-5">
+              {/* Graph 1: Month-Wise Lost to Follow-Up Line Graph */}
+              <div className="bg-[#FCFCFD] border border-slate-300/80 ring-1 ring-slate-200/70 rounded-2xl shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08),0_1px_3px_rgba(15,23,42,0.04)] hover:border-slate-400/80 hover:shadow-[0_8px_20px_-6px_rgba(15,23,42,0.12)] transition-all duration-200 p-5 flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <span className="text-[11px] font-bold tracking-wider text-slate-800 uppercase">LOST TO FOLLOW-UP TREND (MONTH-WISE)</span>
+                    <BasisBadge type="H" compact recs={followupAnalytics.totalVisits} />
+                  </div>
+                  <p className="text-[10px] text-slate-500 mb-3">Monthly Lost to Follow-Up &amp; overdue attrition across all registries</p>
+
+                  <div className="h-56 w-full bg-white rounded-xl p-2 border border-slate-200/90 shadow-[inset_0_1px_2px_rgba(15,23,42,0.03)]">
+                    {followupAnalytics.ltfuMonthlyTrend.length > 0 ? (
+                      <ResponsiveContainer width="100%" height="100%">
+                        <LineChart data={followupAnalytics.ltfuMonthlyTrend} margin={{ top: 14, right: 14, left: -18, bottom: 4 }}>
+                          <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
+                          <XAxis dataKey="month" stroke="#64748b" fontSize={10} />
+                          <YAxis stroke="#94a3b8" fontSize={10} allowDecimals={false} />
+                          <Tooltip
+                            formatter={(val, name) => [`${val} visits`, name]}
+                            contentStyle={{ backgroundColor: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0', fontSize: '11.5px' }}
+                          />
+                          <Legend wrapperStyle={{ fontSize: '10px' }} />
+                          <Line type="monotone" dataKey="ltfu" name="Lost to Follow-Up" stroke="#e11d48" strokeWidth={2.5} dot={{ r: 4, fill: '#e11d48' }} activeDot={{ r: 6 }} />
+                          <Line type="monotone" dataKey="overdue" name="Total Overdue / Missed" stroke="#f59e0b" strokeWidth={2} strokeDasharray="4 4" dot={{ r: 3, fill: '#f59e0b' }} />
+                        </LineChart>
+                      </ResponsiveContainer>
+                    ) : (
+                      <div className="h-full flex items-center justify-center text-xs text-slate-400">
+                        No monthly follow-up attrition records matching active filters.
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <p className="text-[10px] text-slate-400 mt-2">Month-wise LTFU &amp; missed follow-up trajectory from database</p>
+              </div>
+
+              {/* Graph 2: Registry-Wise Retention Breakdown */}
+              <div className="bg-[#FCFCFD] border border-slate-300/80 ring-1 ring-slate-200/70 rounded-2xl shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08),0_1px_3px_rgba(15,23,42,0.04)] hover:border-slate-400/80 hover:shadow-[0_8px_20px_-6px_rgba(15,23,42,0.12)] transition-all duration-200 p-5 flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <span className="text-[11px] font-bold tracking-wider text-slate-800 uppercase">REGISTRY-WISE OUTREACH STATUS</span>
+                    <BasisBadge type="H" compact recs={followupAnalytics.totalVisits} />
+                  </div>
+                  <p className="text-[10px] text-slate-500 mb-3">Visit completion and attrition across HF, STEMI &amp; NSTEMI</p>
+
+                  <div className="h-56 w-full bg-white rounded-xl p-2 border border-slate-200/90 shadow-[inset_0_1px_2px_rgba(15,23,42,0.03)]">
+                    {followupAnalytics.byRegistry.some(r => r.total > 0) ? (
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart data={followupAnalytics.byRegistry} margin={{ top: 14, right: 10, left: -18, bottom: 4 }}>
+                          <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
+                          <XAxis dataKey="registry" stroke="#64748b" fontSize={10.5} fontWeight={600} />
+                          <YAxis stroke="#94a3b8" fontSize={10} allowDecimals={false} />
+                          <Tooltip
+                            formatter={(val, name) => [`${val} visits`, name]}
+                            contentStyle={{ backgroundColor: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0', fontSize: '11.5px' }}
+                          />
+                          <Legend wrapperStyle={{ fontSize: '10px' }} />
+                          <Bar dataKey="Completed" fill="#059669" radius={[3, 3, 0, 0]} />
+                          <Bar dataKey="Pending" fill="#2563eb" radius={[3, 3, 0, 0]} />
+                          <Bar dataKey="Overdue" fill="#e11d48" radius={[3, 3, 0, 0]} />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    ) : (
+                      <div className="h-full flex items-center justify-center text-xs text-slate-400">
+                        Registry follow-up feed unavailable for current role or filter.
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <p className="text-[10px] text-slate-400 mt-2">
+                  {followupAnalytics.byRegistry.map(r => `${r.registry}: ${r.compliancePct}%`).join(' · ') || 'Cross-registry schedule adherence'}
+                </p>
+              </div>
+
+              {/* Graph 3: Outreach Call Attempts & Contactability */}
+              <div className="bg-[#FCFCFD] border border-slate-300/80 ring-1 ring-slate-200/70 rounded-2xl shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08),0_1px_3px_rgba(15,23,42,0.04)] hover:border-slate-400/80 hover:shadow-[0_8px_20px_-6px_rgba(15,23,42,0.12)] transition-all duration-200 p-5 flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <span className="text-[11px] font-bold tracking-wider text-slate-800 uppercase">CALL ATTEMPTS &amp; CONTACTABILITY</span>
+                    <BasisBadge type="C" compact recs={followupAnalytics.totalPatients} />
+                  </div>
+                  <p className="text-[10px] text-slate-500 mb-3">Active patient episodes by outreach call count &amp; response</p>
+
+                  <div className="h-56 w-full bg-white rounded-xl p-2 border border-slate-200/90 shadow-[inset_0_1px_2px_rgba(15,23,42,0.03)]">
+                    {followupAnalytics.attemptDistribution.length > 0 ? (
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart data={followupAnalytics.attemptDistribution} margin={{ top: 14, right: 10, left: -18, bottom: 4 }}>
+                          <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
+                          <XAxis dataKey="bucket" stroke="#64748b" fontSize={10} />
+                          <YAxis stroke="#94a3b8" fontSize={10} allowDecimals={false} />
+                          <Tooltip
+                            formatter={(val, name) => [`${val} episodes`, name]}
+                            contentStyle={{ backgroundColor: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0', fontSize: '11.5px' }}
+                          />
+                          <Legend wrapperStyle={{ fontSize: '10px' }} />
+                          <Bar dataKey="reached" name="Reached / Done" stackId="c" fill="#0d9488" />
+                          <Bar dataKey="unreached" name="Pending / Unreached" stackId="c" fill="#f59e0b" radius={[4, 4, 0, 0]} />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    ) : (
+                      <div className="h-full flex items-center justify-center text-xs text-slate-400">
+                        Outreach attempt breakdown requires patient follow-up feed access.
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <p className="text-[10px] text-slate-400 mt-2">Highlights patients nearing max outreach attempts</p>
+              </div>
+            </div>
+
+            {/* 7.3 Cohort-Specific Follow-Up Breakdown: HF (Light Teal) vs ACS (Light Amber) */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+              {/* HF Follow-Up & Modality Card (HF Only -> Light Teal) */}
+              <div className="bg-teal-50/70 border border-teal-300/75 ring-1 ring-teal-200/60 rounded-2xl shadow-[0_4px_14px_-4px_rgba(13,148,136,0.10),0_1px_3px_rgba(15,23,42,0.04)] hover:border-teal-400/80 hover:shadow-[0_8px_20px_-6px_rgba(13,148,136,0.15)] transition-all duration-200 p-5 flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <span className="text-[11px] font-bold tracking-wider text-teal-900 uppercase">HF: FOLLOW-UP MODE &amp; ADHERENCE</span>
+                    <div className="flex items-center gap-1.5">
+                      <BasisBadge type="H" compact recs={followupAnalytics.hfSummary.episodes} />
+                      <span className="text-[10px] font-bold text-teal-800 bg-white/85 border border-teal-200 px-2 py-0.5 rounded-md">
+                        {followupAnalytics.hfSummary.complianceRate}% Compliance
+                      </span>
+                    </div>
+                  </div>
+                  <p className="text-[10px] text-slate-500 mb-3">
+                    Telephonic vs In-Person OPD mix across {followupAnalytics.hfSummary.episodes || 0} HF follow-up episodes
+                  </p>
+
+                  {followupAnalytics.hfModeBreakdown.length > 0 ? (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center bg-white/90 rounded-xl p-3 border border-teal-200/70">
+                      <div className="h-44 w-full">
+                        <ResponsiveContainer width="100%" height="100%">
+                          <PieChart>
+                            <Pie
+                              data={followupAnalytics.hfModeBreakdown}
+                              dataKey="count"
+                              nameKey="name"
+                              innerRadius={38}
+                              outerRadius={64}
+                              paddingAngle={3}
+                            >
+                              {followupAnalytics.hfModeBreakdown.map((entry, idx) => (
+                                <Cell key={`hf-mode-${idx}`} fill={entry.fill} />
+                              ))}
+                            </Pie>
+                            <Tooltip formatter={(val, name) => [`${val} episodes`, name]} />
+                          </PieChart>
+                        </ResponsiveContainer>
+                      </div>
+                      <div className="space-y-2 text-xs">
+                        {followupAnalytics.hfModeBreakdown.map((m, idx) => (
+                          <div key={idx} className="flex items-center justify-between text-slate-700">
+                            <span className="flex items-center gap-1.5 font-medium">
+                              <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: m.fill }}></span>
+                              {m.name}
+                            </span>
+                            <span className="font-bold text-slate-900">{m.percent}% ({m.count})</span>
+                          </div>
+                        ))}
+                        <div className="pt-2 border-t border-slate-100 flex justify-between text-[11px] text-slate-600">
+                          <span>Completed / Overdue</span>
+                          <span className="font-bold text-slate-900">
+                            {followupAnalytics.hfSummary.completed} / <span className="text-rose-600">{followupAnalytics.hfSummary.overdue}</span>
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="h-44 flex items-center justify-center text-xs text-slate-400 bg-white/80 rounded-xl border border-teal-200/60">
+                      No HF outreach mode records available for active filters.
+                    </div>
+                  )}
+                </div>
+                <p className="text-[10px] text-slate-400 mt-3 pt-2 border-t border-teal-200/60">Heart Failure tele-outreach &amp; clinic continuity</p>
+              </div>
+
+              {/* ACS Post-Discharge Protocol Card (ACS Only -> Light Amber) */}
+              <div className="bg-amber-50/70 border border-amber-300/75 ring-1 ring-amber-200/60 rounded-2xl shadow-[0_4px_14px_-4px_rgba(217,119,6,0.10),0_1px_3px_rgba(15,23,42,0.04)] hover:border-amber-400/80 hover:shadow-[0_8px_20px_-6px_rgba(217,119,6,0.15)] transition-all duration-200 p-5 flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <span className="text-[11px] font-bold tracking-wider text-amber-900 uppercase">ACS: STEMI VS NSTEMI RETENTION PROTOCOL</span>
+                    <BasisBadge type="H" compact recs={followupAnalytics.acsComparison.reduce((s, a) => s + (a.episodes || 0), 0)} />
+                  </div>
+                  <p className="text-[10px] text-slate-500 mb-3">Post-discharge 1M/3M/6M/12M protocol adherence &amp; grace-window tracking</p>
+
+                  {followupAnalytics.acsComparison.some(s => s.episodes > 0) ? (
+                    <div className="space-y-3">
+                      <div className="h-36 w-full bg-white/90 rounded-xl p-2 border border-amber-200/70">
+                        <ResponsiveContainer width="100%" height="100%">
+                          <BarChart data={followupAnalytics.acsComparison} layout="vertical" margin={{ top: 6, right: 20, left: 10, bottom: 4 }}>
+                            <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" horizontal={false} />
+                            <XAxis type="number" domain={[0, 100]} unit="%" stroke="#94a3b8" fontSize={10} />
+                            <YAxis type="category" dataKey="registry" stroke="#64748b" fontSize={11} fontWeight={700} width={60} />
+                            <Tooltip formatter={(val) => [`${val}%`, 'Compliance Rate']} />
+                            <Bar dataKey="complianceRate" name="Compliance %" radius={[0, 5, 5, 0]} barSize={20}>
+                              {followupAnalytics.acsComparison.map((entry, idx) => (
+                                <Cell key={`acs-fu-${idx}`} fill={entry.registry === 'STEMI' ? '#d97706' : '#7c3aed'} />
+                              ))}
+                              <LabelList dataKey="complianceRate" position="right" formatter={(v) => `${v}%`} fontSize={10.5} fontWeight={700} fill="#0f172a" />
+                            </Bar>
+                          </BarChart>
+                        </ResponsiveContainer>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3 text-xs">
+                        {followupAnalytics.acsComparison.map(s => (
+                          <div key={s.registry} className="bg-white/90 rounded-xl p-2.5 border border-amber-200/70 space-y-1">
+                            <div className="font-bold text-slate-800 flex justify-between">
+                              <span>{s.registry} ({s.episodes} pts)</span>
+                              <span className="text-emerald-700">{s.protocolDone} Full</span>
+                            </div>
+                            <div className="text-[11px] text-slate-600 flex justify-between">
+                              <span>Grace / Due Now</span>
+                              <span className="font-semibold text-amber-800">{s.inGrace} / {s.dueNow}</span>
+                            </div>
+                            <div className="text-[11px] text-slate-600 flex justify-between">
+                              <span>Completed / Overdue</span>
+                              <span className="font-semibold">{s.completed} / <span className="text-rose-600">{s.overdue}</span></span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="h-44 flex items-center justify-center text-xs text-slate-400 bg-white/80 rounded-xl border border-amber-200/60">
+                      No STEMI/NSTEMI protocol follow-up records available for active filters.
+                    </div>
+                  )}
+                </div>
+                <p className="text-[10px] text-slate-400 mt-3 pt-2 border-t border-amber-200/60">ACS multi-visit protocol &amp; LTFU surveillance</p>
               </div>
             </div>
           </div>
@@ -3427,13 +4126,17 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
               <BasisBadge type="H" />
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-              {/* Card 1: Total Revenue / Realized Spend */}
-              <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 shadow-2xs flex flex-col justify-between">
+              {/* Card 1: Total Revenue / Realized Spend (All Registries) */}
+              <div className="bg-[#FCFCFD] border border-slate-300/80 ring-1 ring-slate-200/70 rounded-2xl shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08),0_1px_3px_rgba(15,23,42,0.04)] hover:border-slate-400/80 hover:shadow-[0_8px_20px_-6px_rgba(15,23,42,0.12)] transition-all duration-200 p-4 shadow-2xs flex flex-col justify-between">
                 <div>
-                  <span className="text-[10px] font-bold tracking-tight text-amber-900 uppercase block">TOTAL REVENUE / COST (ACS)</span>
+                  <span className="text-[10px] font-bold tracking-tight text-slate-700 uppercase block">TOTAL REVENUE / COST</span>
                   <div className="text-2xl xl:text-3xl font-extrabold text-slate-900 mt-1">{displayCombinedCost}</div>
                 </div>
-                <div className="text-[11px] text-slate-600 font-medium mt-3 pt-2 border-t border-amber-200/70 space-y-1">
+                <div className="text-[11px] text-slate-600 font-medium mt-3 pt-2 border-t border-slate-200/80 space-y-1">
+                  <div className="flex justify-between">
+                    <span className="text-slate-600 font-normal">HF</span>
+                    <span className="font-bold text-teal-700">{displayHfCost}</span>
+                  </div>
                   <div className="flex justify-between">
                     <span className="text-slate-600 font-normal">STEMI</span>
                     <span className="font-bold text-amber-800">{displayStemiCost}</span>
@@ -3445,13 +4148,13 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                 </div>
               </div>
 
-              {/* Card 2: Average Cost per Admission */}
-              <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 shadow-2xs flex flex-col justify-between">
+              {/* Card 2: Average Cost per Admission (All Registries) */}
+              <div className="bg-[#FCFCFD] border border-slate-300/80 ring-1 ring-slate-200/70 rounded-2xl shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08),0_1px_3px_rgba(15,23,42,0.04)] hover:border-slate-400/80 hover:shadow-[0_8px_20px_-6px_rgba(15,23,42,0.12)] transition-all duration-200 p-4 shadow-2xs flex flex-col justify-between">
                 <div>
-                  <span className="text-[10px] font-bold tracking-tight text-amber-900 uppercase block">AVG COST / ADMISSION</span>
+                  <span className="text-[10px] font-bold tracking-tight text-slate-700 uppercase block">AVG COST / ADMISSION</span>
                   <div className="text-2xl xl:text-3xl font-extrabold text-blue-700 mt-1">{formatINR(activeTotalCostPerAdmission)}</div>
                 </div>
-                <div className="text-[11px] text-slate-600 font-medium mt-3 pt-2 border-t border-amber-200/70 space-y-1">
+                <div className="text-[11px] text-slate-600 font-medium mt-3 pt-2 border-t border-slate-200/80 space-y-1">
                   <div className="flex justify-between">
                     <span className="text-slate-600 font-normal">STEMI Avg</span>
                     <span className="font-bold text-slate-800">{formatINR(displayStemiAvgCost)}</span>
@@ -3463,15 +4166,15 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                 </div>
               </div>
 
-              {/* Card 3: Cath Lab / Package Share */}
-              <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 shadow-2xs flex flex-col justify-between">
+              {/* Card 3: Cath Lab / Package Share (All Registries) */}
+              <div className="bg-[#FCFCFD] border border-slate-300/80 ring-1 ring-slate-200/70 rounded-2xl shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08),0_1px_3px_rgba(15,23,42,0.04)] hover:border-slate-400/80 hover:shadow-[0_8px_20px_-6px_rgba(15,23,42,0.12)] transition-all duration-200 p-4 shadow-2xs flex flex-col justify-between">
                 <div>
-                  <span className="text-[10px] font-bold tracking-tight text-amber-900 uppercase block">CATH LAB &amp; STENT SHARE</span>
+                  <span className="text-[10px] font-bold tracking-tight text-slate-700 uppercase block">CATH LAB &amp; STENT SHARE</span>
                   <div className="text-2xl xl:text-3xl font-extrabold text-slate-900 mt-1">
                     {activeCostComponentComposition[0]?.percent ?? 0}%
                   </div>
                 </div>
-                <div className="text-[11px] text-slate-600 font-medium mt-3 pt-2 border-t border-amber-200/70 space-y-1">
+                <div className="text-[11px] text-slate-600 font-medium mt-3 pt-2 border-t border-slate-200/80 space-y-1">
                   <div className="flex justify-between">
                     <span className="text-slate-600 font-normal">Total Packages</span>
                     <span className="font-bold text-blue-700">{formatLakhOrCr(activeCostComponentComposition[0]?.amount || 0)}</span>
@@ -3483,10 +4186,10 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                 </div>
               </div>
 
-              {/* Card 4: Avg Length of Stay */}
-              <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 shadow-2xs flex flex-col justify-between">
+              {/* Card 4: Avg Length of Stay (ACS Only -> Light Amber) */}
+              <div className="bg-amber-50/70 border border-amber-300/75 ring-1 ring-amber-200/60 rounded-2xl shadow-[0_4px_14px_-4px_rgba(217,119,6,0.10),0_1px_3px_rgba(15,23,42,0.04)] hover:border-amber-400/80 hover:shadow-[0_8px_20px_-6px_rgba(217,119,6,0.15)] transition-all duration-200 p-4 shadow-2xs flex flex-col justify-between">
                 <div>
-                  <span className="text-[10px] font-bold tracking-tight text-amber-900 uppercase block">AVG LENGTH OF STAY</span>
+                  <span className="text-[10px] font-bold tracking-tight text-amber-900 uppercase block">AVG LENGTH OF STAY (ACS)</span>
                   <div className="text-2xl xl:text-3xl font-extrabold text-slate-900 mt-1">{displayCombinedStay}</div>
                 </div>
                 <div className="text-[11px] text-slate-600 font-medium mt-3 pt-2 border-t border-amber-200/70 space-y-1">
@@ -3501,16 +4204,16 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                 </div>
               </div>
 
-              {/* Card 5: Billed ACS Admissions */}
-              <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 shadow-2xs flex flex-col justify-between">
+              {/* Card 5: Billed Admissions (All Registries) */}
+              <div className="bg-[#FCFCFD] border border-slate-300/80 ring-1 ring-slate-200/70 rounded-2xl shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08),0_1px_3px_rgba(15,23,42,0.04)] hover:border-slate-400/80 hover:shadow-[0_8px_20px_-6px_rgba(15,23,42,0.12)] transition-all duration-200 p-4 shadow-2xs flex flex-col justify-between">
                 <div>
-                  <span className="text-[10px] font-bold tracking-tight text-amber-900 uppercase block">BILLED ACS ADMISSIONS</span>
+                  <span className="text-[10px] font-bold tracking-tight text-slate-700 uppercase block">BILLED ADMISSIONS</span>
                   <div className="text-2xl xl:text-3xl font-extrabold text-emerald-700 mt-1">{activeBilledAcsCount}</div>
                 </div>
-                <div className="text-[11px] text-slate-600 font-medium mt-3 pt-2 border-t border-amber-200/70 space-y-1">
+                <div className="text-[11px] text-slate-600 font-medium mt-3 pt-2 border-t border-slate-200/80 space-y-1">
                   <div className="flex justify-between">
-                    <span className="text-slate-600 font-normal">Total ACS Cohort</span>
-                    <span className="font-bold text-slate-800">{displayStemiRecords + displayNstemiRecords}</span>
+                    <span className="text-slate-600 font-normal">Total Registry Cohort</span>
+                    <span className="font-bold text-slate-800">{displayTotalRecords}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-600 font-normal">Cumulative Spend</span>
@@ -3531,14 +4234,14 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 mb-5">
-              {/* Priority 1A: Average Cost & Revenue Realization by Payer Scheme (All 3 Registries) */}
-              <div className="lg:col-span-7 bg-amber-50/70 border border-amber-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
+              {/* Priority 1A: Average Cost & Revenue Realization by Payer Scheme (All 3 Registries -> Half White) */}
+              <div className="lg:col-span-7 bg-[#FCFCFD] border border-slate-300/80 ring-1 ring-slate-200/70 rounded-2xl shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08),0_1px_3px_rgba(15,23,42,0.04)] hover:border-slate-400/80 hover:shadow-[0_8px_20px_-6px_rgba(15,23,42,0.12)] transition-all duration-200 p-5 shadow-2xs flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <span className="text-[11px] font-bold tracking-wider text-amber-900 uppercase">
+                    <span className="text-[11px] font-bold tracking-wider text-slate-800 uppercase">
                       AVG COST &amp; REVENUE REALIZATION BY PAYER SCHEME
                     </span>
-                    <span className="text-[10px] font-bold text-emerald-700 bg-white/85 border border-amber-200 px-2 py-0.5 rounded-md">
+                    <span className="text-[10px] font-bold text-emerald-700 bg-white border border-slate-200 px-2 py-0.5 rounded-md">
                       Insurance · Arogyasree · Govt · Cash
                     </span>
                   </div>
@@ -3546,7 +4249,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                     Average cost per admission (bars) vs cumulative revenue realized (line) across payer schemes
                   </p>
 
-                  <div className="h-52 w-full bg-white/85 rounded-xl p-2 border border-amber-200/70">
+                  <div className="h-52 w-full bg-white rounded-xl p-2 border border-slate-200/90 shadow-[inset_0_1px_2px_rgba(15,23,42,0.03)]">
                     <ResponsiveContainer width="100%" height="100%">
                       <ComposedChart data={activeCostAndRevenueByPayer} margin={{ top: 18, right: 15, left: 0, bottom: 5 }}>
                         <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
@@ -3571,9 +4274,9 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                   </div>
 
                   {/* Payer Summary Strip */}
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3 pt-2 border-t border-amber-200/70">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3 pt-2 border-t border-slate-200/80">
                     {activeCostAndRevenueByPayer.map((p, idx) => (
-                      <div key={idx} className="bg-white/85 rounded-xl p-2 border border-amber-200/70 text-[10.5px]">
+                      <div key={idx} className="bg-white rounded-xl p-2 border border-slate-200/90 shadow-[inset_0_1px_2px_rgba(15,23,42,0.03)] text-[10.5px]">
                         <div className="font-bold text-slate-800 flex items-center gap-1.5">
                           <span className="w-2 h-2 rounded-full" style={{ backgroundColor: p.color }}></span>
                           <span>{p.scheme}</span>
@@ -3583,21 +4286,21 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                     ))}
                   </div>
                 </div>
-                <p className="text-[10px] text-slate-400 mt-2">
+                <p className="text-[10px] text-slate-500 mt-2">
                   Linked from patient demographics &amp; administrative payer scheme across HF, STEMI &amp; NSTEMI hospitalization billing
                 </p>
               </div>
 
-              {/* Priority 1B: Payer Mix Distribution (All 3 Registries) */}
-              <div className="lg:col-span-5 bg-teal-50/70 border border-teal-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
+              {/* Priority 1B: Payer Mix Distribution (All 3 Registries -> Half White) */}
+              <div className="lg:col-span-5 bg-[#FCFCFD] border border-slate-300/80 ring-1 ring-slate-200/70 rounded-2xl shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08),0_1px_3px_rgba(15,23,42,0.04)] hover:border-slate-400/80 hover:shadow-[0_8px_20px_-6px_rgba(15,23,42,0.12)] transition-all duration-200 p-5 shadow-2xs flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-1">
-                    <span className="text-[11px] font-bold tracking-wider text-teal-950 uppercase">PAYER MIX DISTRIBUTION</span>
-                    <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-md bg-white/85 text-teal-800 border border-teal-200">All Registries</span>
+                    <span className="text-[11px] font-bold tracking-wider text-slate-800 uppercase">PAYER MIX DISTRIBUTION</span>
+                    <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-md bg-white text-slate-700 border border-slate-200">All Registries · Billed</span>
                   </div>
-                  <p className="text-[10px] text-slate-500 mb-3">Insurance, Arogyasree, Government, Direct/Cash distribution (HF, STEMI &amp; NSTEMI records)</p>
+                  <p className="text-[10px] text-slate-500 mb-3">Insurance, Arogyasree, Government, Direct/Cash share of billed admissions (HF, STEMI &amp; NSTEMI)</p>
 
-                  <div className="flex flex-col sm:flex-row items-center gap-4 bg-white/90 rounded-xl p-4 border border-teal-200/70">
+                  <div className="flex flex-col sm:flex-row items-center gap-4 bg-white rounded-xl p-4 border border-slate-200/90 shadow-[inset_0_1px_2px_rgba(15,23,42,0.03)]">
                     <div className="h-44 w-44 shrink-0">
                       <ResponsiveContainer width="100%" height="100%">
                         <PieChart>
@@ -3613,7 +4316,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                               <Cell key={`cell-${index}`} fill={entry.color} />
                             ))}
                           </Pie>
-                          <Tooltip formatter={(val, name, entry) => [`${val}% (${entry?.payload?.count ?? 0} records)`, name]} />
+                          <Tooltip formatter={(val, name, entry) => [`${val}% (${entry?.payload?.count ?? 0} billed cases)`, name]} />
                         </PieChart>
                       </ResponsiveContainer>
                     </div>
@@ -3634,28 +4337,28 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                     </div>
                   </div>
                 </div>
-                <p className="text-[10px] text-slate-400 mt-3 border-t border-teal-100 pt-2">
-                  Aggregated from hf_administrative, stemi_administrative &amp; nstemi_administrative insurance_mode
+                <p className="text-[10px] text-slate-500 mt-3 border-t border-slate-200/80 pt-2">
+                  Matched across billed HF, STEMI &amp; NSTEMI cases (total_cost &gt; 0) with patient demographics fallback
                 </p>
               </div>
             </div>
 
-            {/* Priority 1C: Monthly Cost per Admission Trend across All 3 Registries */}
-            <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-5 shadow-2xs">
+            {/* Priority 1C: Monthly Cost per Admission Trend across All 3 Registries (Light Grey) */}
+            <div className="bg-[#FCFCFD] border border-slate-300/80 ring-1 ring-slate-200/70 rounded-2xl shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08),0_1px_3px_rgba(15,23,42,0.04)] hover:border-slate-400/80 hover:shadow-[0_8px_20px_-6px_rgba(15,23,42,0.12)] transition-all duration-200 p-5 shadow-2xs">
               <div className="flex items-center justify-between mb-1">
-                <span className="text-[11px] font-bold tracking-wider text-amber-900 uppercase">COST PER ADMISSION TREND (MONTHLY STEMI, NSTEMI &amp; HF)</span>
-                <span className="text-[10px] font-bold text-slate-600 bg-white/85 border border-amber-200 px-2 py-0.5 rounded-md">
+                <span className="text-[11px] font-bold tracking-wider text-slate-800 uppercase">COST PER ADMISSION TREND (MONTHLY STEMI, NSTEMI &amp; HF)</span>
+                <span className="text-[10px] font-bold text-slate-700 bg-white border border-slate-200 px-2 py-0.5 rounded-md">
                   Jan – Dec Trajectory
                 </span>
               </div>
               <p className="text-xs text-slate-600 mt-0.5 mb-2">Average billed cost per admission across months across all three registries</p>
 
-              <div className="h-52 w-full bg-white/85 rounded-xl p-2 border border-amber-200/70">
+              <div className="h-52 w-full bg-white rounded-xl p-2 border border-slate-200/90 shadow-[inset_0_1px_2px_rgba(15,23,42,0.03)]">
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={monthlyTrends}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
                     <XAxis dataKey="month" stroke="#94a3b8" fontSize={10} />
-                    <YAxis stroke="#94a3b8" fontSize={10} tickFormatter={(v) => `₹${v / 1000}k`} />
+                    <YAxis stroke="#94a3b8" fontSize={10} tickFormatter={(v) => `₹${Math.round(v / 1000)}k`} />
                     <Tooltip formatter={(value) => (value != null ? formatINR(value) : 'No data')} />
                     <Legend wrapperStyle={{ fontSize: '10px' }} />
                     <Line type="monotone" name="STEMI Avg Cost" dataKey="CostSTEMI" stroke="#d97706" strokeWidth={2} dot={{ r: 3 }} connectNulls />
@@ -3683,7 +4386,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
               {/* HF PRIORITY 1: HF Cost Component Breakdown & Visit Type (IP vs OP) */}
-              <div className="bg-teal-50/70 border border-teal-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
+              <div className="bg-teal-50/70 border border-teal-300/75 ring-1 ring-teal-200/60 rounded-2xl shadow-[0_4px_14px_-4px_rgba(13,148,136,0.10),0_1px_3px_rgba(15,23,42,0.04)] hover:border-teal-400/80 hover:shadow-[0_8px_20px_-6px_rgba(13,148,136,0.15)] transition-all duration-200 p-5 shadow-2xs flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <span className="text-[11px] font-bold tracking-wider text-teal-950 uppercase">
@@ -3775,7 +4478,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
               </div>
 
               {/* HF PRIORITY 2: Monthly HF Cost Trend & GDMT Adherence Impact (All 7 Percentages: 0.0% to 100.0%) */}
-              <div className="bg-teal-50/70 border border-teal-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
+              <div className="bg-teal-50/70 border border-teal-300/75 ring-1 ring-teal-200/60 rounded-2xl shadow-[0_4px_14px_-4px_rgba(13,148,136,0.10),0_1px_3px_rgba(15,23,42,0.04)] hover:border-teal-400/80 hover:shadow-[0_8px_20px_-6px_rgba(13,148,136,0.15)] transition-all duration-200 p-5 shadow-2xs flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <span className="text-[11px] font-bold tracking-wider text-teal-950 uppercase">
@@ -3829,12 +4532,12 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                   </div>
                 </div>
                 <p className="text-[10px] text-slate-400 mt-3 border-t border-teal-100 pt-2">
-                  Linked from hf_gdmt_evaluation (0.0%–100.0% 6-pillar adherence brackets) and hf_hospitalization
+                  Linked from hf_gdmt_evaluation (0.0%–100.0% 4-pillar adherence brackets) and hf_hospitalization
                 </p>
               </div>
 
               {/* HF PRIORITY 3: HF Cost by Device Therapy & MACE Acuity */}
-              <div className="bg-teal-50/70 border border-teal-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
+              <div className="bg-teal-50/70 border border-teal-300/75 ring-1 ring-teal-200/60 rounded-2xl shadow-[0_4px_14px_-4px_rgba(13,148,136,0.10),0_1px_3px_rgba(15,23,42,0.04)] hover:border-teal-400/80 hover:shadow-[0_8px_20px_-6px_rgba(13,148,136,0.15)] transition-all duration-200 p-5 shadow-2xs flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <span className="text-[11px] font-bold tracking-wider text-teal-950 uppercase">
@@ -3900,7 +4603,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
               </div>
 
               {/* HF PRIORITY 4: HF Cost by Phenotype (HFrEF vs HFpEF) & NYHA Class */}
-              <div className="bg-teal-50/70 border border-teal-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
+              <div className="bg-teal-50/70 border border-teal-300/75 ring-1 ring-teal-200/60 rounded-2xl shadow-[0_4px_14px_-4px_rgba(13,148,136,0.10),0_1px_3px_rgba(15,23,42,0.04)] hover:border-teal-400/80 hover:shadow-[0_8px_20px_-6px_rgba(13,148,136,0.15)] transition-all duration-200 p-5 shadow-2xs flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <span className="text-[11px] font-bold tracking-wider text-teal-950 uppercase">
@@ -3965,14 +4668,14 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
               <BasisBadge type="H" />
             </div>
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-              {/* ACS PRIORITY 1: Visual Cost Component Donut / Composition Bar (Cath Lab vs Drugs vs Beds vs Labs) */}
-              <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
+              {/* Combined Cost Component Composition (All Registries -> Half White) */}
+              <div className="bg-[#FCFCFD] border border-slate-300/80 ring-1 ring-slate-200/70 rounded-2xl shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08),0_1px_3px_rgba(15,23,42,0.04)] hover:border-slate-400/80 hover:shadow-[0_8px_20px_-6px_rgba(15,23,42,0.12)] transition-all duration-200 p-5 shadow-2xs flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <span className="text-[11px] font-bold tracking-wider text-amber-900 uppercase">
+                    <span className="text-[11px] font-bold tracking-wider text-slate-800 uppercase">
                       COST COMPONENT COMPOSITION (CATH LAB VS DRUGS VS BEDS VS LABS)
                     </span>
-                    <span className="text-[10px] font-bold text-blue-700 bg-white/85 border border-amber-200 px-2 py-0.5 rounded-md">
+                    <span className="text-[10px] font-bold text-blue-700 bg-white border border-slate-200 px-2 py-0.5 rounded-md">
                       Total {formatLakhOrCr(activeCostComponentComposition.reduce((s, c) => s + (c.amount || 0), 0))}
                     </span>
                   </div>
@@ -3981,7 +4684,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                   </p>
 
                   {/* Composition Stacked Bar */}
-                  <div className="w-full h-4 rounded-full overflow-hidden flex shadow-inner bg-white/80 mb-4">
+                  <div className="w-full h-4 rounded-full overflow-hidden flex shadow-inner bg-white/80 mb-4 border border-slate-200/60">
                     {activeCostComponentComposition.map((comp, idx) => (
                       <div
                         key={idx}
@@ -3993,7 +4696,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                   </div>
 
                   {/* Donut + Breakdown List */}
-                  <div className="flex flex-col sm:flex-row items-center gap-4 bg-white/85 rounded-xl p-3 border border-amber-200/70">
+                  <div className="flex flex-col sm:flex-row items-center gap-4 bg-white/90 rounded-xl p-3 border border-slate-200/80">
                     <div className="h-48 w-48 shrink-0">
                       <ResponsiveContainer width="100%" height="100%">
                         <PieChart>
@@ -4036,7 +4739,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
               </div>
 
               {/* ACS PRIORITY 2: Average Cost per Admission by Reperfusion Strategy */}
-              <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
+              <div className="bg-amber-50/70 border border-amber-300/75 ring-1 ring-amber-200/60 rounded-2xl shadow-[0_4px_14px_-4px_rgba(217,119,6,0.10),0_1px_3px_rgba(15,23,42,0.04)] hover:border-amber-400/80 hover:shadow-[0_8px_20px_-6px_rgba(217,119,6,0.15)] transition-all duration-200 p-5 shadow-2xs flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <span className="text-[11px] font-bold tracking-wider text-amber-900 uppercase">AVERAGE COST PER ADMISSION (ACS)</span>
@@ -4051,7 +4754,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                       <BarChart data={activeAverageCostData} margin={{ top: 14, right: 15, left: 0, bottom: 20 }}>
                         <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
                         <XAxis dataKey="registry" stroke="#64748b" fontSize={10.5} fontWeight={600} height={25} dy={5} />
-                        <YAxis stroke="#94a3b8" fontSize={9.5} tickFormatter={(v) => `₹${v / 1000}k`} />
+                        <YAxis stroke="#94a3b8" fontSize={9.5} tickFormatter={(v) => `₹${Math.round(v / 1000)}k`} />
                         <Tooltip formatter={(value) => formatINR(value)} />
                         <Legend wrapperStyle={{ fontSize: '10px' }} />
                         <Bar dataKey="PAMI" fill="#d97706" radius={[4, 4, 0, 0]} />
@@ -4067,7 +4770,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
               </div>
 
               {/* ACS PRIORITY 3: Cost by Culprit Vessel & Procedural Acuity (LAD vs RCA vs LCx vs Multivessel) */}
-              <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
+              <div className="bg-amber-50/70 border border-amber-300/75 ring-1 ring-amber-200/60 rounded-2xl shadow-[0_4px_14px_-4px_rgba(217,119,6,0.10),0_1px_3px_rgba(15,23,42,0.04)] hover:border-amber-400/80 hover:shadow-[0_8px_20px_-6px_rgba(217,119,6,0.15)] transition-all duration-200 p-5 shadow-2xs flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <span className="text-[11px] font-bold tracking-wider text-amber-900 uppercase">
@@ -4121,7 +4824,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
               </div>
 
               {/* ACS PRIORITY 4: Risk-Adjusted Cost by TIMI Risk Tier (Low vs Medium vs High Risk) */}
-              <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
+              <div className="bg-amber-50/70 border border-amber-300/75 ring-1 ring-amber-200/60 rounded-2xl shadow-[0_4px_14px_-4px_rgba(217,119,6,0.10),0_1px_3px_rgba(15,23,42,0.04)] hover:border-amber-400/80 hover:shadow-[0_8px_20px_-6px_rgba(217,119,6,0.15)] transition-all duration-200 p-5 shadow-2xs flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <span className="text-[11px] font-bold tracking-wider text-amber-900 uppercase">
@@ -4170,7 +4873,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                   </div>
                 </div>
                 <p className="text-[10px] text-slate-400 mt-2">
-                  STEMI tiers: Low (0–3), Med (4–7), High (8–16) · NSTEMI tiers: Low (0–4), Med (5–10), High (11–21)
+                  STEMI tiers: Low (0–3), Med (4–7), High (8–16) · NSTEMI tiers: Low (0–5), Med (6–11), High (12–21)
                 </p>
               </div>
             </div>
@@ -4186,17 +4889,17 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-              {/* Panel 1: Cost of Care Breakdown Reconciliation Table */}
-              <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-5 shadow-2xs">
+              {/* Panel 1: Cost of Care Breakdown Reconciliation Table (All Registries -> Half White) */}
+              <div className="bg-[#FCFCFD] border border-slate-300/80 ring-1 ring-slate-200/70 rounded-2xl shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08),0_1px_3px_rgba(15,23,42,0.04)] hover:border-slate-400/80 hover:shadow-[0_8px_20px_-6px_rgba(15,23,42,0.12)] transition-all duration-200 p-5 shadow-2xs">
                 <div className="flex justify-between items-center mb-1">
-                  <span className="text-[11px] font-bold tracking-wider text-amber-900 uppercase">COST OF CARE BREAKDOWN (COMBINED BILLING AUDIT)</span>
-                  <span className="text-[10px] font-bold text-blue-700 bg-white/85 border border-amber-200 px-2 py-0.5 rounded-md">
+                  <span className="text-[11px] font-bold tracking-wider text-slate-800 uppercase">COST OF CARE BREAKDOWN (COMBINED BILLING AUDIT)</span>
+                  <span className="text-[10px] font-bold text-blue-700 bg-white border border-slate-200 px-2 py-0.5 rounded-md">
                     Cumulative {displayCombinedCost}
                   </span>
                 </div>
                 <p className="text-[10px] text-slate-500 mb-3">Component reconciliation across billed admissions (HF, STEMI &amp; NSTEMI)</p>
 
-                <div className="overflow-x-auto bg-white/85 rounded-xl p-2.5 border border-amber-200/70">
+                <div className="overflow-x-auto bg-white/90 rounded-xl p-2.5 border border-slate-200/80">
                   <table className="w-full text-xs">
                     <thead>
                       <tr className="border-b border-slate-100 text-slate-400 text-[10px] uppercase font-bold text-left">
@@ -4234,7 +4937,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
               </div>
 
               {/* Panel 2: Length of Stay & Readmission Summary */}
-              <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
+              <div className="bg-amber-50/70 border border-amber-300/75 ring-1 ring-amber-200/60 rounded-2xl shadow-[0_4px_14px_-4px_rgba(217,119,6,0.10),0_1px_3px_rgba(15,23,42,0.04)] hover:border-amber-400/80 hover:shadow-[0_8px_20px_-6px_rgba(217,119,6,0.15)] transition-all duration-200 p-5 shadow-2xs flex flex-col justify-between">
                 <div>
                   <span className="text-[11px] font-bold tracking-wider text-amber-900 uppercase">LENGTH OF STAY (ACS) &amp; 30-DAY READMISSIONS</span>
                   <div className="space-y-2 text-xs mt-3 text-slate-700 font-medium bg-white/85 rounded-xl p-3 border border-amber-200/70">

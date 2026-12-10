@@ -45,20 +45,36 @@ async function createStoredProcedure() {
             p.patient_name,
             p.phone_no,
             p.email,
-            p.address
+            p.address,
+            CASE
+                WHEN (i.phone_hash = @phoneHash AND @phoneHash IS NOT NULL AND @phoneHash != 'NONE')
+                  OR (i.abha_hash = @abhaHash AND @abhaHash IS NOT NULL AND @abhaHash != 'NONE')
+                  OR (i.uhid_hash = @uhidHash AND @uhidHash IS NOT NULL AND @uhidHash != 'NONE')
+                  OR (i.email_hash = @emailHash AND @emailHash IS NOT NULL AND @emailHash != 'NONE')
+                THEN 0
+                WHEN (i.date_of_birth = @dob AND @dob IS NOT NULL)
+                  OR (i.name_phonetic IS NOT NULL AND @namePhonetic IS NOT NULL AND @namePhonetic != 'NONE' AND i.name_phonetic LIKE @namePhonetic)
+                  OR (i.name_soundex = @nameSoundex AND @nameSoundex IS NOT NULL AND @nameSoundex != '')
+                THEN 1
+                ELSE 2
+            END AS match_priority
         FROM dbo.patient_identity_index i
         INNER JOIN dbo.patient_demographics p ON i.reg_patient_id = p.reg_patient_id
-        WHERE (i.phone_hash = @phoneHash AND @phoneHash IS NOT NULL AND @phoneHash != 'NONE')
-           OR (i.abha_hash = @abhaHash AND @abhaHash IS NOT NULL AND @abhaHash != 'NONE')
-           OR (i.uhid_hash = @uhidHash AND @uhidHash IS NOT NULL AND @uhidHash != 'NONE')
-           OR (i.email_hash = @emailHash AND @emailHash IS NOT NULL AND @emailHash != 'NONE')
-           OR (i.date_of_birth = @dob AND @dob IS NOT NULL)
-           OR (i.dob_year = @dobYear AND @dobYear IS NOT NULL AND @dobYear > 1900)
-           OR (i.pincode = @pincode AND @pincode IS NOT NULL AND @pincode != 'NONE')
-           OR (i.name_phonetic IS NOT NULL AND @namePhonetic IS NOT NULL AND @namePhonetic != 'NONE' AND i.name_phonetic LIKE @namePhonetic)
-           OR (i.normalized_name LIKE @firstWord + '%' AND @firstWord IS NOT NULL AND @firstWord != '')
-           OR (i.name_soundex = @nameSoundex AND @nameSoundex IS NOT NULL AND @nameSoundex != '')
-           OR (i.dob_year = @dobYear AND i.gender = @gender AND @dobYear IS NOT NULL AND @gender IS NOT NULL);
+        WHERE ISNULL(p.patient_status, 'ACTIVE') != 'MERGED'
+          AND (
+               (i.phone_hash = @phoneHash AND @phoneHash IS NOT NULL AND @phoneHash != 'NONE')
+            OR (i.abha_hash = @abhaHash AND @abhaHash IS NOT NULL AND @abhaHash != 'NONE')
+            OR (i.uhid_hash = @uhidHash AND @uhidHash IS NOT NULL AND @uhidHash != 'NONE')
+            OR (i.email_hash = @emailHash AND @emailHash IS NOT NULL AND @emailHash != 'NONE')
+            OR (i.date_of_birth = @dob AND @dob IS NOT NULL)
+            OR (i.dob_year = @dobYear AND @dobYear IS NOT NULL AND @dobYear > 1900)
+            OR (i.pincode = @pincode AND @pincode IS NOT NULL AND @pincode != 'NONE')
+            OR (i.name_phonetic IS NOT NULL AND @namePhonetic IS NOT NULL AND @namePhonetic != 'NONE' AND i.name_phonetic LIKE @namePhonetic)
+            OR (i.normalized_name LIKE @firstWord + '%' AND @firstWord IS NOT NULL AND @firstWord != '')
+            OR (i.name_soundex = @nameSoundex AND @nameSoundex IS NOT NULL AND @nameSoundex != '')
+            OR (i.dob_year = @dobYear AND i.gender = @gender AND @dobYear IS NOT NULL AND @gender IS NOT NULL)
+          )
+        ORDER BY match_priority ASC, i.reg_patient_id DESC;
     END;
   `);
 

@@ -47,6 +47,7 @@ import {
 import { fetchNstemiCohort } from '../../api/acsApi';
 import ChartTooltip from './ChartTooltip';
 import { usePermissions } from '../../context/PermissionContext';
+import { useAlert } from '../../context/AlertContext';
 
 const RADIAN = Math.PI / 180;
 
@@ -130,11 +131,12 @@ const renderDonutSliceLabel = ({
   }
 };
 
-export default function NstemiDashboard() {
+export default function NstemiDashboard({ initialCohort = null }) {
+  const { showAlert } = useAlert();
   const { can } = usePermissions();
   const canExportDashboard = can('DASHBOARD_EXPORT', 'approve');
-  const [dbCohort, setDbCohort] = useState([]);
-  const [isLoadingDb, setIsLoadingDb] = useState(true);
+  const [dbCohort, setDbCohort] = useState(Array.isArray(initialCohort) ? initialCohort : []);
+  const [isLoadingDb, setIsLoadingDb] = useState(!Array.isArray(initialCohort) || initialCohort.length === 0);
   const [isExporting, setIsExporting] = useState(false);
   const [chartFilters, setChartFilters] = useState({});
   const [vitalStatus, setVitalStatus] = useState('All Records'); // 'All Records' | 'Exclude Death Records' | 'Deceased Only'
@@ -143,7 +145,7 @@ export default function NstemiDashboard() {
   const loadData = useCallback(async () => {
     setIsLoadingDb(true);
     try {
-      const res = await fetchNstemiCohort('database');
+      const res = await fetchNstemiCohort();
       if (res && res.data) {
         setDbCohort(res.data);
       }
@@ -155,8 +157,13 @@ export default function NstemiDashboard() {
   }, []);
 
   useEffect(() => {
+    if (Array.isArray(initialCohort) && initialCohort.length > 0) {
+      setDbCohort(initialCohort);
+      setIsLoadingDb(false);
+      return;
+    }
     loadData();
-  }, [loadData]);
+  }, [initialCohort, loadData]);
 
   // Compute deaths and living breakdown for instant feedback
   const deathsCount = useMemo(() => {
@@ -200,7 +207,7 @@ export default function NstemiDashboard() {
       await generateAcsAuditExcel(activeCohort, {}, 'NSTEMI');
     } catch (err) {
       console.error('Failed to export NSTEMI Excel audit:', err);
-      alert('Export failed: ' + (err?.message || 'Unknown error'));
+      await showAlert({ type: 'error', title: 'Export Failed', message: 'Export failed: ' + (err?.message || 'Unknown error') });
     } finally {
       setIsExporting(false);
     }
@@ -210,7 +217,7 @@ export default function NstemiDashboard() {
 
   // Custom Donut Center Helpers & Summaries
   const typicalItem = presentation.find(p => p.name === 'Typical angina') || presentation[0] || { percent: 0 };
-  const pamiItem = treatmentStrategy.find(s => s.name === 'PAMI') || treatmentStrategy[0] || { percent: 0 };
+  const primaryStrategyItem = treatmentStrategy.find(s => /early|invasive|pami/i.test(s.name)) || treatmentStrategy[0] || { name: 'Conservative', percent: 0 };
   const dominantAge = [...ageDistribution].sort((a, b) => b.count - a.count)[0] || { bracket: '55-64y', percent: 0 };
   const dominantLytic = [...thrombolysisAgents].sort((a, b) => b.count - a.count)[0] || { name: 'TNK', percent: 0 };
   const htnVal = comorbidities.find(c => c.name === 'Hypertension')?.percent ?? 0;
@@ -258,11 +265,10 @@ export default function NstemiDashboard() {
           <button
             onClick={canExportDashboard ? handleExportExcel : undefined}
             disabled={!canExportDashboard || activeCohort.length === 0 || isExporting}
-            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-2xs ${
-              !canExportDashboard
+            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-2xs ${!canExportDashboard
                 ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-60'
                 : 'bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer disabled:opacity-50'
-            }`}
+              }`}
             title={!canExportDashboard ? 'Disabled: requires Dashboard Export (Approve) permission' : 'Download multi-sheet clinical audit workbook'}
           >
             <FileSpreadsheet className={`w-3.5 h-3.5 ${!canExportDashboard ? 'text-slate-400' : 'text-emerald-100'}`} />
@@ -290,21 +296,19 @@ export default function NstemiDashboard() {
               <button
                 key={tab.id}
                 onClick={() => setVitalStatus(tab.id)}
-                className={`px-3 py-1.5 rounded-lg font-bold text-xs transition cursor-pointer flex items-center gap-1.5 ${
-                  vitalStatus === tab.id
+                className={`px-3 py-1.5 rounded-lg font-bold text-xs transition cursor-pointer flex items-center gap-1.5 ${vitalStatus === tab.id
                     ? tab.id === 'Deceased Only'
                       ? 'bg-rose-600 text-white shadow-xs'
                       : 'bg-white text-slate-900 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
-                }`}
+                  }`}
                 title={tab.desc}
               >
                 <span>{tab.label}</span>
-                <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-mono font-bold ${
-                  vitalStatus === tab.id
+                <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-mono font-bold ${vitalStatus === tab.id
                     ? tab.id === 'Deceased Only' ? 'bg-rose-700 text-white' : 'bg-slate-100 text-slate-800'
                     : 'bg-slate-200/60 text-slate-600'
-                }`}>
+                  }`}>
                   {tab.count}
                 </span>
               </button>
@@ -427,11 +431,10 @@ export default function NstemiDashboard() {
             <button
               type="button"
               onClick={() => handleChartFilterToggle('gender', 'Male')}
-              className={`px-2 py-0.5 rounded-lg border text-xs transition cursor-pointer flex items-center gap-1 ${
-                chartFilters.gender === 'Male'
+              className={`px-2 py-0.5 rounded-lg border text-xs transition cursor-pointer flex items-center gap-1 ${chartFilters.gender === 'Male'
                   ? 'bg-sky-100 border-sky-400 text-sky-900 font-black ring-2 ring-sky-300'
                   : 'border-slate-200 text-slate-600 hover:bg-slate-50'
-              }`}
+                }`}
               title="Click to filter by Male"
             >
               <span>&#9794; {kpi.malePercent}%</span>
@@ -440,11 +443,10 @@ export default function NstemiDashboard() {
             <button
               type="button"
               onClick={() => handleChartFilterToggle('gender', 'Female')}
-              className={`px-2 py-0.5 rounded-lg border text-xs transition cursor-pointer flex items-center gap-1 ${
-                chartFilters.gender === 'Female'
+              className={`px-2 py-0.5 rounded-lg border text-xs transition cursor-pointer flex items-center gap-1 ${chartFilters.gender === 'Female'
                   ? 'bg-pink-100 border-pink-400 text-pink-900 font-black ring-2 ring-pink-300'
                   : 'border-slate-200 text-pink-600 hover:bg-pink-50'
-              }`}
+                }`}
               title="Click to filter by Female"
             >
               <span>&#9792; {kpi.femalePercent}%</span>
@@ -479,7 +481,7 @@ export default function NstemiDashboard() {
           <div>
             <div className="flex items-baseline gap-1.5 flex-wrap">
               <span className="text-2xl font-black text-slate-900">{kpi.meanTimeToCath ?? 0}</span>
-              <span className="text-xs font-bold text-slate-500">hrs</span>
+              <span className="text-xs font-bold text-slate-500">hrs ({kpi.cathComplianceRate ?? 0}% &lt;24h)</span>
               <span className="text-xs font-semibold text-slate-400 ml-1">(N = {kpi.cathCount ?? kpi.d2bCount ?? 0})</span>
             </div>
           </div>
@@ -491,23 +493,23 @@ export default function NstemiDashboard() {
           </div>
         </div>
 
-        {/* Card 5: Mean Door-to-Needle (Thrombolysis Contraindication) */}
+        {/* Card 5: Mean Door-to-Cath Time (Early Invasive Target <24h) */}
         <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs flex flex-col justify-between">
           <div className="flex items-center justify-between text-slate-400 mb-1">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">MEAN DOOR-TO-NEEDLE</span>
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">MEAN DOOR-TO-CATH</span>
             <ShieldCheck className="w-4 h-4 text-emerald-600" />
           </div>
           <div>
             <div className="flex items-baseline gap-1.5 flex-wrap">
-              <span className="text-2xl font-black text-slate-900">{kpi.meanDoorToNeedle ?? 0}</span>
-              <span className="text-xs font-bold text-slate-500">mins ({kpi.d2nCount > 0 ? `${kpi.d2nCount} TLT` : '0% TLT'})</span>
-              <span className="text-xs font-semibold text-slate-400 ml-1">(N = {kpi.d2nCount ?? 0})</span>
+              <span className="text-2xl font-black text-slate-900">{kpi.meanDoorToBalloon ?? 0}</span>
+              <span className="text-xs font-bold text-slate-500">mins ({kpi.d2bComplianceRate ?? 0}% &lt;=90m)</span>
+              <span className="text-xs font-semibold text-slate-400 ml-1">(N = {kpi.d2bCount ?? 0})</span>
             </div>
           </div>
           <div className="mt-2 text-[11px] flex items-center justify-between">
-            <span className="text-slate-500 text-[10px]">Target: Contraindicated</span>
+            <span className="text-slate-500 text-[10px]">Target: &lt;= 90 mins (PCI Benchmark)</span>
             <span className="text-slate-600 font-bold text-[10px] bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
-              N = {kpi.d2nCount ?? 0}
+              N = {kpi.d2bCount ?? 0}
             </span>
           </div>
         </div>
@@ -518,9 +520,8 @@ export default function NstemiDashboard() {
          ========================================================================= */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-3.5">
         {/* Col 1: Age Distribution Spectrum */}
-        <div className={`bg-white border rounded-2xl p-4 sm:p-5 shadow-2xs flex flex-col justify-between transition ${
-          chartFilters.ageGroup ? 'border-amber-400 ring-2 ring-amber-100' : 'border-slate-200/90'
-        }`}>
+        <div className={`bg-white border rounded-2xl p-4 sm:p-5 shadow-2xs flex flex-col justify-between transition ${chartFilters.ageGroup ? 'border-amber-400 ring-2 ring-amber-100' : 'border-slate-200/90'
+          }`}>
           <div>
             <div className="flex items-center justify-between mb-2">
               <div>
@@ -574,9 +575,8 @@ export default function NstemiDashboard() {
         </div>
 
         {/* Col 2: Background Comorbidities Profile */}
-        <div className={`bg-white border rounded-2xl p-4 sm:p-5 shadow-2xs flex flex-col justify-between transition ${
-          chartFilters.comorbidity ? 'border-amber-400 ring-2 ring-amber-100' : 'border-slate-200/90'
-        }`}>
+        <div className={`bg-white border rounded-2xl p-4 sm:p-5 shadow-2xs flex flex-col justify-between transition ${chartFilters.comorbidity ? 'border-amber-400 ring-2 ring-amber-100' : 'border-slate-200/90'
+          }`}>
           <div>
             <div className="flex items-center justify-between mb-2">
               <div>
@@ -630,9 +630,8 @@ export default function NstemiDashboard() {
         </div>
 
         {/* Col 3: Presentation Profile with Center Text */}
-        <div className={`bg-white border rounded-2xl p-4 sm:p-5 shadow-2xs flex flex-col justify-between transition ${
-          chartFilters.presentation ? 'border-amber-400 ring-2 ring-amber-100' : 'border-slate-200/90'
-        }`}>
+        <div className={`bg-white border rounded-2xl p-4 sm:p-5 shadow-2xs flex flex-col justify-between transition ${chartFilters.presentation ? 'border-amber-400 ring-2 ring-amber-100' : 'border-slate-200/90'
+          }`}>
           <div>
             <div className="flex items-center justify-between mb-1">
               <div>
@@ -699,9 +698,8 @@ export default function NstemiDashboard() {
                   key={idx}
                   type="button"
                   onClick={() => handleChartFilterToggle('presentation', item.name)}
-                  className={`flex items-center gap-1.5 p-1 rounded-md transition cursor-pointer truncate text-left ${
-                    isSelected ? 'bg-slate-100 ring-1 ring-slate-400 font-bold' : 'hover:bg-slate-50'
-                  }`}
+                  className={`flex items-center gap-1.5 p-1 rounded-md transition cursor-pointer truncate text-left ${isSelected ? 'bg-slate-100 ring-1 ring-slate-400 font-bold' : 'hover:bg-slate-50'
+                    }`}
                   title={`Click to filter by ${item.name}`}
                 >
                   <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: item.fill }}></span>
@@ -718,46 +716,27 @@ export default function NstemiDashboard() {
           ROW 3: TIMI RISK, STRATEGY & DISCHARGE MEDICATIONS (3 Equal Columns)
          ========================================================================= */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-3.5">
-        {/* Col 1: Thrombolytic Agents */}
-        <div className={`bg-white border rounded-2xl p-4 sm:p-5 shadow-2xs flex flex-col justify-between transition ${
-          chartFilters.thrombolyticDrug ? 'border-amber-400 ring-2 ring-amber-100' : 'border-slate-200/90'
-        }`}>
+        {/* Col 1: TIMI Risk Score Distribution (NSTEMI Acuity) */}
+        <div className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-2xs flex flex-col justify-between transition">
           <div>
             <div className="flex items-center justify-between mb-2">
               <div>
-                <h2 className="text-xs font-bold text-slate-900">Thrombolytic Agents</h2>
-                <p className="text-[10px] text-slate-500">
-                  {chartFilters.thrombolyticDrug ? (
-                    <span className="text-amber-600 font-bold">Filtered: {chartFilters.thrombolyticDrug} (Click bar to reset)</span>
-                  ) : (
-                    'All 4 drugs from thrombolysis form'
-                  )}
-                </p>
+                <h2 className="text-xs font-bold text-slate-900">NSTEMI TIMI Risk Tiers</h2>
+                <p className="text-[10px] text-slate-500">Admission risk stratification (Low / Intermediate / High)</p>
               </div>
             </div>
 
             <div className="h-[250px] w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={thrombolysisAgents} margin={{ top: 16, right: 10, left: -25, bottom: 0 }}>
+                <BarChart data={timiScoreDistribution || []} margin={{ top: 16, right: 10, left: -25, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
                   <XAxis dataKey="name" tick={{ fontSize: 10, fill: '#475569', fontWeight: 600 }} axisLine={false} tickLine={false} />
                   <YAxis tick={{ fontSize: 9, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
                   <Tooltip content={<ChartTooltip />} />
-                  <Bar dataKey="percent" radius={[4, 4, 0, 0]} cursor="pointer">
-                    {thrombolysisAgents.map((entry, index) => {
-                      const isSelected = chartFilters.thrombolyticDrug === entry.name;
-                      const isDimmed = chartFilters.thrombolyticDrug && !isSelected;
-                      return (
-                        <Cell
-                          key={`tlt-${index}`}
-                          fill={entry.fill}
-                          opacity={isDimmed ? 0.35 : 1.0}
-                          stroke={isSelected ? '#0f172a' : 'transparent'}
-                          strokeWidth={isSelected ? 2.5 : 0}
-                          onClick={() => handleChartFilterToggle('thrombolyticDrug', entry.name)}
-                        />
-                      );
-                    })}
+                  <Bar dataKey="percent" radius={[4, 4, 0, 0]}>
+                    {(timiScoreDistribution || []).map((entry, index) => (
+                      <Cell key={`timi-${index}`} fill={entry.fill || '#7c3aed'} />
+                    ))}
                     <LabelList dataKey="percent" position="top" formatter={(val) => `${val}%`} style={{ fontSize: '9px', fill: '#475569', fontWeight: 'bold' }} />
                   </Bar>
                 </BarChart>
@@ -766,24 +745,23 @@ export default function NstemiDashboard() {
           </div>
 
           <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-[10px] font-semibold text-slate-500">
-            <span>Primary Agent: <strong className="text-slate-800">{dominantLytic.name} ({dominantLytic.percent}%)</strong></span>
-            <span>Audit: 100% Validated</span>
+            <span>Mean TIMI Score: <strong className="text-slate-800">{kpi.avgTimiScore ?? 0} pts</strong></span>
+            <span>NSTEMI Risk Audit</span>
           </div>
         </div>
 
-        {/* Col 2: Primary Reperfusion Strategy */}
-        <div className={`bg-white border rounded-2xl p-4 sm:p-5 shadow-2xs flex flex-col justify-between transition ${
-          chartFilters.strategy ? 'border-amber-400 ring-2 ring-amber-100' : 'border-slate-200/90'
-        }`}>
+        {/* Col 2: Primary Management Strategy */}
+        <div className={`bg-white border rounded-2xl p-4 sm:p-5 shadow-2xs flex flex-col justify-between transition ${chartFilters.strategy ? 'border-amber-400 ring-2 ring-amber-100' : 'border-slate-200/90'
+          }`}>
           <div>
             <div className="flex items-center justify-between mb-1">
               <div>
-                <h2 className="text-xs font-bold text-slate-900">Primary Reperfusion Strategy</h2>
+                <h2 className="text-xs font-bold text-slate-900">Primary Management Strategy</h2>
                 <p className="text-[10px] text-slate-500">
                   {chartFilters.strategy ? (
                     <span className="text-amber-600 font-bold">Filtered: {chartFilters.strategy} (Click to reset)</span>
                   ) : (
-                    'PAMI vs TLT vs Conservative'
+                    'Early Invasive vs Selective vs Conservative'
                   )}
                 </p>
               </div>
@@ -824,8 +802,8 @@ export default function NstemiDashboard() {
                 </PieChart>
               </ResponsiveContainer>
               <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                <span className="text-2xl font-black text-slate-900 leading-none">{pamiItem.percent}%</span>
-                <span className="text-[10px] font-extrabold tracking-wider text-slate-500 uppercase mt-1">PAMI</span>
+                <span className="text-2xl font-black text-slate-900 leading-none">{primaryStrategyItem.percent}%</span>
+                <span className="text-[9px] font-extrabold tracking-wider text-slate-500 uppercase mt-1 text-center px-2">{String(primaryStrategyItem.name || 'STRATEGY').toUpperCase()}</span>
               </div>
             </div>
           </div>
@@ -838,9 +816,8 @@ export default function NstemiDashboard() {
                   key={idx}
                   type="button"
                   onClick={() => handleChartFilterToggle('strategy', item.name)}
-                  className={`w-full flex items-center justify-between p-1 rounded-md transition cursor-pointer text-left ${
-                    isSelected ? 'bg-slate-100 ring-1 ring-slate-400 font-bold' : 'hover:bg-slate-50'
-                  }`}
+                  className={`w-full flex items-center justify-between p-1 rounded-md transition cursor-pointer text-left ${isSelected ? 'bg-slate-100 ring-1 ring-slate-400 font-bold' : 'hover:bg-slate-50'
+                    }`}
                   title={`Click to filter by ${item.name}`}
                 >
                   <div className="flex items-center gap-1.5">
@@ -856,9 +833,8 @@ export default function NstemiDashboard() {
         </div>
 
         {/* Col 3: Discharge Medications Adherence */}
-        <div className={`bg-white border rounded-2xl p-4 sm:p-5 shadow-2xs flex flex-col justify-between transition ${
-          chartFilters.dischargeMed ? 'border-amber-400 ring-2 ring-amber-100' : 'border-slate-200/90'
-        }`}>
+        <div className={`bg-white border rounded-2xl p-4 sm:p-5 shadow-2xs flex flex-col justify-between transition ${chartFilters.dischargeMed ? 'border-amber-400 ring-2 ring-amber-100' : 'border-slate-200/90'
+          }`}>
           <div>
             <div className="flex items-center justify-between mb-1">
               <div>
@@ -917,9 +893,8 @@ export default function NstemiDashboard() {
          ========================================================================= */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-3.5">
         {/* Col 1: TIMI Risk Score Distribution (0-21 Points for NSTEMI, 2 pts as 1 unit) */}
-        <div className={`bg-white border rounded-2xl p-4 sm:p-5 shadow-2xs flex flex-col justify-between transition ${
-          chartFilters.timiTier || chartFilters.timiScoreBin ? 'border-amber-400 ring-2 ring-amber-100' : 'border-slate-200/90'
-        }`}>
+        <div className={`bg-white border rounded-2xl p-4 sm:p-5 shadow-2xs flex flex-col justify-between transition ${chartFilters.timiTier || chartFilters.timiScoreBin ? 'border-amber-400 ring-2 ring-amber-100' : 'border-slate-200/90'
+          }`}>
           <div>
             <div className="flex items-center justify-between mb-2">
               <div>
@@ -938,11 +913,10 @@ export default function NstemiDashboard() {
                 <button
                   type="button"
                   onClick={() => handleChartFilterToggle('timiTier', 'Low')}
-                  className={`px-1.5 py-0.5 rounded text-[9px] font-bold border transition cursor-pointer ${
-                    chartFilters.timiTier === 'Low'
+                  className={`px-1.5 py-0.5 rounded text-[9px] font-bold border transition cursor-pointer ${chartFilters.timiTier === 'Low'
                       ? 'bg-blue-600 text-white border-blue-700 shadow-xs'
                       : 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100'
-                  }`}
+                    }`}
                   title="Filter by Low Risk (0-5)"
                 >
                   0-5 Low
@@ -950,11 +924,10 @@ export default function NstemiDashboard() {
                 <button
                   type="button"
                   onClick={() => handleChartFilterToggle('timiTier', 'Intermediate')}
-                  className={`px-1.5 py-0.5 rounded text-[9px] font-bold border transition cursor-pointer ${
-                    chartFilters.timiTier === 'Intermediate'
+                  className={`px-1.5 py-0.5 rounded text-[9px] font-bold border transition cursor-pointer ${chartFilters.timiTier === 'Intermediate'
                       ? 'bg-amber-600 text-white border-amber-700 shadow-xs'
                       : 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100'
-                  }`}
+                    }`}
                   title="Filter by Intermediate Risk (6-11)"
                 >
                   6-11 Int
@@ -962,11 +935,10 @@ export default function NstemiDashboard() {
                 <button
                   type="button"
                   onClick={() => handleChartFilterToggle('timiTier', 'High')}
-                  className={`px-1.5 py-0.5 rounded text-[9px] font-bold border transition cursor-pointer ${
-                    chartFilters.timiTier === 'High'
+                  className={`px-1.5 py-0.5 rounded text-[9px] font-bold border transition cursor-pointer ${chartFilters.timiTier === 'High'
                       ? 'bg-rose-600 text-white border-rose-700 shadow-xs'
                       : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
-                  }`}
+                    }`}
                   title="Filter by High Risk (12-21)"
                 >
                   12-21 High
@@ -1006,15 +978,14 @@ export default function NstemiDashboard() {
           </div>
 
           <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-[10px] font-semibold text-slate-500">
-            <span>Mean Score: <strong className="text-slate-800">{kpi.avgTimiScore || 3} / 21 pts</strong></span>
+            <span>Mean Score: <strong className="text-slate-800">{kpi.avgTimiScore ?? 0} / 21 pts</strong></span>
             <span>2 pts as 1 unit</span>
           </div>
         </div>
 
         {/* Col 2: Culprit Vessel Breakdown */}
-        <div className={`bg-white border rounded-2xl p-4 sm:p-5 shadow-2xs flex flex-col justify-between transition ${
-          chartFilters.culpritVessel ? 'border-amber-400 ring-2 ring-amber-100' : 'border-slate-200/90'
-        }`}>
+        <div className={`bg-white border rounded-2xl p-4 sm:p-5 shadow-2xs flex flex-col justify-between transition ${chartFilters.culpritVessel ? 'border-amber-400 ring-2 ring-amber-100' : 'border-slate-200/90'
+          }`}>
           <div>
             <div className="flex items-center justify-between mb-2">
               <div>
@@ -1066,9 +1037,8 @@ export default function NstemiDashboard() {
         </div>
 
         {/* Col 3: Procedural Success Rate */}
-        <div className={`bg-white border rounded-2xl p-4 sm:p-5 shadow-2xs flex flex-col justify-between transition ${
-          chartFilters.timiFlow ? 'border-amber-400 ring-2 ring-amber-100' : 'border-slate-200/90'
-        }`}>
+        <div className={`bg-white border rounded-2xl p-4 sm:p-5 shadow-2xs flex flex-col justify-between transition ${chartFilters.timiFlow ? 'border-amber-400 ring-2 ring-amber-100' : 'border-slate-200/90'
+          }`}>
           <div>
             <div className="flex items-center justify-between mb-1">
               <div>
@@ -1133,9 +1103,8 @@ export default function NstemiDashboard() {
                   key={idx}
                   type="button"
                   onClick={() => handleChartFilterToggle('timiFlow', flow.name)}
-                  className={`w-full flex items-center justify-between p-1 rounded-md transition cursor-pointer text-left ${
-                    isSelected ? 'bg-slate-100 ring-1 ring-slate-400 font-bold' : 'hover:bg-slate-50'
-                  }`}
+                  className={`w-full flex items-center justify-between p-1 rounded-md transition cursor-pointer text-left ${isSelected ? 'bg-slate-100 ring-1 ring-slate-400 font-bold' : 'hover:bg-slate-50'
+                    }`}
                   title={`Click to filter by ${flow.name}`}
                 >
                   <div className="flex items-center gap-1.5">

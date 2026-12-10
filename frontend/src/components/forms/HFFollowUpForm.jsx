@@ -238,9 +238,20 @@ export default function HFFollowUpForm({
     initialForm?.patient_feedback || ''
   );
 
-  // PDF Preview State
+  // PDF Preview & Submit Lock State
   const [isPdfModalOpen, setIsPdfModalOpen] = useState(false);
   const [previewFormData, setPreviewFormData] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  // Sync core encounter props when initialForm / patientData / taskData change
+  useEffect(() => {
+    const nextUhid = initialForm?.uhid || patientData?.uhid || patientData?.uhi || taskData?.uhid || taskData?.uhi || '';
+    const nextAdm = initialForm?.date_of_admission || initialForm?.admission_date || patientData?.date_of_admission || patientData?.admission_date || patientData?.admissionDate || taskData?.date_of_admission || taskData?.admission_date || '';
+    const nextDis = initialForm?.date_of_discharge || initialForm?.discharge_date || patientData?.date_of_discharge || patientData?.discharge_date || patientData?.dischargeDate || taskData?.date_of_discharge || taskData?.discharge_date || '';
+    setUhid(nextUhid);
+    setDateOfAdmission(nextAdm);
+    setDateOfDischarge(nextDis);
+  }, [initialForm, patientData, taskData]);
 
   // MORTALITY CONTRADICTION FIX: Auto-clear & disable fields when isDeceased === 'Yes'
   useEffect(() => {
@@ -342,9 +353,9 @@ export default function HFFollowUpForm({
     setPatientFeedback('Patient is feeling much better and actively participating in cardiac rehabilitation sessions.');
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (readOnly) return;
+    if (readOnly || submitting) return;
 
     // Validation Checks
     const validationErrors = [];
@@ -374,11 +385,20 @@ export default function HFFollowUpForm({
       }
     }
 
+    if (dateOfAdmission && dateOfDischarge) {
+      if (new Date(dateOfDischarge) < new Date(dateOfAdmission)) {
+        validationErrors.push("Date of discharge cannot be earlier than date of admission.");
+      }
+    }
+
     if (isDeceased === 'Yes' && dateOfDeath) {
       const todayStr = getLocalDateString();
       const parsedDeathDate = String(dateOfDeath).split('T')[0];
       if (parsedDeathDate > todayStr) {
         validationErrors.push("Date of death cannot be in the future.");
+      }
+      if (dateOfAdmission && parsedDeathDate < String(dateOfAdmission).split('T')[0]) {
+        validationErrors.push("Date of death cannot be earlier than date of admission.");
       }
     }
 
@@ -431,12 +451,18 @@ export default function HFFollowUpForm({
       cause_of_death: isDeceased === 'Yes' ? causeOfDeath : null,
       cause_of_death_other_details: isDeceased === 'Yes' && causeOfDeath === 'Others' ? causeOfDeathOther : null,
       join_program_opt_in: isDeceased === 'Yes' ? 'No' : joinProgramOptIn,
+      patient_feedback: isDeceased === 'Yes' ? null : (patientFeedback || null),
       overall_registry_status: overallRegistryStatus,
       status: overallRegistryStatus,
       created_at: new Date().toISOString()
     };
 
-    onSave?.(payload);
+    setSubmitting(true);
+    try {
+      await onSave?.(payload);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -639,6 +665,7 @@ export default function HFFollowUpForm({
                 onChange={(e) => setAnsweringStatus(e.target.value)}
                 className="w-full px-2 py-1.5 bg-white border border-rose-300 rounded-md focus:ring-1 focus:ring-rose-500 text-xs font-medium h-8"
               >
+                <option value="">Select...</option>
                 <option value="Yes">Yes</option>
                 <option value="No" disabled={!canRetryToday}>
                   {!canRetryToday ? 'No (Wait for next day / max attempts)' : 'No'}
@@ -1250,10 +1277,11 @@ export default function HFFollowUpForm({
             )}
             <button
               type="submit"
-              className="px-6 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 active:bg-teal-800 text-white shadow-md transition-all cursor-pointer flex items-center gap-2"
+              disabled={submitting}
+              className="px-6 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 active:bg-teal-800 disabled:opacity-50 text-white shadow-md transition-all cursor-pointer flex items-center gap-2"
             >
               <Check className="w-4 h-4 stroke-[3]" />
-              Save Detailed HF Follow-up Log
+              {submitting ? 'Saving...' : 'Save Detailed HF Follow-up Log'}
             </button>
           </div>
         )}

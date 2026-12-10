@@ -37,15 +37,22 @@ async function updateConfig(req, res) {
       });
     }
 
-    const numVal = parseFloat(value);
-    if (isNaN(numVal)) {
-      return res.status(400).json({
-        success: false,
-        message: 'Invalid configuration value. Must be a valid numeric value.'
-      });
+    let numVal;
+    if (value !== undefined && value !== null && value !== '') {
+      numVal = parseFloat(value);
+      if (isNaN(numVal) || !Number.isFinite(numVal) || numVal < 0 || numVal > 1000) {
+        return res.status(400).json({
+          success: false,
+          message: 'Invalid configuration value. Must be a valid finite number between 0 and 1000.'
+        });
+      }
     }
 
-    const updated = await mpiConfigService.updateConfig(key, numVal, is_active !== undefined ? is_active : 1);
+    const updated = await mpiConfigService.updateConfig(
+      key,
+      numVal,
+      is_active !== undefined ? is_active : undefined
+    );
     if (!updated) {
       return res.status(404).json({
         success: false,

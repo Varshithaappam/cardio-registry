@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import ExcelJS from 'exceljs';
 import api from '../../api/axios';
 import HFFollowUpForm from './forms/HFFollowUpForm';
 import StemiFollowUpForm from './forms/StemiFollowUpForm';
@@ -7,6 +8,7 @@ import HfFollowupPdfModal from './modals/HfFollowupPdfModal';
 import AcsFollowupPdfModal from './modals/AcsFollowupPdfModal';
 import FollowupRulesModal from './modals/FollowupRulesModal';
 import { usePermissions } from '../context/PermissionContext';
+import { useAlert } from '../context/AlertContext';
 import {
   formatDateForDisplay,
   formatDateTimeForDisplay,
@@ -54,16 +56,18 @@ const OVERALL_REGISTRY_STATUS_OPTIONS = [
 ];
 
 export default function NurseFollowUpReport() {
+  const { showAlert } = useAlert();
   const { can, canAny } = usePermissions();
   const canViewAllFollowup = can('FOLLOWUP_MODULE', 'view');
   const canViewHfFollowup = canViewAllFollowup || can('HF_REGISTRY', 'view');
   const canViewStemiFollowup = canViewAllFollowup || can('STEMI_REGISTRY', 'view');
   const canViewNstemiFollowup = canViewAllFollowup || can('NSTEMI_REGISTRY', 'view');
+  const canViewCabgFollowup = canViewAllFollowup || can('CABG_REGISTRY', 'view');
 
   const canLogHfFollowup = canAny([['FOLLOWUP_MODULE', 'create'], ['FOLLOWUP_MODULE', 'edit'], ['HF_REGISTRY', 'create'], ['HF_REGISTRY', 'edit']]);
   const canLogStemiFollowup = canAny([['FOLLOWUP_MODULE', 'create'], ['FOLLOWUP_MODULE', 'edit'], ['STEMI_REGISTRY', 'create'], ['STEMI_REGISTRY', 'edit']]);
   const canLogNstemiFollowup = canAny([['FOLLOWUP_MODULE', 'create'], ['FOLLOWUP_MODULE', 'edit'], ['NSTEMI_REGISTRY', 'create'], ['NSTEMI_REGISTRY', 'edit']]);
-  const canEditRules = canAny([['FOLLOWUP_MODULE', 'edit'], ['FOLLOWUP_MODULE', 'approve'], ['ROLE_MASTER', 'edit']]);
+  const canEditRules = canAny([['FOLLOWUP_MODULE', 'edit'], ['FOLLOWUP_MODULE', 'approve']]);
   const canExportFollowupExcel = can('CLINICAL_REPORT_EXPORT', 'approve');
 
   const [isRulesModalOpen, setIsRulesModalOpen] = useState(false);
@@ -126,7 +130,10 @@ export default function NurseFollowUpReport() {
 
   // Convert DD-MM-YYYY or YYYY-MM-DD to YYYY-MM-DD (for comparison)
   const toYYYYMMDD = (dateStr) => {
-    return formatDateForDatabase(dateStr) || dateStr;
+    if (!dateStr) return null;
+    const formatted = formatDateForDatabase(dateStr);
+    if (!formatted || !/^\d{4}-\d{2}-\d{2}$/.test(formatted)) return null;
+    return formatted;
   };
 
   // Date Formatting Utility (DD-MM-YYYY)
@@ -189,12 +196,13 @@ export default function NurseFollowUpReport() {
     return <ChevronDown className="w-3.5 h-3.5 text-blue-600 font-bold ml-1.5 inline-block shrink-0" />;
   };
 
-  // Helper to extract registry type (STEMI, NSTEMI, HF)
+  // Helper to extract registry type (STEMI, NSTEMI, CABG, HF)
   const getTaskRegistryType = (task) => {
     if (task.registry_type) return task.registry_type;
     const src = (task.source_registry || '').toUpperCase();
     if (src.includes('NSTEMI')) return 'NSTEMI';
     if (src.includes('STEMI')) return 'STEMI';
+    if (src.includes('CABG')) return 'CABG';
     return 'HF';
   };
 
@@ -361,6 +369,7 @@ export default function NurseFollowUpReport() {
 
     const chosenStatus = formPayload.overall_registry_status || formPayload.status || 'Completed';
     const payload = {
+      ...formPayload,
       is_detailed_stemi_form: type === 'STEMI',
       is_detailed_nstemi_form: type === 'NSTEMI',
       is_detailed_acs_form: true,
@@ -382,10 +391,9 @@ export default function NurseFollowUpReport() {
         : 'Stable - No symptoms',
       medication_adherence: formPayload.medication_adherence === 'Yes' 
         ? 'Compliant - Taking all meds as prescribed' 
-        : 'Non-Compliant / Side Effects',
+        : (formPayload.medication_adherence === 'No' ? 'Non-Compliant / Side Effects' : formPayload.medication_adherence),
       assigned_nurse: getLoggedInNurseName() || selectedTaskToUse.assigned_nurse || 'Cardiac Care Nurse',
-      notes: notesSummary,
-      ...formPayload
+      notes: notesSummary
     };
 
     try {
@@ -420,7 +428,7 @@ export default function NurseFollowUpReport() {
     } catch (err) {
       console.error(`Error saving ${type} follow-up record:`, err);
       const serverMsg = err.response?.data?.message || err.friendlyError?.message || err.message;
-      alert(`Failed to save ${type} follow-up record: ${serverMsg}`);
+      await showAlert({ type: 'error', title: 'Save Failed', message: `Failed to save ${type} follow-up record: ${serverMsg}` });
     } finally {
       setSubmitting(false);
     }
@@ -482,6 +490,7 @@ export default function NurseFollowUpReport() {
       source_registry: selectedHfTask.source_registry,
       source_record_id: selectedHfTask.source_record_id,
       timeframe: selectedHfTask.timeframe,
+      ...formPayload,
       visit_mode: formPayload.followup_conducted || selectedHfTask.visit_mode,
       contact_mode: formPayload.followup_conducted || 'Phone Call',
       outcome: formPayload.answering_status === 'Yes' 
@@ -494,10 +503,9 @@ export default function NurseFollowUpReport() {
         : 'Stable - No worsening shortness of breath',
       medication_adherence: formPayload.medication_adherence === 'Yes' 
         ? 'Compliant - Taking all meds as prescribed' 
-        : 'Non-Compliant / Side Effects',
+        : (formPayload.medication_adherence === 'No' ? 'Non-Compliant / Side Effects' : formPayload.medication_adherence),
       assigned_nurse: getLoggedInNurseName() || selectedHfTask.assigned_nurse || 'Staff Nurse',
-      notes: notesSummary,
-      ...formPayload
+      notes: notesSummary
     };
 
     try {
@@ -527,7 +535,7 @@ export default function NurseFollowUpReport() {
     } catch (err) {
       console.error('Error saving HF follow-up form:', err);
       const serverMsg = err.response?.data?.message || err.friendlyError?.message || err.response?.data?.error || err.message;
-      alert(`Save Error: ${serverMsg || 'Failed to record HF follow-up.'}`);
+      await showAlert({ type: 'error', title: 'Save Error', message: serverMsg || 'Failed to record HF follow-up.' });
     } finally {
       setSubmitting(false);
     }
@@ -675,6 +683,7 @@ export default function NurseFollowUpReport() {
       const rowRegType = getTaskRegistryType(task).toUpperCase();
       if (rowRegType === 'STEMI' && !canViewStemiFollowup) return false;
       if (rowRegType === 'NSTEMI' && !canViewNstemiFollowup) return false;
+      if (rowRegType === 'CABG' && !canViewCabgFollowup) return false;
       if (rowRegType === 'HF' && !canViewHfFollowup) return false;
 
       // 1. Search Query Filter
@@ -705,7 +714,7 @@ export default function NurseFollowUpReport() {
 
       return true;
     });
-  }, [tasks, searchQuery, registryTypeFilter, fromDate, toDate, canViewHfFollowup, canViewStemiFollowup, canViewNstemiFollowup]);
+  }, [tasks, searchQuery, registryTypeFilter, fromDate, toDate, canViewHfFollowup, canViewStemiFollowup, canViewNstemiFollowup, canViewCabgFollowup]);
 
   // 4. Dynamic KPI Calculations strictly from base-filtered state
   const kpis = useMemo(() => {
@@ -759,8 +768,8 @@ export default function NurseFollowUpReport() {
         return raw === 'in progress' || raw === 'in-progress' || raw === 'inprogress';
       }
       if (statusFilter === 'Deceased') {
-        const raw = (task.overall_registry_status || task.status || '').toLowerCase();
-        return raw === 'deceased' || String(task.is_deceased).toLowerCase() === 'yes';
+        const raw = (task.overall_registry_status || task.status || '').toLowerCase().trim();
+        return raw === 'deceased' || String(task.is_deceased).toLowerCase() === 'yes' || String(task.patient_status || '').toUpperCase() === 'DECEASED';
       }
       const raw = (task.overall_registry_status || task.status || '').toLowerCase().trim();
       return raw === statusFilter.toLowerCase().trim();
@@ -852,7 +861,11 @@ export default function NurseFollowUpReport() {
       try {
         response = await api.post(`/nurse-dashboard/tasks/${selectedTask.task_id}/log`, payload);
       } catch (e1) {
-        response = await api.post(`/nurse-followup-report/tasks/${selectedTask.task_id}/log`, payload);
+        if (e1?.response?.status === 404) {
+          response = await api.post(`/nurse-followup-report/tasks/${selectedTask.task_id}/log`, payload);
+        } else {
+          throw e1;
+        }
       }
 
       if (response.data && response.data.success) {
@@ -868,17 +881,17 @@ export default function NurseFollowUpReport() {
     } catch (err) {
       console.error('Error submitting outreach log for', selectedTask, err);
       const detailedError = err.response?.data?.error || err.response?.data?.message || err.message || 'Failed to record outreach log.';
-      alert(`Outreach Save Error: ${detailedError}`);
+      await showAlert({ type: 'error', title: 'Outreach Save Error', message: detailedError });
     } finally {
       setSubmitting(false);
     }
   };
 
-  // 7. Export CSV / Excel (Blob with UTF-8 BOM, exports filtered records safely without truncation)
-  const handleExportCSV = () => {
-    const exportDataset = (filteredTasks && filteredTasks.length > 0) ? filteredTasks : tasks;
+  // 7. Export Formatted Excel (.xlsx using ExcelJS, strictly from filtered records)
+  const handleExportExcel = async () => {
+    const exportDataset = Array.isArray(filteredTasks) ? filteredTasks : [];
     if (exportDataset.length === 0) {
-      alert('No records available to export.');
+      await showAlert({ type: 'warning', title: 'No Records', message: 'No matching follow-up records available to export.' });
       return;
     }
 
@@ -897,39 +910,58 @@ export default function NurseFollowUpReport() {
       'Notes'
     ];
 
-    const escapeCell = (val) => {
-      if (val === null || val === undefined) return '""';
-      const cleanStr = String(val).replace(/[\r\n]+/g, ' ').trim();
-      return `"${cleanStr.replace(/"/g, '""')}"`;
-    };
+    const workbook = new ExcelJS.Workbook();
+    workbook.creator = 'CARE Cardio Registry';
+    workbook.created = new Date();
+    const sheet = workbook.addWorksheet('Follow-Up Report', {
+      views: [{ state: 'frozen', ySplit: 1 }]
+    });
 
-    const rows = exportDataset.map((t) => {
+    const headerRow = sheet.addRow(headers);
+    headerRow.height = 24;
+    headerRow.eachCell((cell) => {
+      cell.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 11 };
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F172A' } };
+      cell.alignment = { vertical: 'middle', horizontal: 'left' };
+      cell.border = {
+        bottom: { style: 'thin', color: { argb: 'FF334155' } }
+      };
+    });
+
+    exportDataset.forEach((t) => {
       const rawStatus = (t.overall_registry_status || t.status || '').trim();
       const sLower = rawStatus.toLowerCase();
       const statusLabel = (sLower === 'required' || sLower === 'follow-up scheduled') ? 'Pending' : (rawStatus || 'Pending');
 
-      return [
-        t.task_id || '',
-        escapeCell(t.mr_no),
-        escapeCell(t.patient_name),
-        escapeCell(t.gender),
-        t.age || '',
-        escapeCell(t.phone_no),
-        escapeCell(t.source_registry || t.registry_type),
-        escapeCell(statusLabel),
+      sheet.addRow([
+        t.task_id ?? '',
+        t.mr_no || '',
+        t.patient_name || '',
+        t.gender || '',
+        t.age ?? '',
+        t.phone_no || '',
+        getTaskRegistryType(t),
+        statusLabel,
         t.target_date ? String(t.target_date).split('T')[0] : '',
-        escapeCell(t.visit_mode),
-        escapeCell(t.assigned_nurse),
-        escapeCell(t.nurse_notes)
-      ].join(',');
+        t.visit_mode || '',
+        t.assigned_nurse || '',
+        t.nurse_notes ? String(t.nurse_notes).replace(/[\r\n]+/g, ' ').trim() : ''
+      ]);
     });
 
-    const csvContent = '\uFEFF' + [headers.map(escapeCell).join(','), ...rows].join('\r\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const widths = [12, 16, 26, 12, 8, 16, 16, 20, 14, 16, 22, 42];
+    widths.forEach((w, i) => {
+      sheet.getColumn(i + 1).width = w;
+    });
+
+    const buffer = await workbook.xlsx.writeBuffer();
+    const blob = new Blob([buffer], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `Nurse_Followup_Report_${getLocalDateString()}.csv`;
+    link.download = `Nurse_Followup_Report_${getLocalDateString()}.xlsx`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -1064,14 +1096,14 @@ export default function NurseFollowUpReport() {
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
           <button
-            onClick={canExportFollowupExcel ? handleExportCSV : undefined}
-            disabled={!canExportFollowupExcel || tasks.length === 0}
+            onClick={canExportFollowupExcel ? handleExportExcel : undefined}
+            disabled={!canExportFollowupExcel || !filteredTasks || filteredTasks.length === 0}
             className={`px-4 py-2.5 rounded-xl transition-all flex items-center gap-2 border ${
               !canExportFollowupExcel
                 ? 'bg-slate-800/60 text-slate-400 border-slate-700 cursor-not-allowed opacity-60'
                 : 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm cursor-pointer border-emerald-500/40 disabled:opacity-50 disabled:cursor-not-allowed'
             }`}
-            title={!canExportFollowupExcel ? 'Disabled: requires Clinical Reports Export & Print (Approve) permission' : 'Download Excel Sheet'}
+            title={!canExportFollowupExcel ? 'Disabled: requires Clinical Reports Export & Print (Approve) permission' : 'Download Excel Sheet (.xlsx)'}
           >
             <FileSpreadsheet className="w-4 h-4" />
             <span>Download Excel Sheet</span>
@@ -1113,6 +1145,7 @@ export default function NurseFollowUpReport() {
                 <option value="All">All Registries</option>
                 <option value="STEMI">STEMI Registry</option>
                 <option value="NSTEMI">NSTEMI Registry</option>
+                <option value="CABG">CABG Registry</option>
                 <option value="HF">Heart Failure (HF)</option>
               </select>
               <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />

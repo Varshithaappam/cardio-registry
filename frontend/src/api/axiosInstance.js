@@ -20,9 +20,6 @@ api.interceptors.request.use(
       if (config.headers) {
         delete config.headers.Authorization;
         delete config.headers['Authorization'];
-        delete config.headers['X-User-Name'];
-        delete config.headers['X-User-Id'];
-        delete config.headers['X-User-Role'];
       }
       return config;
     }
@@ -31,25 +28,6 @@ api.interceptors.request.use(
 
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
-    }
-
-    const storedUser = sessionStorage.getItem('user') || localStorage.getItem('user');
-    if (storedUser) {
-      try {
-        const userObj = typeof storedUser === 'string' ? JSON.parse(storedUser) : storedUser;
-        const userName = userObj.username || userObj.name || userObj.full_name || userObj.email;
-        if (userName) {
-          config.headers['X-User-Name'] = userName;
-        }
-        if (userObj.id || userObj.userId || userObj.user_id) {
-          config.headers['X-User-Id'] = userObj.id || userObj.userId || userObj.user_id;
-        }
-        if (userObj.role || userObj.role_name) {
-          config.headers['X-User-Role'] = userObj.role || userObj.role_name;
-        }
-      } catch (e) {
-        config.headers['X-User-Name'] = storedUser;
-      }
     }
 
     return config;
@@ -69,6 +47,8 @@ api.interceptors.response.use(
       sessionStorage.removeItem('token');
       sessionStorage.removeItem('user');
       sessionStorage.clear();
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
 
       if (window.location.pathname !== '/login') {
         window.location.href = '/login';

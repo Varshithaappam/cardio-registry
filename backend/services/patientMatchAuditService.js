@@ -90,26 +90,40 @@ async function getAuditHistory({ limit = 50, offset = 0, patientId = null }) {
       a.created_at,
       p.patient_name AS patient_name,
       p.mr_no AS patient_mr_no,
-      c.patient_name AS candidate_name,
-      c.mr_no AS candidate_mr_no
+      COALESCE(s.patient_name, c.patient_name) AS candidate_name,
+      COALESCE(s.mr_no, c.mr_no) AS candidate_mr_no
     FROM [patient_match_audit] a
     LEFT JOIN [patient_demographics] p ON a.reg_patient_id = p.reg_patient_id
-    LEFT JOIN [patient_demographics] c ON a.candidate_patient_id = c.reg_patient_id
+    LEFT JOIN [patient_staging] s ON a.candidate_patient_id = s.staging_id
+    LEFT JOIN [patient_demographics] c ON a.candidate_patient_id = c.reg_patient_id AND s.staging_id IS NULL
     WHERE (@patientId IS NULL OR a.reg_patient_id = @patientId OR a.candidate_patient_id = @patientId)
     ORDER BY a.created_at DESC, a.audit_id DESC
     OFFSET @offset ROWS FETCH NEXT @limit ROWS ONLY;
   `);
 
-  const countRes = await pool.request().query(`
-    SELECT COUNT(*) AS total FROM [patient_match_audit];
+  const countReq = pool.request();
+  countReq.input('patientId', db.sql.Int, patientId ? Number(patientId) : null);
+  const countRes = await countReq.query(`
+    SELECT COUNT(*) AS total
+    FROM [patient_match_audit] a
+    WHERE (@patientId IS NULL OR a.reg_patient_id = @patientId OR a.candidate_patient_id = @patientId);
   `);
+
+  const safeJsonParse = (val, fallback) => {
+    if (!val) return fallback;
+    try {
+      return typeof val === 'string' ? JSON.parse(val) : val;
+    } catch {
+      return fallback;
+    }
+  };
 
   return {
     total: countRes.recordset[0]?.total || 0,
     logs: res.recordset.map(r => ({
       ...r,
-      field_scores: r.field_scores ? JSON.parse(r.field_scores) : null,
-      reasons: r.reasons ? JSON.parse(r.reasons) : []
+      field_scores: safeJsonParse(r.field_scores, null),
+      reasons: safeJsonParse(r.reasons, [])
     }))
   };
 }

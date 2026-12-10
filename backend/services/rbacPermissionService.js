@@ -67,9 +67,64 @@ function buildMergedPermissions(roleCode, rawPerms = []) {
   });
 }
 
-// Short TTL cache (15 seconds) invalidated immediately on Role Master updates
+const fs = require('fs');
+const path = require('path');
+
+// Short TTL caches (configurable via RBAC_CACHE_TTL_MS, 0 to disable) + persisted revocation store
 const rolePermCache = new Map();
-const CACHE_TTL_MS = 15000;
+const userIdentityCache = new Map();
+const REVOCATION_FILE = path.join(__dirname, '..', '.rbac-revocations.json');
+const revokedBeforeByUser = new Map();
+const CACHE_TTL_MS = Number.isFinite(Number(process.env.RBAC_CACHE_TTL_MS))
+  ? Math.max(0, Number(process.env.RBAC_CACHE_TTL_MS))
+  : 15000;
+
+try {
+  if (fs.existsSync(REVOCATION_FILE)) {
+    const parsed = JSON.parse(fs.readFileSync(REVOCATION_FILE, 'utf8'));
+    if (parsed && typeof parsed === 'object') {
+      const nowSec = Math.floor(Date.now() / 1000);
+      for (const [uid, ts] of Object.entries(parsed)) {
+        const numUid = Number(uid);
+        const numTs = Number(ts);
+        if (Number.isInteger(numUid) && numUid > 0 && Number.isFinite(numTs) && nowSec - numTs < 86400 * 7) {
+          revokedBeforeByUser.set(numUid, numTs);
+        }
+      }
+    }
+  }
+} catch (_) {
+  // Ignore malformed/missing revocation store on boot
+}
+
+function persistRevocations() {
+  try {
+    const obj = {};
+    for (const [uid, ts] of revokedBeforeByUser.entries()) {
+      obj[String(uid)] = ts;
+    }
+    fs.writeFileSync(REVOCATION_FILE, JSON.stringify(obj), 'utf8');
+  } catch (_) {
+    // Non-fatal in read-only test environments
+  }
+}
+
+function revokeUserTokens(userId) {
+  const uid = Number(userId);
+  if (Number.isInteger(uid) && uid > 0) {
+    revokedBeforeByUser.set(uid, Math.floor(Date.now() / 1000));
+    userIdentityCache.delete(uid);
+    persistRevocations();
+  }
+}
+
+function isTokenRevokedForUser(userId, tokenIatSeconds) {
+  const uid = Number(userId);
+  const cutoff = revokedBeforeByUser.get(uid);
+  if (!cutoff) return false;
+  const iat = Number(tokenIatSeconds || 0);
+  return !iat || iat < cutoff;
+}
 
 function invalidateRolePermissionCache(roleId = null) {
   if (roleId !== null && roleId !== undefined) {
@@ -79,33 +134,34 @@ function invalidateRolePermissionCache(roleId = null) {
   }
 }
 
-async function resolveUserRoleIdentity(user) {
-  if (user?.role_id && user?.role_code) {
-    return { role_id: Number(user.role_id), role_code: user.role_code };
+function invalidateUserIdentityCache(userId = null) {
+  if (userId !== null && userId !== undefined) {
+    userIdentityCache.delete(Number(userId));
+  } else {
+    userIdentityCache.clear();
   }
+}
 
-  const userId = user?.userId || user?.id;
-  if (userId) {
+async function resolveUserRoleIdentity(user) {
+  const userId = Number(user?.userId || user?.id);
+  if (Number.isInteger(userId) && userId > 0) {
+    const now = Date.now();
+    const cached = userIdentityCache.get(userId);
+    if (cached && now - cached.fetchedAt < CACHE_TTL_MS) {
+      return cached.identity;
+    }
+
     const res = await db.query(
-      `SELECT u.role_id, r.role_code, r.status
+      `SELECT u.role_id, u.username, u.full_name, u.facility, r.role_code, r.role_name, r.status, u.is_active
        FROM dbo.users u
        JOIN dbo.roles r ON u.role_id = r.role_id
-       WHERE u.user_id = @userId AND u.is_active = 1;`,
-      { userId: Number(userId) }
+       WHERE u.user_id = @userId AND u.is_active = 1
+         AND (r.status IS NULL OR LOWER(r.status) != 'inactive');`,
+      { userId }
     );
-    if (res.recordset && res.recordset.length > 0) {
-      return res.recordset[0];
-    }
-  }
-
-  if (user?.role) {
-    const res = await db.query(
-      `SELECT role_id, role_code, status FROM dbo.roles WHERE role_name = @roleName;`,
-      { roleName: String(user.role) }
-    );
-    if (res.recordset && res.recordset.length > 0) {
-      return res.recordset[0];
-    }
+    const identity = res.recordset && res.recordset.length > 0 ? res.recordset[0] : null;
+    userIdentityCache.set(userId, { fetchedAt: now, identity });
+    return identity;
   }
 
   return null;
@@ -168,6 +224,10 @@ module.exports = {
   SYSTEM_MODULES,
   buildMergedPermissions,
   invalidateRolePermissionCache,
+  invalidateUserIdentityCache,
+  revokeUserTokens,
+  isTokenRevokedForUser,
+  resolveUserRoleIdentity,
   getPermissionsMapForUser,
   checkPermissionInMap
 };

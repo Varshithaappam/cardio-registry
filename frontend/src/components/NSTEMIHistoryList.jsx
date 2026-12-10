@@ -7,7 +7,7 @@ import { formatDateForDisplay, formatDateTimeForDisplay } from '../utils/dateUti
 import { useAlert } from '../context/AlertContext';
 import { usePermissions } from '../context/PermissionContext';
 
-export default function NSTEMIHistoryList({ regPatientId, patientName, onEditEventClick, isReadOnly = false }) {
+export default function NSTEMIHistoryList({ regPatientId, patientName, onEditEventClick, onRefreshPatient, isReadOnly = false }) {
   const navigate = useNavigate();
   const { showAlert, showConfirm } = useAlert();
   const { can } = usePermissions();
@@ -60,6 +60,7 @@ export default function NSTEMIHistoryList({ regPatientId, patientName, onEditEve
           message: 'NSTEMI Registry record soft-deleted successfully.'
         });
         fetchHistory();
+        if (onRefreshPatient) onRefreshPatient();
       } else {
         showAlert({
           type: 'danger',
@@ -97,6 +98,7 @@ export default function NSTEMIHistoryList({ regPatientId, patientName, onEditEve
           message: 'NSTEMI Registry record restored successfully.'
         });
         fetchHistory();
+        if (onRefreshPatient) onRefreshPatient();
       } else {
         showAlert({
           type: 'danger',
@@ -177,7 +179,7 @@ export default function NSTEMIHistoryList({ regPatientId, patientName, onEditEve
           const encounterNum = record.encounterNum;
           const isDeletedRecord = record.status === 1 || record.status === 'deleted' || record.is_deleted === 1 || record.is_deleted === true;
           const isDraftRecord = (record.status === 2 || record.status === 'draft') && !isDeletedRecord;
-          
+
           return (
             <div
               key={record.nstemi_id}
@@ -214,7 +216,7 @@ export default function NSTEMIHistoryList({ regPatientId, patientName, onEditEve
                   </div>
                 </div>
               </div>
- 
+
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => navigate(`/patient/${regPatientId}/view/${record.nstemi_id}?formType=NSTEMI`, { state: { from: `/patient/${regPatientId}` } })}
@@ -223,7 +225,7 @@ export default function NSTEMIHistoryList({ regPatientId, patientName, onEditEve
                   <span>View Form</span>
                   <ArrowUpRight className="w-3.5 h-3.5 text-slate-500" />
                 </button>
- 
+
                 {isDeletedRecord ? (
                   <>
                     <button
@@ -237,11 +239,10 @@ export default function NSTEMIHistoryList({ regPatientId, patientName, onEditEve
                     <button
                       disabled={!canDelete}
                       onClick={canDelete ? () => handleUndeleteRecord(record.nstemi_id, record.acs_no || record.ip_no) : undefined}
-                      className={`px-2.5 py-1.5 border rounded-lg text-xs font-bold flex items-center gap-1 transition-colors ${
-                        !canDelete
+                      className={`px-2.5 py-1.5 border rounded-lg text-xs font-bold flex items-center gap-1 transition-colors ${!canDelete
                           ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed opacity-60'
                           : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-300 cursor-pointer shadow-xs'
-                      }`}
+                        }`}
                       title={!canDelete ? 'Disabled: requires NSTEMI Registry (Delete) permission' : 'Restore / Undelete NSTEMI Record'}
                     >
                       <RotateCcw className={`w-3.5 h-3.5 ${!canDelete ? 'text-slate-400' : 'text-emerald-600'}`} />
@@ -254,42 +255,39 @@ export default function NSTEMIHistoryList({ regPatientId, patientName, onEditEve
                       <button
                         disabled={!canEdit}
                         onClick={!canEdit ? undefined : () => navigate(`/patient/${regPatientId}/edit/${record.nstemi_id}?formType=NSTEMI`)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-extrabold flex items-center gap-1.5 shadow-sm transition-all ${
-                          !canEdit
+                        className={`px-3 py-1.5 rounded-lg text-xs font-extrabold flex items-center gap-1.5 shadow-sm transition-all ${!canEdit
                             ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-60'
                             : 'bg-amber-500 hover:bg-amber-600 text-white cursor-pointer border border-amber-600'
-                        }`}
+                          }`}
                         title={!canEdit ? (isReadOnly ? 'Editing is disabled for Inactive/Deceased patients.' : 'Disabled: requires NSTEMI Registry (Edit) permission') : 'Resume Form Filling'}
                       >
                         <Play className="w-3.5 h-3.5 fill-current" />
                         <span>Resume Form Filling</span>
                       </button>
                     )}
-     
+
                     {!isDraftRecord && (
                       <button
                         disabled={!canEdit}
                         onClick={!canEdit ? undefined : () => navigate(`/patient/${regPatientId}/edit/${record.nstemi_id}?formType=NSTEMI`)}
-                        className={`px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 transition-colors ${
-                          !canEdit
+                        className={`px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 transition-colors ${!canEdit
                             ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-60'
                             : 'bg-orange-600 hover:bg-orange-700 text-white cursor-pointer'
-                        }`}
+                          }`}
                         title={!canEdit ? (isReadOnly ? 'Editing is disabled for Inactive/Deceased patients.' : 'Disabled: requires NSTEMI Registry (Edit) permission') : 'Edit Form'}
                       >
                         <span>Edit Form</span>
                         <ArrowUpRight className="w-3.5 h-3.5" />
                       </button>
                     )}
-     
+
                     <button
                       disabled={!canDelete}
                       onClick={canDelete ? () => handleDeleteRecord(record.nstemi_id, record.acs_no) : undefined}
-                      className={`px-2.5 py-1.5 border rounded-lg text-xs font-bold flex items-center gap-1 transition-colors ${
-                        !canDelete
+                      className={`px-2.5 py-1.5 border rounded-lg text-xs font-bold flex items-center gap-1 transition-colors ${!canDelete
                           ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed opacity-60'
                           : 'bg-red-50 hover:bg-red-100 text-red-700 border-red-200 cursor-pointer'
-                      }`}
+                        }`}
                       title={!canDelete ? 'Disabled: requires NSTEMI Registry (Delete) permission' : 'Delete NSTEMI Record'}
                     >
                       <Trash2 className={`w-3.5 h-3.5 ${!canDelete ? 'text-slate-400' : 'text-red-600'}`} />

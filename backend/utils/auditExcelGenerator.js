@@ -88,25 +88,6 @@ const formatFieldLabel = (key) => {
     .replace(/\b\w/g, c => c.toUpperCase());
 };
 
-// const normalizeVal = (val) => {
-//   if (val === null || val === undefined) return '';
-//   let s = String(val).trim();
-//   if (s === 'null' || s === 'undefined' || s === '') return '';
-//   if (/^\d{4}-\d{2}-\d{2}T/.test(s)) {
-//     s = s.split('T')[0];
-//   }
-//   const lower = s.toLowerCase();
-//   if (['no', 'false', '0'].includes(lower)) return 'No';
-//   if (['yes', 'true', '1'].includes(lower)) return 'Yes';
-//   if (['unknown'].includes(lower)) return 'Unknown';
-//   if (['referred from (department / practice)', 'referred from (department/practice)', 'referred from'].includes(lower)) return '';
-//   if (!isNaN(s) && s !== '') {
-//     const num = Number(s);
-//     if (!isNaN(num)) return String(num);
-//   }
-//   return s;
-// };
-
 const normalizeVal = (val) => {
   if (val === null || val === undefined) return '';
   let s = String(val).trim();
@@ -607,17 +588,22 @@ async function generateAuditExcel({ logs = [], patientName = '', patientMr = '',
     right: { style: 'thin', color: { argb: 'FFE0E0E0' } }
   };
 
+  const safeExcelCell = (v) => {
+    if (v === null || v === undefined) return '';
+    const s = String(v);
+    return /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+  };
+
   filteredLogs.forEach((log) => {
     const auditId = log.audit_id || '';
     const ts = formatTimestampIST(log.timestamp);
-    const action = String(log.action_type || '').toUpperCase();
-    const regType = String(log.registry_type || 'HF').toUpperCase();
-    const recId = log.record_identifier || log.record_id || '—';
-    const userName = log.username || log.user_id || 'User';
+    const action = safeExcelCell(String(log.action_type || '').toUpperCase());
+    const regType = safeExcelCell(String(log.registry_type || 'HF').toUpperCase());
+    const recId = safeExcelCell(log.record_identifier || log.record_id || '—');
+    const userName = safeExcelCell(log.username || log.user_id || 'User');
 
     const parsedChanges = parseChangedFields(log);
-    const modifiedFields = formatModifiedFields(parsedChanges);
-    const rawValues = formatRawValues(log);
+    const modifiedFields = safeExcelCell(formatModifiedFields(parsedChanges));
 
     const dataRow = worksheet.addRow([
       auditId,

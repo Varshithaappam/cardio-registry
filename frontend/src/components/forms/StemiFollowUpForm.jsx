@@ -155,7 +155,19 @@ export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onS
     }));
   }, [patientData, taskData]);
 
+  useEffect(() => {
+    if (formData.is_deceased === 'Yes') {
+      setFormData((prev) => ({
+        ...prev,
+        vaccinations_details: '',
+        join_program_opt_in: 'No',
+        patient_feedback: ''
+      }));
+    }
+  }, [formData.is_deceased]);
+
   const handleSymptomToggle = (symptom) => {
+    if (readOnly) return;
     setFormData((prev) => {
       const current = prev.selected_symptoms || [];
       const updated = current.includes(symptom)
@@ -170,6 +182,7 @@ export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onS
   };
 
   const handleEventToggle = (evt) => {
+    if (readOnly) return;
     setFormData((prev) => {
       const current = prev.selected_clinical_events || [];
       const updated = current.includes(evt)
@@ -184,6 +197,7 @@ export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onS
   };
 
   const handleDrugGridChange = (index, field, value) => {
+    if (readOnly) return;
     setFormData((prev) => {
       const grid = [...prev.drug_grid];
       grid[index] = { ...grid[index], [field]: value };
@@ -246,18 +260,60 @@ export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onS
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (readOnly || submitting) return;
+
+    const validationErrors = [];
+    if (!formData.answering_status || !String(formData.answering_status).trim()) {
+      validationErrors.push('Answering Status (Yes/No) is required.');
+    }
+    if (formData.answering_status === 'No' && (!formData.no_answer_reason || !String(formData.no_answer_reason).trim())) {
+      validationErrors.push('Reason for No Answer is required when Answering Status is No.');
+    }
+    if (formData.answering_status === 'Yes') {
+      if (!formData.health_status || !String(formData.health_status).trim()) {
+        validationErrors.push("Health Status ('Healthy' / 'Unhealthy') is required when Answering Status is Yes.");
+      }
+      if (formData.health_status === 'Unhealthy' && (!formData.health_unhealthy_details || !String(formData.health_unhealthy_details).trim())) {
+        validationErrors.push("Please specify details for 'Unhealthy' health status.");
+      }
+    }
+    if (formData.date_of_admission && formData.date_of_discharge) {
+      if (new Date(formData.date_of_discharge) < new Date(formData.date_of_admission)) {
+        validationErrors.push('Date of discharge cannot be earlier than date of admission.');
+      }
+    }
     if (formData.is_deceased === 'Yes' && formData.date_of_death) {
       const todayStr = getLocalDateString();
       const parsedDeathDate = String(formData.date_of_death).split('T')[0];
       if (parsedDeathDate > todayStr) {
-        alert('Date of death cannot be in the future.');
-        return;
+        validationErrors.push('Date of death cannot be in the future.');
+      }
+      if (formData.date_of_admission && parsedDeathDate < String(formData.date_of_admission).split('T')[0]) {
+        validationErrors.push('Date of death cannot be earlier than date of admission.');
       }
     }
+    if (validationErrors.length > 0) {
+      alert(`Please complete the required fields before saving:\n\n• ${validationErrors.join('\n• ')}`);
+      return;
+    }
+
+    const sanitizedPayload = {
+      ...formData,
+      vaccinations_details: formData.is_deceased === 'Yes' ? null : (formData.vaccinations_details || null),
+      join_program_opt_in: formData.is_deceased === 'Yes' ? 'No' : formData.join_program_opt_in,
+      patient_feedback: formData.is_deceased === 'Yes' ? null : (formData.patient_feedback || null),
+      cause_of_death: formData.is_deceased === 'Yes'
+        ? (formData.cause_of_death === 'Others' ? 'Others specify' : formData.cause_of_death)
+        : null,
+      cause_of_death_other_details: formData.is_deceased === 'Yes' && ['Others', 'Others specify'].includes(formData.cause_of_death)
+        ? formData.cause_of_death_other_details
+        : null
+    };
+
     setSubmitting(true);
     try {
       if (onSave) {
-        await onSave(formData);
+        await onSave(sanitizedPayload);
       }
     } catch (err) {
       console.error('Error submitting form:', err);
@@ -288,6 +344,7 @@ export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onS
           <div className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border border-white/30 shadow-xs ${isStemi ? 'bg-red-900/60' : 'bg-amber-900/60'}`}>
             <span className="text-xs font-bold text-white/90">Overall Status:</span>
             <select
+              disabled={readOnly}
               value={formData.overall_registry_status || 'Completed'}
               onChange={(e) => setFormData({ ...formData, overall_registry_status: e.target.value })}
               className={`bg-white text-slate-900 font-bold text-xs px-2.5 py-1 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 ${isStemi ? 'focus:ring-red-600 focus:border-red-600' : 'focus:ring-orange-500 focus:border-orange-500'} cursor-pointer shadow-xs`}
@@ -324,6 +381,7 @@ export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onS
               <label className="form-field-label">IP No. (Hospital Episode)</label>
               <input
                 type="text"
+                disabled={readOnly}
                 placeholder="e.g. IP-2026-8891"
                 value={formData.ip_no}
                 onChange={(e) => setFormData({ ...formData, ip_no: e.target.value })}
@@ -335,6 +393,7 @@ export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onS
               <label className="form-field-label">ACS No. / Episode ID</label>
               <input
                 type="text"
+                disabled={readOnly}
                 placeholder="e.g. ACS.0001"
                 maxLength={8}
                 value={formData.acs_no || ''}
@@ -349,6 +408,7 @@ export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onS
               <label className="form-field-label">Follow-Up Date</label>
               <input
                 type="date"
+                disabled={readOnly}
                 value={formData.patient_followup_date}
                 onChange={(e) => setFormData({ ...formData, patient_followup_date: e.target.value })}
                 className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 font-medium"
@@ -358,6 +418,7 @@ export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onS
             <div>
               <label className="form-field-label">Follow-Up Conducted</label>
               <select
+                disabled={readOnly}
                 value={formData.followup_conducted}
                 onChange={(e) => setFormData({ ...formData, followup_conducted: e.target.value })}
                 className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 font-medium"
@@ -371,6 +432,7 @@ export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onS
             <div>
               <label className="form-field-label">Follow-Up Attempt in Visit</label>
               <select
+                disabled={readOnly}
                 value={formData.attempt_number}
                 onChange={(e) => setFormData({ ...formData, attempt_number: parseInt(e.target.value, 10) })}
                 className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 font-medium"
@@ -384,6 +446,7 @@ export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onS
             <div>
               <label className="form-field-label">Answering Status</label>
               <select
+                disabled={readOnly}
                 value={formData.answering_status}
                 onChange={(e) => setFormData({ ...formData, answering_status: e.target.value })}
                 className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 font-medium"
@@ -409,6 +472,7 @@ export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onS
                 <label className="form-field-label">Reason for No Answer</label>
                 <input
                   type="text"
+                  disabled={readOnly}
                   placeholder="e.g. Switched off, Wrong number, No answer after 3 rings"
                   value={formData.no_answer_reason}
                   onChange={(e) => setFormData({ ...formData, no_answer_reason: e.target.value })}
@@ -432,6 +496,7 @@ export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onS
                 <label className="flex items-center gap-1.5 cursor-pointer">
                   <input
                     type="radio"
+                    disabled={readOnly}
                     name="health_status"
                     value="Healthy"
                     checked={formData.health_status === 'Healthy'}
@@ -443,6 +508,7 @@ export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onS
                 <label className="flex items-center gap-1.5 cursor-pointer text-rose-600">
                   <input
                     type="radio"
+                    disabled={readOnly}
                     name="health_status"
                     value="Unhealthy"
                     checked={formData.health_status === 'Unhealthy'}
@@ -458,6 +524,7 @@ export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onS
               <div className="col-span-full">
                 <label className="form-field-label">If Unhealthy, please specify details:</label>
                 <AutoTextarea
+                  disabled={readOnly}
                   value={formData.health_unhealthy_details}
                   onChange={(e) => setFormData({ ...formData, health_unhealthy_details: e.target.value })}
                   placeholder="Describe patient health issues or symptoms..."
@@ -469,6 +536,7 @@ export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onS
             <div className="col-span-full">
               <label className="form-field-label">What Medications are you still taking? (please specify)</label>
               <AutoTextarea
+                disabled={readOnly}
                 value={formData.medications_still_taking}
                 onChange={(e) => setFormData({ ...formData, medications_still_taking: e.target.value })}
                 placeholder="List current ongoing medications..."
@@ -479,6 +547,7 @@ export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onS
             <div>
               <label className="form-field-label">Any side effects observed?</label>
               <select
+                disabled={readOnly}
                 value={formData.side_effects_observed}
                 onChange={(e) => setFormData({ ...formData, side_effects_observed: e.target.value })}
                 className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg"
@@ -494,6 +563,7 @@ export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onS
                 <label className="form-field-label">If Yes, please describe side effects:</label>
                 <input
                   type="text"
+                  disabled={readOnly}
                   value={formData.side_effects_details}
                   onChange={(e) => setFormData({ ...formData, side_effects_details: e.target.value })}
                   placeholder="e.g. Gastric irritation, dizziness, muscle pain"
@@ -505,6 +575,7 @@ export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onS
             <div>
               <label className="form-field-label">Any changes in Medications by Physician?</label>
               <select
+                disabled={readOnly}
                 value={formData.physician_medication_changes}
                 onChange={(e) => setFormData({ ...formData, physician_medication_changes: e.target.value })}
                 className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg"
@@ -520,6 +591,7 @@ export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onS
                 <label className="form-field-label">If Yes, specify changes:</label>
                 <input
                   type="text"
+                  disabled={readOnly}
                   value={formData.physician_medication_changes_details}
                   onChange={(e) => setFormData({ ...formData, physician_medication_changes_details: e.target.value })}
                   placeholder="e.g. Dose altered, new drug added"
@@ -531,6 +603,7 @@ export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onS
             <div className="col-span-full">
               <label className="form-field-label">Any new health complaints? (please describe)</label>
               <AutoTextarea
+                disabled={readOnly}
                 value={formData.new_health_complaints}
                 onChange={(e) => setFormData({ ...formData, new_health_complaints: e.target.value })}
                 placeholder="Details of new health complaints..."
@@ -556,6 +629,7 @@ export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onS
                 >
                   <input
                     type="checkbox"
+                    disabled={readOnly}
                     checked={isSelected}
                     onChange={() => handleSymptomToggle(symptom)}
                     className={`w-4 h-4 rounded cursor-pointer focus:ring-0 focus:outline-none ${isStemi ? 'text-red-600 accent-red-600' : 'text-orange-500 accent-orange-500'}`}
@@ -570,6 +644,7 @@ export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onS
             <label className="form-field-label">Other Symptoms (specify):</label>
             <input
               type="text"
+              disabled={readOnly}
               value={formData.symptom_other_details}
               onChange={(e) => setFormData({ ...formData, symptom_other_details: e.target.value })}
               placeholder="Any other unlisted symptoms..."
@@ -587,6 +662,7 @@ export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onS
             <div className="flex items-center gap-3">
               <span className="font-semibold text-slate-700">Following medication as prescribed?</span>
               <select
+                disabled={readOnly}
                 value={formData.medication_adherence}
                 onChange={(e) => setFormData({ ...formData, medication_adherence: e.target.value })}
                 className="px-2 py-1 bg-white border border-slate-300 rounded-md font-bold text-xs"
@@ -603,6 +679,7 @@ export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onS
               <label className="form-field-label">If No, please specify reason:</label>
               <input
                 type="text"
+                disabled={readOnly}
                 value={formData.medication_adherence_no_reason}
                 onChange={(e) => setFormData({ ...formData, medication_adherence_no_reason: e.target.value })}
                 placeholder="Reason for non-adherence (e.g. Cost, side effects, forgot)"
@@ -629,6 +706,7 @@ export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onS
                           <span>Other:</span>
                           <input
                             type="text"
+                            disabled={readOnly}
                             placeholder="Specify drug name..."
                             value={drug.otherName || ''}
                             onChange={(e) => handleDrugGridChange(index, 'otherName', e.target.value)}
@@ -641,6 +719,7 @@ export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onS
                           {drug.name === 'Statin' && (
                             <input
                               type="text"
+                              disabled={readOnly}
                               placeholder="Dose..."
                               value={drug.dose || ''}
                               onChange={(e) => handleDrugGridChange(index, 'dose', e.target.value)}
@@ -655,6 +734,7 @@ export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onS
                         <label className="flex items-center gap-1 cursor-pointer">
                           <input
                             type="radio"
+                            disabled={readOnly}
                             name={`taking_${index}`}
                             value="Yes"
                             checked={drug.taking === 'Yes'}
@@ -665,6 +745,7 @@ export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onS
                         <label className="flex items-center gap-1 cursor-pointer">
                           <input
                             type="radio"
+                            disabled={readOnly}
                             name={`taking_${index}`}
                             value="No"
                             checked={drug.taking === 'No'}
@@ -679,6 +760,7 @@ export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onS
                         <label className="flex items-center gap-1 cursor-pointer">
                           <input
                             type="radio"
+                            disabled={readOnly}
                             name={`recent_${index}`}
                             value="Yes"
                             checked={drug.inRecentVisit === 'Yes'}
@@ -689,6 +771,7 @@ export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onS
                         <label className="flex items-center gap-1 cursor-pointer">
                           <input
                             type="radio"
+                            disabled={readOnly}
                             name={`recent_${index}`}
                             value="No"
                             checked={drug.inRecentVisit === 'No'}
@@ -716,6 +799,7 @@ export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onS
               <label className="form-field-label">Trop-I Result</label>
               <input
                 type="text"
+                disabled={readOnly}
                 value={formData.trop_i_result}
                 onChange={(e) => setFormData({ ...formData, trop_i_result: limitDecimalDigits(e.target.value, 3) })}
                 placeholder="Trop-I (e.g. 0.04)"
@@ -727,6 +811,7 @@ export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onS
               <label className="form-field-label">Creatinine</label>
               <input
                 type="text"
+                disabled={readOnly}
                 value={formData.creatinine_result}
                 onChange={(e) => setFormData({ ...formData, creatinine_result: limitDecimalDigits(e.target.value, 3) })}
                 placeholder="Creatinine (e.g. 1.1)"
@@ -738,6 +823,7 @@ export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onS
               <label className="form-field-label">BNP / NT-proBNP</label>
               <input
                 type="text"
+                disabled={readOnly}
                 value={formData.bnp_nt_probnp_result}
                 onChange={(e) => setFormData({ ...formData, bnp_nt_probnp_result: limitDecimalDigits(e.target.value, 3) })}
                 placeholder="BNP (e.g. 450 pg/mL)"
@@ -749,6 +835,7 @@ export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onS
               <label className="form-field-label">Haemoglobin</label>
               <input
                 type="text"
+                disabled={readOnly}
                 value={formData.hemoglobin_result}
                 onChange={(e) => setFormData({ ...formData, hemoglobin_result: limitDecimalDigits(e.target.value, 3) })}
                 placeholder="Hb (e.g. 13.5)"
@@ -760,6 +847,7 @@ export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onS
               <label className="form-field-label">Sodium</label>
               <input
                 type="text"
+                disabled={readOnly}
                 value={formData.sodium_result}
                 onChange={(e) => setFormData({ ...formData, sodium_result: limitDecimalDigits(e.target.value, 3) })}
                 placeholder="Sodium (e.g. 138)"
@@ -771,6 +859,7 @@ export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onS
               <label className="form-field-label">Potassium</label>
               <input
                 type="text"
+                disabled={readOnly}
                 value={formData.potassium_result}
                 onChange={(e) => setFormData({ ...formData, potassium_result: limitDecimalDigits(e.target.value, 3) })}
                 placeholder="Potassium (e.g. 4.2)"
@@ -781,6 +870,7 @@ export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onS
             <div className="col-span-2">
               <label className="form-field-label">2D ECHO Done?</label>
               <select
+                disabled={readOnly}
                 value={formData.echo_done}
                 onChange={(e) => setFormData({ ...formData, echo_done: e.target.value })}
                 className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg"
@@ -809,6 +899,7 @@ export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onS
                 >
                   <input
                     type="checkbox"
+                    disabled={readOnly}
                     checked={isSelected}
                     onChange={() => handleEventToggle(evt)}
                     className="w-4 h-4 text-red-600 accent-red-600 rounded focus:ring-0 focus:outline-none"
@@ -823,6 +914,7 @@ export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onS
             <label className="form-field-label">Other Clinical Event Details:</label>
             <input
               type="text"
+              disabled={readOnly}
               value={formData.event_other_details}
               onChange={(e) => setFormData({ ...formData, event_other_details: e.target.value })}
               placeholder="Details of other major clinical events..."
@@ -834,6 +926,7 @@ export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onS
             <div>
               <label className="form-field-label">Death Occurred?</label>
               <select
+                disabled={readOnly}
                 value={formData.is_deceased}
                 onChange={(e) => setFormData({ ...formData, is_deceased: e.target.value })}
                 className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg font-bold text-rose-700"
@@ -849,6 +942,7 @@ export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onS
                 <div>
                   <label className="form-field-label">Died within 30 days of discharge?</label>
                   <select
+                    disabled={readOnly}
                     value={formData.died_within_30days_discharge}
                     onChange={(e) => setFormData({ ...formData, died_within_30days_discharge: e.target.value })}
                     className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg"
@@ -875,6 +969,7 @@ export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onS
                   <label className="form-field-label">Place of Death</label>
                   <input
                     type="text"
+                    disabled={readOnly}
                     value={formData.place_of_death}
                     onChange={(e) => setFormData({ ...formData, place_of_death: e.target.value })}
                     placeholder="e.g. Hospital, Home, In-Transit"
@@ -885,22 +980,24 @@ export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onS
                 <div>
                   <label className="form-field-label">Cause of Death</label>
                   <select
-                    value={formData.cause_of_death}
+                    disabled={readOnly}
+                    value={formData.cause_of_death === 'Others' ? 'Others specify' : formData.cause_of_death}
                     onChange={(e) => setFormData({ ...formData, cause_of_death: e.target.value })}
                     className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg"
                   >
                     <option value="">Select...</option>
                     <option value="Cardiac">Cardiac</option>
                     <option value="Non-cardiac">Non-cardiac</option>
-                    <option value="Others specify">Others specify</option>
+                    <option value="Others specify">Others</option>
                   </select>
                 </div>
 
-                {formData.cause_of_death === 'Others specify' && (
+                {(formData.cause_of_death === 'Others specify' || formData.cause_of_death === 'Others') && (
                   <div>
                     <label className="form-field-label">Specify Other Cause of Death:</label>
                     <input
                       type="text"
+                      disabled={readOnly}
                       value={formData.cause_of_death_other_details}
                       onChange={(e) => setFormData({ ...formData, cause_of_death_other_details: e.target.value })}
                       className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg"
@@ -923,19 +1020,21 @@ export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onS
               <label className="form-field-label">Any Vaccinations (please specify)</label>
               <input
                 type="text"
-                value={formData.vaccinations_details}
+                disabled={readOnly || formData.is_deceased === 'Yes'}
+                value={formData.is_deceased === 'Yes' ? '' : formData.vaccinations_details}
                 onChange={(e) => setFormData({ ...formData, vaccinations_details: e.target.value })}
-                placeholder="e.g. Influenza, Pneumococcal"
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg"
+                placeholder={formData.is_deceased === 'Yes' ? 'N/A (Deceased)' : 'e.g. Influenza, Pneumococcal'}
+                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg disabled:bg-slate-100 disabled:text-slate-400"
               />
             </div>
 
             <div>
               <label className="form-field-label">Do you want to join in follow-up program?</label>
               <select
-                value={formData.join_program_opt_in}
+                disabled={readOnly || formData.is_deceased === 'Yes'}
+                value={formData.is_deceased === 'Yes' ? 'No' : formData.join_program_opt_in}
                 onChange={(e) => setFormData({ ...formData, join_program_opt_in: e.target.value })}
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg font-bold text-emerald-700"
+                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg font-bold text-emerald-700 disabled:bg-slate-100 disabled:text-slate-400"
               >
                 <option value="">Select...</option>
                 <option value="Yes">Yes</option>
@@ -946,9 +1045,10 @@ export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onS
             <div className="col-span-full">
               <label className="form-field-label">Patient Feedback</label>
               <AutoTextarea
-                value={formData.patient_feedback}
+                disabled={readOnly || formData.is_deceased === 'Yes'}
+                value={formData.is_deceased === 'Yes' ? 'N/A (Deceased)' : formData.patient_feedback}
                 onChange={(e) => setFormData({ ...formData, patient_feedback: e.target.value })}
-                placeholder="Notes or patient feedback on overall health/care..."
+                placeholder={formData.is_deceased === 'Yes' ? 'N/A (Deceased)' : 'Notes or patient feedback on overall health/care...'}
                 className="px-3 py-2 bg-white border border-slate-300 rounded-lg"
               />
             </div>
