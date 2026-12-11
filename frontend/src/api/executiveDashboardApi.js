@@ -29,3 +29,45 @@ export async function fetchExecutiveFollowupTasks() {
   }
   return [];
 }
+
+/**
+ * Generate deterministic + Qwen 1.5B dashboard briefing
+ */
+export async function fetchDashboardBriefing({ dashboardType = 'Clinical Intelligence Dashboard', filters = {} } = {}) {
+  const res = await api.post('/executive-dashboard/briefing', { dashboardType, filters });
+  if (res.data && res.data.success) {
+    return res.data;
+  }
+  throw new Error(res.data?.message || 'Failed to generate dashboard briefing.');
+}
+
+/**
+ * Fetch offline Qwen 2.5 ONNX Executive AI Summary (strictly aggregate & PII-redacted)
+ */
+export async function fetchExecutiveAiSummary(forceRefresh = false) {
+  try {
+    const res = await api.get('/ai/executive-summary', {
+      params: forceRefresh ? { refresh: 'true' } : undefined,
+      timeout: 180000
+    });
+    if (res.data && res.data.success) {
+      return res.data;
+    }
+    throw new Error(res.data?.message || 'Failed to generate AI executive summary.');
+  } catch (err) {
+    if (err?.code === 'ECONNABORTED') {
+      throw new Error('Local Qwen 2.5 inference timed out on CPU. Click Retry to generate again.');
+    }
+    const rawMsg = err?.response?.data?.message || err?.message || '';
+    const isGenericSaveError = /unable to save changes/i.test(rawMsg);
+    const status = err?.response?.status;
+    if (isGenericSaveError || !rawMsg) {
+      throw new Error(
+        status && status >= 500
+          ? 'Offline AI summary service is temporarily unavailable. Please verify backend connectivity and click Retry.'
+          : 'Unable to reach the offline AI summary service. Please check your connection and click Retry.'
+      );
+    }
+    throw new Error(rawMsg);
+  }
+}

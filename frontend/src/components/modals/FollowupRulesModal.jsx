@@ -330,22 +330,7 @@ export default function FollowupRulesModal({ isOpen, onClose, canEdit = false, o
               </div>
 
               {/* ACS Call Window, Attempts & LTFU */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
-                <div>
-                  <label className="block text-[10px] font-black uppercase text-slate-500 mb-1">
-                    Extra Grace Months
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={12}
-                    disabled={!canEdit}
-                    value={acsRule.grace_months}
-                    onChange={(e) => setAcsRule({ ...acsRule, grace_months: e.target.value === '' ? '' : parseInt(e.target.value, 10) })}
-                    className="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-bold text-blue-700 disabled:bg-slate-100"
-                  />
-                  <span className="text-[10px] text-slate-400 mt-1 block">Months after due month</span>
-                </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
                 <div>
                   <label className="block text-[10px] font-black uppercase text-slate-500 mb-1">
                     Max 'Not Answered'
@@ -414,20 +399,6 @@ export default function FollowupRulesModal({ isOpen, onClose, canEdit = false, o
                     disabled={!canEdit}
                     value={hfRule.frequency_months}
                     onChange={(e) => setHfRule({ ...hfRule, frequency_months: e.target.value === '' ? '' : parseInt(e.target.value, 10) })}
-                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-bold text-blue-700 disabled:bg-slate-100"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-black uppercase text-slate-500 mb-1">
-                    Extra Grace Months
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={12}
-                    disabled={!canEdit}
-                    value={hfRule.grace_months}
-                    onChange={(e) => setHfRule({ ...hfRule, grace_months: e.target.value === '' ? '' : parseInt(e.target.value, 10) })}
                     className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-bold text-blue-700 disabled:bg-slate-100"
                   />
                 </div>

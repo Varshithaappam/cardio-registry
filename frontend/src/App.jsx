@@ -24,6 +24,7 @@ import { sanitizePayload } from "./utils/payloadSanitizer";
 import { usePermissions } from "./context/PermissionContext";
 import { AccessRestricted } from "./components/common/PermissionGate";
 import ErrorBoundary from "./components/common/ErrorBoundary";
+import GlobalGuideBot from "./components/common/GlobalGuideBot";
 
 import {
   Heart,
@@ -120,8 +121,8 @@ function NavTabButton({ id, active, onClick, icon: Icon, label }) {
       type="button"
       onClick={onClick}
       className={`px-3.5 py-3 text-xs transition-all flex items-center gap-2 border-b-[3px] -mb-px whitespace-nowrap cursor-pointer ${active
-          ? 'border-teal-600 text-teal-700 bg-teal-50/80 font-bold rounded-t-md'
-          : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50 font-semibold'
+        ? 'border-teal-600 text-teal-700 bg-teal-50/80 font-bold rounded-t-md'
+        : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50 font-semibold'
         }`}
     >
       <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-teal-600' : 'text-slate-400'}`} />
@@ -146,9 +147,9 @@ function MainLayout({ records, nurse, onLogout }) {
   const canViewDashboard = canAny([
     ['EXECUTIVE_DASHBOARD', 'view'],
     ['FINANCIAL_DASHBOARD', 'view'],
-    ['HF_REGISTRY', 'view'],
-    ['STEMI_REGISTRY', 'view'],
-    ['NSTEMI_REGISTRY', 'view']
+    ['HF_REGISTRY', 'approve'],
+    ['STEMI_REGISTRY', 'approve'],
+    ['NSTEMI_REGISTRY', 'approve']
   ]);
   const canViewPatients = canAny(PATIENT_DIRECTORY_PERMS);
   const canViewFollowup = canAny([
@@ -235,7 +236,7 @@ function MainLayout({ records, nurse, onLogout }) {
               <h1 className="text-sm sm:text-[15px] tracking-tight text-white font-extrabold whitespace-nowrap">
                 CARE CARDIOVASCULAR REGISTRY
               </h1>
-              
+
             </div>
           </div>
 
@@ -298,8 +299,8 @@ function MainLayout({ records, nurse, onLogout }) {
             <form onSubmit={handleChangePasswordSubmit} className="p-5 space-y-3.5 text-xs">
               {cpStatus.message && (
                 <div className={`p-2.5 rounded-lg border font-medium ${cpStatus.type === 'success'
-                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                    : 'bg-rose-50 border-rose-200 text-rose-800'
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                  : 'bg-rose-50 border-rose-200 text-rose-800'
                   }`}>
                   {cpStatus.message}
                 </div>
@@ -369,7 +370,7 @@ function MainLayout({ records, nurse, onLogout }) {
                 active={path === '/dashboard' || path === '/'}
                 onClick={() => navigate('/dashboard')}
                 icon={LayoutDashboard}
-                label="Clinical Intelligence Dashboard"
+                label="Executive Dashboard"
               />
             )}
 
@@ -445,6 +446,7 @@ function MainLayout({ records, nurse, onLogout }) {
           <span>CARE Clinical Registry Portal • Fully verified according to standard guidelines & medical data quality practices.</span>
         </div>
       </footer>
+      <GlobalGuideBot records={records} />
     </div>
   );
 }
@@ -944,7 +946,7 @@ export default function App() {
   };
 
   const getDefaultLandingRoute = () => {
-    if (canAny([['EXECUTIVE_DASHBOARD', 'view'], ['FINANCIAL_DASHBOARD', 'view'], ['HF_REGISTRY', 'view'], ['STEMI_REGISTRY', 'view'], ['NSTEMI_REGISTRY', 'view']])) {
+    if (canAny([['EXECUTIVE_DASHBOARD', 'view'], ['FINANCIAL_DASHBOARD', 'view'], ['HF_REGISTRY', 'approve'], ['STEMI_REGISTRY', 'approve'], ['NSTEMI_REGISTRY', 'approve']])) {
       return '/dashboard';
     }
     if (canAny(PATIENT_DIRECTORY_PERMS)) {
@@ -991,9 +993,9 @@ export default function App() {
                     anyOf={[
                       ['EXECUTIVE_DASHBOARD', 'view'],
                       ['FINANCIAL_DASHBOARD', 'view'],
-                      ['HF_REGISTRY', 'view'],
-                      ['STEMI_REGISTRY', 'view'],
-                      ['NSTEMI_REGISTRY', 'view']
+                      ['HF_REGISTRY', 'approve'],
+                      ['STEMI_REGISTRY', 'approve'],
+                      ['NSTEMI_REGISTRY', 'approve']
                     ]}
                   >
                     <DashboardPage />

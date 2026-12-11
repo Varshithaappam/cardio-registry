@@ -11,4 +11,12 @@ router.get(
   executiveDashboardController.getExecutiveMetrics
 );
 
+// POST /api/executive-dashboard/briefing
+router.post(
+  '/briefing',
+  authenticateToken,
+  requireAnyPermission([['EXECUTIVE_DASHBOARD', 'view'], ['FINANCIAL_DASHBOARD', 'view']]),
+  executiveDashboardController.getDashboardBriefing
+);
+
 module.exports = router;

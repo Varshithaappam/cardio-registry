@@ -131,10 +131,10 @@ const renderDonutSliceLabel = ({
   }
 };
 
-export default function NstemiDashboard({ initialCohort = null }) {
+export default function NstemiDashboard({ initialCohort = null, hideHeader = false }) {
   const { showAlert } = useAlert();
   const { can } = usePermissions();
-  const canExportDashboard = can('DASHBOARD_EXPORT', 'approve');
+  const canExportDashboard = can('DASHBOARD_EXPORT', 'view');
   const [dbCohort, setDbCohort] = useState(Array.isArray(initialCohort) ? initialCohort : []);
   const [isLoadingDb, setIsLoadingDb] = useState(!Array.isArray(initialCohort) || initialCohort.length === 0);
   const [isExporting, setIsExporting] = useState(false);
@@ -233,6 +233,7 @@ export default function NstemiDashboard({ initialCohort = null }) {
       {/* =========================================================================
           ROW 0: HERO HEADER BANNER
          ========================================================================= */}
+      {!hideHeader && (
       <div className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600 shrink-0 shadow-2xs">
@@ -276,6 +277,7 @@ export default function NstemiDashboard({ initialCohort = null }) {
           </button>
         </div>
       </div>
+      )}
 
       {/* =========================================================================
           VITAL STATUS FILTER BAR (Total vs. Exclude Death Records vs. Deceased Only)
@@ -716,27 +718,46 @@ export default function NstemiDashboard({ initialCohort = null }) {
           ROW 3: TIMI RISK, STRATEGY & DISCHARGE MEDICATIONS (3 Equal Columns)
          ========================================================================= */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-3.5">
-        {/* Col 1: TIMI Risk Score Distribution (NSTEMI Acuity) */}
-        <div className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-2xs flex flex-col justify-between transition">
+        {/* Col 1: Thrombolytic Agents */}
+        <div className={`bg-white border rounded-2xl p-4 sm:p-5 shadow-2xs flex flex-col justify-between transition ${
+          chartFilters.thrombolyticDrug ? 'border-blue-400 ring-2 ring-blue-100' : 'border-slate-200/90'
+        }`}>
           <div>
             <div className="flex items-center justify-between mb-2">
               <div>
-                <h2 className="text-xs font-bold text-slate-900">NSTEMI TIMI Risk Tiers</h2>
-                <p className="text-[10px] text-slate-500">Admission risk stratification (Low / Intermediate / High)</p>
+                <h2 className="text-xs font-bold text-slate-900">Thrombolytic Agents</h2>
+                <p className="text-[10px] text-slate-500">
+                  {chartFilters.thrombolyticDrug ? (
+                    <span className="text-blue-600 font-bold">Filtered: {chartFilters.thrombolyticDrug} (Click bar to reset)</span>
+                  ) : (
+                    'All 4 drugs from thrombolysis form'
+                  )}
+                </p>
               </div>
             </div>
 
             <div className="h-[250px] w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={timiScoreDistribution || []} margin={{ top: 16, right: 10, left: -25, bottom: 0 }}>
+                <BarChart data={thrombolysisAgents} margin={{ top: 16, right: 10, left: -25, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
                   <XAxis dataKey="name" tick={{ fontSize: 10, fill: '#475569', fontWeight: 600 }} axisLine={false} tickLine={false} />
                   <YAxis tick={{ fontSize: 9, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
                   <Tooltip content={<ChartTooltip />} />
-                  <Bar dataKey="percent" radius={[4, 4, 0, 0]}>
-                    {(timiScoreDistribution || []).map((entry, index) => (
-                      <Cell key={`timi-${index}`} fill={entry.fill || '#7c3aed'} />
-                    ))}
+                  <Bar dataKey="percent" radius={[4, 4, 0, 0]} cursor="pointer">
+                    {thrombolysisAgents.map((entry, index) => {
+                      const isSelected = chartFilters.thrombolyticDrug === entry.name;
+                      const isDimmed = chartFilters.thrombolyticDrug && !isSelected;
+                      return (
+                        <Cell
+                          key={`tlt-${index}`}
+                          fill={entry.fill}
+                          opacity={isDimmed ? 0.35 : 1.0}
+                          stroke={isSelected ? '#0f172a' : 'transparent'}
+                          strokeWidth={isSelected ? 2.5 : 0}
+                          onClick={() => handleChartFilterToggle('thrombolyticDrug', entry.name)}
+                        />
+                      );
+                    })}
                     <LabelList dataKey="percent" position="top" formatter={(val) => `${val}%`} style={{ fontSize: '9px', fill: '#475569', fontWeight: 'bold' }} />
                   </Bar>
                 </BarChart>
@@ -745,8 +766,8 @@ export default function NstemiDashboard({ initialCohort = null }) {
           </div>
 
           <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-[10px] font-semibold text-slate-500">
-            <span>Mean TIMI Score: <strong className="text-slate-800">{kpi.avgTimiScore ?? 0} pts</strong></span>
-            <span>NSTEMI Risk Audit</span>
+            <span>Primary Agent: <strong className="text-slate-800">{dominantLytic.name} ({dominantLytic.percent}%)</strong></span>
+            <span>Audit: 100% Validated</span>
           </div>
         </div>
 

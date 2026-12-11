@@ -57,10 +57,11 @@ import { fetchGdmtCohort } from '../../api/gdmtApi';
 import { fetchStemiCohort, fetchNstemiCohort } from '../../api/acsApi';
 import { usePermissions } from '../../context/PermissionContext';
 import { useAlert } from '../../context/AlertContext';
-import { fetchExecutiveDashboardMetrics, fetchExecutiveFollowupTasks } from '../../api/executiveDashboardApi';
+import { fetchExecutiveDashboardMetrics, fetchExecutiveFollowupTasks, fetchDashboardBriefing } from '../../api/executiveDashboardApi';
 import { computeAnalytics } from '../../utils/gdmtEngine';
 import { computeAcsAnalytics, resolveAcsStrategy } from '../../utils/acsEngine';
 import { exportExecutiveDashboardExcel } from '../../utils/executiveExcelGenerator';
+import ExecutiveAiSummaryCard from './ExecutiveAiSummaryCard';
 import {
   getAcsBilledCost,
   isRegistryDeceased,
@@ -127,12 +128,12 @@ const BasisBadge = ({ type = 'H', compact = false, recs = null }) => {
   );
 };
 
-export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort = [], initialStemiCohort = [], initialNstemiCohort = [], onTotalRecordsChange }) {
+export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort = [], initialStemiCohort = [], initialNstemiCohort = [], onTotalRecordsChange, externalFilters = null, onExternalFiltersChange = null }) {
   const { showAlert } = useAlert();
   const { can, permissionsLoaded } = usePermissions();
   const canViewExecOverview = can('EXECUTIVE_DASHBOARD', 'view');
   const canViewFinancial = can('FINANCIAL_DASHBOARD', 'view');
-  const canExportDashboard = can('DASHBOARD_EXPORT', 'approve');
+  const canExportDashboard = can('DASHBOARD_EXPORT', 'view');
 
   // Raw Cohort States
   const [hfCohort, setHfCohort] = useState(initialHfCohort || []);
@@ -147,6 +148,28 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
   const [executiveViewMode, setExecutiveViewMode] = useState('summary'); // 'summary' (60-sec scan) | 'audit' (full audit)
   const [isClinicalAuditOpen, setIsClinicalAuditOpen] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
+  const [briefingData, setBriefingData] = useState(null);
+  const [isBriefingLoading, setIsBriefingLoading] = useState(false);
+
+  const handleGenerateBriefing = async () => {
+    if (isBriefingLoading) return;
+    setIsBriefingLoading(true);
+    try {
+      const res = await fetchDashboardBriefing({
+        dashboardType: activeExecTab === 'financial' ? 'Financial Dashboard' : 'Clinical Intelligence Dashboard',
+        filters
+      });
+      setBriefingData(res);
+    } catch (err) {
+      await showAlert({
+        type: 'error',
+        title: 'Briefing Error',
+        message: err?.response?.data?.message || err?.message || 'Failed to generate AI briefing.'
+      });
+    } finally {
+      setIsBriefingLoading(false);
+    }
+  };
 
   useEffect(() => {
     if (activeExecTab === 'overview' && !canViewExecOverview && canViewFinancial) {
@@ -198,7 +221,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
             ? Promise.resolve({ data: initialNstemiCohort })
             : (canNstemiView ? fetchNstemiCohort() : Promise.resolve({ data: [] })),
           canExec ? fetchExecutiveDashboardMetrics() : Promise.resolve(null),
-          canFollowupTasksView ? fetchExecutiveFollowupTasks() : Promise.resolve([])
+          (canFollowupTasksView && isFilterActive) ? fetchExecutiveFollowupTasks() : Promise.resolve([])
         ];
 
         const results = await Promise.allSettled(promises);
@@ -253,19 +276,45 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
     };
   }, [permissionsLoaded, canExec, canHfView, canStemiView, canNstemiView, canFollowupTasksView, initialHfCohort]);
 
-  // Global Filter States
-  const [filters, setFilters] = useState({
-    datePreset: 'All Time',
-    startDate: '',
-    endDate: '',
-    agePreset: 'All',
-    minAge: '',
-    maxAge: '',
-    gender: 'All',
-    vitalStatus: 'All Records', // 'All Records' | 'Exclude Death Records' | 'Deceased Only'
-    paymentMode: 'All',
-    consultant: 'All'
+  // Global Filter States (synced with Dashboard.jsx when provided)
+  const [internalFilters, setInternalFilters] = useState(() => {
+    const now = new Date();
+    const ytdStart = `${now.getFullYear()}-01-01`;
+    const ytdEnd = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    return {
+      datePreset: 'YTD',
+      startDate: ytdStart,
+      endDate: ytdEnd,
+      agePreset: 'All',
+      minAge: '',
+      maxAge: '',
+      gender: 'All',
+      vitalStatus: 'All Records', // 'All Records' | 'Exclude Death Records' | 'Deceased Only'
+      paymentMode: 'All',
+      consultant: 'All'
+    };
   });
+  const filters = externalFilters || internalFilters;
+  const setFilters = onExternalFiltersChange || setInternalFilters;
+
+  // Lazy-load follow-up tasks as soon as any Global Filter becomes active so Section 7 graphs filter accurately
+  useEffect(() => {
+    const hasFilter = Boolean(
+      filters.startDate || filters.endDate ||
+      filters.minAge !== '' || filters.maxAge !== '' ||
+      filters.gender !== 'All' || filters.vitalStatus !== 'All Records' ||
+      filters.paymentMode !== 'All' || filters.consultant !== 'All'
+    );
+    if (hasFilter && followupTasks.length === 0 && canFollowupTasksView) {
+      fetchExecutiveFollowupTasks()
+        .then((tasks) => {
+          if (Array.isArray(tasks) && tasks.length > 0) {
+            setFollowupTasks(tasks);
+          }
+        })
+        .catch(() => { });
+    }
+  }, [filters, followupTasks.length, canFollowupTasksView]);
 
   const [activePopover, setActivePopover] = useState(null); // 'date' | 'age' | 'status' | 'gender' | 'payment' | 'consultant' | null
 
@@ -2434,11 +2483,28 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
             )}
 
             <button
+              type="button"
+              onClick={handleGenerateBriefing}
+              disabled={isBriefingLoading}
+              className="px-3.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-2xs bg-slate-900 hover:bg-slate-800 text-white cursor-pointer disabled:opacity-60"
+              title="Generate Qwen 1.5B Executive Briefing from verified database findings"
+            >
+              {isBriefingLoading ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <span>Summarizing...</span>
+                </>
+              ) : (
+                <span>Generate AI Briefing</span>
+              )}
+            </button>
+
+            <button
               onClick={canExportDashboard ? handleExportXlsx : undefined}
               disabled={!canExportDashboard || isExporting}
               className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-2xs ${!canExportDashboard
-                  ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-60'
-                  : 'bg-emerald-600 hover:bg-emerald-700 text-white hover:shadow-xs cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed'
+                ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-60'
+                : 'bg-emerald-600 hover:bg-emerald-700 text-white hover:shadow-xs cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed'
                 }`}
               title={
                 !canExportDashboard
@@ -2462,8 +2528,53 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
         </div>
       </div>
 
+      {briefingData && (
+        <div className="bg-white border border-teal-200 rounded-2xl p-5 shadow-sm space-y-3">
+          <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2">
+            <div>
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-teal-900">
+                Dashboard Briefing ({briefingData.verifiedFindings?.dashboardType || 'Executive'})
+              </h3>
+              <p className="text-[11px] text-slate-500">
+                Period: {briefingData.verifiedFindings?.periodLabel || 'Current'} · Engine: {briefingData.source}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setBriefingData(null)}
+              className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+              aria-label="Close briefing"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <div className="text-xs text-slate-700 whitespace-pre-line leading-relaxed">
+            {briefingData.briefing}
+          </div>
+          {Array.isArray(briefingData.verifiedFindings?.watchlist) && briefingData.verifiedFindings.watchlist.length > 0 && (
+            <div className="pt-2 border-t border-slate-100 flex flex-wrap gap-2">
+              {briefingData.verifiedFindings.watchlist.map((w, idx) => (
+                <a
+                  key={idx}
+                  href={`/patient/${w.regPatientId}`}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 text-[11px] font-bold"
+                >
+                  <span>{w.patientRef}</span>
+                  <span>· {w.daysOverdue}d overdue</span>
+                </a>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       {activeExecTab === 'overview' && canViewExecOverview && (
         <>
+          {/* =========================================================================
+              OFFLINE AI EXECUTIVE CLINICAL BRIEFING (Qwen 2.5 ONNX · PII Redacted)
+             ========================================================================= */}
+          <ExecutiveAiSummaryCard />
+
           {/* =========================================================================
           SECTION 1: HEADLINE KPIS (7 Clinical & Operational Cards - Cost Excluded)
          ========================================================================= */}
@@ -3841,13 +3952,13 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
               <div className="bg-[#FCFCFD] border border-slate-300/80 ring-1 ring-slate-200/70 rounded-2xl shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08),0_1px_3px_rgba(15,23,42,0.04)] hover:border-slate-400/80 hover:shadow-[0_8px_20px_-6px_rgba(15,23,42,0.12)] transition-all duration-200 p-4 flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-bold tracking-tight text-slate-700 uppercase">ACTIVE PIPELINE &amp; GRACE</span>
+                    <span className="text-[10px] font-bold tracking-tight text-slate-700 uppercase">ACTIVE PIPELINE</span>
                     <Clock className="w-3.5 h-3.5 text-blue-600" />
                   </div>
                   <div className="text-2xl font-extrabold text-blue-700 mt-1">{followupAnalytics.pendingVisits}</div>
                 </div>
                 <p className="text-[11px] text-slate-500 mt-2 pt-2 border-t border-slate-200/70">
-                  Due this month: <strong className="text-slate-800">{followupAnalytics.dueThisMonthCount}</strong> · Grace window: <strong className="text-amber-700">{followupAnalytics.inGraceCount}</strong>
+                  Due this month: <strong className="text-slate-800">{followupAnalytics.dueThisMonthCount}</strong>
                 </p>
               </div>
 
@@ -3897,7 +4008,10 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                           <XAxis dataKey="month" stroke="#64748b" fontSize={10} />
                           <YAxis stroke="#94a3b8" fontSize={10} allowDecimals={false} />
                           <Tooltip
-                            formatter={(val, name) => [`${val} visits`, name]}
+                            formatter={(val, name, entry) => {
+                              const total = entry?.payload?.total ?? 0;
+                              return [`${val} / ${total} (${val} out of ${total} expected follow-ups)`, name];
+                            }}
                             contentStyle={{ backgroundColor: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0', fontSize: '11.5px' }}
                           />
                           <Legend wrapperStyle={{ fontSize: '10px' }} />
@@ -3932,7 +4046,10 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                           <XAxis dataKey="registry" stroke="#64748b" fontSize={10.5} fontWeight={600} />
                           <YAxis stroke="#94a3b8" fontSize={10} allowDecimals={false} />
                           <Tooltip
-                            formatter={(val, name) => [`${val} visits`, name]}
+                            formatter={(val, name, entry) => {
+                              const total = entry?.payload?.total ?? 0;
+                              return [`${val} / ${total} (${val} out of ${total} expected follow-ups)`, name];
+                            }}
                             contentStyle={{ backgroundColor: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0', fontSize: '11.5px' }}
                           />
                           <Legend wrapperStyle={{ fontSize: '10px' }} />
@@ -4038,12 +4155,6 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                             <span className="font-bold text-slate-900">{m.percent}% ({m.count})</span>
                           </div>
                         ))}
-                        <div className="pt-2 border-t border-slate-100 flex justify-between text-[11px] text-slate-600">
-                          <span>Completed / Overdue</span>
-                          <span className="font-bold text-slate-900">
-                            {followupAnalytics.hfSummary.completed} / <span className="text-rose-600">{followupAnalytics.hfSummary.overdue}</span>
-                          </span>
-                        </div>
                       </div>
                     </div>
                   ) : (
@@ -4062,7 +4173,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                     <span className="text-[11px] font-bold tracking-wider text-amber-900 uppercase">ACS: STEMI VS NSTEMI RETENTION PROTOCOL</span>
                     <BasisBadge type="H" compact recs={followupAnalytics.acsComparison.reduce((s, a) => s + (a.episodes || 0), 0)} />
                   </div>
-                  <p className="text-[10px] text-slate-500 mb-3">Post-discharge 1M/3M/6M/12M protocol adherence &amp; grace-window tracking</p>
+                  <p className="text-[10px] text-slate-500 mb-3">Post-discharge 1M/3M/6M/12M protocol adherence tracking</p>
 
                   {followupAnalytics.acsComparison.some(s => s.episodes > 0) ? (
                     <div className="space-y-3">
@@ -4091,8 +4202,8 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                               <span className="text-emerald-700">{s.protocolDone} Full</span>
                             </div>
                             <div className="text-[11px] text-slate-600 flex justify-between">
-                              <span>Grace / Due Now</span>
-                              <span className="font-semibold text-amber-800">{s.inGrace} / {s.dueNow}</span>
+                              <span>Due This Month</span>
+                              <span className="font-semibold text-amber-800">{s.dueNow}</span>
                             </div>
                             <div className="text-[11px] text-slate-600 flex justify-between">
                               <span>Completed / Overdue</span>

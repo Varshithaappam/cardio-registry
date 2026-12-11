@@ -44,7 +44,6 @@ const OVERALL_REGISTRY_STATUS_OPTIONS = [
   'All (Default)',
   'Pending',
   'Due This Month',
-  'In Grace Window',
   'Due in 7 Days',
   'Missed / Overdue',
   'Missed (Max Attempts)',
@@ -68,7 +67,7 @@ export default function NurseFollowUpReport() {
   const canLogStemiFollowup = canAny([['FOLLOWUP_MODULE', 'create'], ['FOLLOWUP_MODULE', 'edit'], ['STEMI_REGISTRY', 'create'], ['STEMI_REGISTRY', 'edit']]);
   const canLogNstemiFollowup = canAny([['FOLLOWUP_MODULE', 'create'], ['FOLLOWUP_MODULE', 'edit'], ['NSTEMI_REGISTRY', 'create'], ['NSTEMI_REGISTRY', 'edit']]);
   const canEditRules = canAny([['FOLLOWUP_MODULE', 'edit'], ['FOLLOWUP_MODULE', 'approve']]);
-  const canExportFollowupExcel = can('CLINICAL_REPORT_EXPORT', 'approve');
+  const canExportFollowupExcel = can('CLINICAL_REPORT_EXPORT', 'view');
 
   const [isRulesModalOpen, setIsRulesModalOpen] = useState(false);
 
@@ -741,9 +740,6 @@ export default function NurseFollowUpReport() {
       }
       if (statusFilter === 'Due This Month') {
         return Boolean(task.due_this_month);
-      }
-      if (statusFilter === 'In Grace Window') {
-        return Boolean(task.in_grace_window);
       }
       if (statusFilter === 'Due in 7 Days') {
         return isTaskDueIn7Days(task);
@@ -1526,11 +1522,6 @@ export default function NurseFollowUpReport() {
                                       : 'bg-slate-50 text-slate-500 border-slate-200'
                                 }`}>
                                   Attempts: {task.attempt_count}/{task.max_attempts || 3}
-                                </span>
-                              )}
-                              {task.in_grace_window && (
-                                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                                  Grace Month
                                 </span>
                               )}
                               {task.can_retry_today === false && task.last_attempt_date && (

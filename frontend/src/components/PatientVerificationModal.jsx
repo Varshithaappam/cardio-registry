@@ -35,7 +35,7 @@ export default function PatientVerificationModal({
   const [loading, setLoading] = useState(false);
   const [showBreakdown, setShowBreakdown] = useState(false);
   const { can } = usePermissions();
-  const canApproveMerge = can('PATIENT_REGISTRATION', 'approve');
+  const canApproveMerge = can('PATIENT_REGISTRATION', 'edit');
 
   if (!isOpen || !verificationData) return null;
 

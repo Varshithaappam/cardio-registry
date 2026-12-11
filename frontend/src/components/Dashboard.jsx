@@ -23,11 +23,13 @@ import ContraindicationDrawer from './dashboard/ContraindicationDrawer';
 import StemiDashboard from './dashboard/StemiDashboard';
 import NstemiDashboard from './dashboard/NstemiDashboard';
 import AdminExecutiveDashboard from './dashboard/AdminExecutiveDashboard';
+import GlobalFilterBar, { DEFAULT_GLOBAL_FILTER } from './dashboard/GlobalFilterBar';
 import { Flame, Stethoscope, Building2 } from 'lucide-react';
 
 import { fetchGdmtCohort } from '../api/gdmtApi';
 import { fetchStemiCohort, fetchNstemiCohort } from '../api/acsApi';
 import { filterCohort, computeAnalytics } from '../utils/gdmtEngine';
+import { filterExecutiveRecord } from '../utils/executiveAnalyticsHelpers';
 import { exportCohortExcel } from '../utils/excelReportGenerator';
 import { usePermissions } from '../context/PermissionContext';
 import { useAlert } from '../context/AlertContext';
@@ -37,10 +39,10 @@ export default function Dashboard() {
   const { can, canAny, permissionsLoaded } = usePermissions();
 
   const canViewExec = canAny([['EXECUTIVE_DASHBOARD', 'view'], ['FINANCIAL_DASHBOARD', 'view']]);
-  const canViewHf = can('HF_REGISTRY', 'view');
-  const canViewStemi = can('STEMI_REGISTRY', 'view');
-  const canViewNstemi = can('NSTEMI_REGISTRY', 'view');
-  const canExportDashboard = can('DASHBOARD_EXPORT', 'approve');
+  const canViewHf = can('HF_REGISTRY', 'approve');
+  const canViewStemi = can('STEMI_REGISTRY', 'approve');
+  const canViewNstemi = can('NSTEMI_REGISTRY', 'approve');
+  const canExportDashboard = can('DASHBOARD_EXPORT', 'view');
 
   const [activeDashboardTab, setActiveDashboardTab] = useState(() => {
     if (canViewExec) return 'executive';
@@ -55,6 +57,41 @@ export default function Dashboard() {
   const [nstemiCohort, setNstemiCohort] = useState([]);
   const [stemiCount, setStemiCount] = useState(0);
   const [nstemiCount, setNstemiCount] = useState(0);
+  const now = new Date();
+  const ytdStart = `${now.getFullYear()}-01-01`;
+  const ytdEnd = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const DEFAULT_TAB_FILTER = {
+    datePreset: 'YTD',
+    startDate: ytdStart,
+    endDate: ytdEnd,
+    agePreset: 'All',
+    minAge: '',
+    maxAge: '',
+    gender: 'All',
+    vitalStatus: 'All Records',
+    paymentMode: 'All',
+    consultant: 'All'
+  };
+  const [tabFiltersMap, setTabFiltersMap] = useState({
+    hf: { ...DEFAULT_TAB_FILTER },
+    stemi: { ...DEFAULT_TAB_FILTER },
+    nstemi: { ...DEFAULT_TAB_FILTER }
+  });
+  const activeTabFilters = tabFiltersMap[activeDashboardTab] || DEFAULT_TAB_FILTER;
+  const setActiveTabFilters = (updater) => {
+    setTabFiltersMap((prev) => {
+      const curr = prev[activeDashboardTab] || DEFAULT_TAB_FILTER;
+      const next = typeof updater === 'function' ? updater(curr) : updater;
+      return { ...prev, [activeDashboardTab]: next };
+    });
+  };
+  const hasActiveFilter = (f) => Boolean(
+    f.startDate || f.endDate ||
+    f.minAge !== '' || f.maxAge !== '' ||
+    f.gender !== 'All' || f.vitalStatus !== 'All Records' ||
+    f.paymentMode !== 'All' || f.consultant !== 'All'
+  );
+  const isGlobalFilterActive = activeDashboardTab !== 'executive' && hasActiveFilter(activeTabFilters);
 
   // Auto-select first permitted dashboard tab
   useEffect(() => {
@@ -273,8 +310,25 @@ export default function Dashboard() {
       });
     }
 
+    const hfF = tabFiltersMap.hf;
+    if (hasActiveFilter(hfF)) {
+      result = result.filter((p) => filterExecutiveRecord(p, 'HF', hfF));
+    }
+
     return result;
-  }, [cohortData, filters, chartFilters]);
+  }, [cohortData, filters, chartFilters, tabFiltersMap.hf]);
+
+  const filteredStemiForTab = useMemo(() => {
+    const sf = tabFiltersMap.stemi;
+    if (!hasActiveFilter(sf)) return stemiCohort;
+    return stemiCohort.filter((p) => filterExecutiveRecord(p, 'STEMI', sf));
+  }, [stemiCohort, tabFiltersMap.stemi]);
+
+  const filteredNstemiForTab = useMemo(() => {
+    const nf = tabFiltersMap.nstemi;
+    if (!hasActiveFilter(nf)) return nstemiCohort;
+    return nstemiCohort.filter((p) => filterExecutiveRecord(p, 'NSTEMI', nf));
+  }, [nstemiCohort, tabFiltersMap.nstemi]);
 
   // Re-compute all analytics dynamically on any filter change
   const analytics = useMemo(() => {
@@ -311,7 +365,13 @@ export default function Dashboard() {
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <h1 className="text-lg sm:text-xl font-bold tracking-tight text-slate-900">
-                Clinical Intelligence Dashboard
+                {activeDashboardTab === 'hf'
+                  ? 'Executive Dashboard - Heart Failure'
+                  : activeDashboardTab === 'stemi'
+                    ? 'Executive Dashboard - STEMI'
+                    : activeDashboardTab === 'nstemi'
+                      ? 'Executive Dashboard - NSTEMI'
+                      : 'Executive Dashboard'}
               </h1>
               <span className="px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-teal-50 text-teal-700 border border-teal-200">
                 N={activeDashboardTab === 'executive' ? (cohortData.length + stemiCount + nstemiCount) : activeDashboardTab === 'stemi' ? stemiCount : activeDashboardTab === 'nstemi' ? nstemiCount : cohortData.length}
@@ -383,6 +443,35 @@ export default function Dashboard() {
         </div>
       </div>
 
+      {/* TAB-SCOPED GLOBAL FILTERS BAR (Independent per tab: HF, STEMI, NSTEMI) */}
+      {activeDashboardTab !== 'executive' && (
+        <GlobalFilterBar
+          filters={activeTabFilters}
+          onChange={setActiveTabFilters}
+          cohort={
+            activeDashboardTab === 'stemi'
+              ? stemiCohort
+              : activeDashboardTab === 'nstemi'
+                ? nstemiCohort
+                : cohortData
+          }
+          totalCount={
+            activeDashboardTab === 'stemi'
+              ? stemiCohort.length
+              : activeDashboardTab === 'nstemi'
+                ? nstemiCohort.length
+                : cohortData.length
+          }
+          filteredCount={
+            activeDashboardTab === 'stemi'
+              ? filteredStemiForTab.length
+              : activeDashboardTab === 'nstemi'
+                ? filteredNstemiForTab.length
+                : filteredCohort.length
+          }
+        />
+      )}
+
       {/* RENDER ACTIVE TAB */}
       {activeDashboardTab === 'executive' ? (
         <AdminExecutiveDashboard
@@ -392,64 +481,11 @@ export default function Dashboard() {
           initialNstemiCohort={nstemiCohort}
         />
       ) : activeDashboardTab === 'stemi' ? (
-        <StemiDashboard initialCohort={stemiCohort} />
+        <StemiDashboard initialCohort={filteredStemiForTab} hideHeader={true} />
       ) : activeDashboardTab === 'nstemi' ? (
-        <NstemiDashboard initialCohort={nstemiCohort} />
+        <NstemiDashboard initialCohort={filteredNstemiForTab} hideHeader={true} />
       ) : (
         <>
-          {/* HF Secondary Hero Header Banner */}
-          <div className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-teal-50 border border-teal-200 flex items-center justify-center text-teal-600 shrink-0 shadow-2xs">
-                <Heart className="w-5 h-5 fill-teal-100" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2.5 flex-wrap">
-                  <h1 className="text-lg sm:text-xl font-black tracking-tight text-slate-900">
-                    Heart Failure Clinical Intelligence Dashboard
-                  </h1>
-                </div>
-                <p className="text-xs text-slate-500 mt-0.5 font-medium">
-                  ESC/AHA GDMT Surveillance • LVEF Phenotypes &amp; Therapeutic Adherence • Live Database Records
-                </p>
-              </div>
-            </div>
-
-            {/* Right Action Bar */}
-            <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
-              <button
-                onClick={loadData}
-                disabled={isLoading}
-                className="px-3 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-2xs cursor-pointer disabled:opacity-50"
-                title="Refresh database records"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 text-slate-500 ${isLoading ? 'animate-spin text-teal-600' : ''}`} />
-                <span>{isLoading ? 'Refreshing...' : 'Refresh'}</span>
-              </button>
-
-              <button
-                id="btn-export-excel"
-                onClick={canExportDashboard ? handleExportExcel : undefined}
-                disabled={!canExportDashboard || filteredCohort.length === 0 || isExporting}
-                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-2xs ${!canExportDashboard
-                  ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-60'
-                  : 'bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer disabled:opacity-50'
-                  }`}
-                title={
-                  !canExportDashboard
-                    ? 'Disabled: requires Dashboard Export (Approve) permission'
-                    : 'Download multi-sheet Excel workbook (Sheet1, Notes, GDMT Summary, Contraindications, CI Flags, Key Points)'
-                }
-              >
-                {isExporting ? (
-                  <Loader2 className="w-3.5 h-3.5 text-emerald-100 animate-spin" />
-                ) : (
-                  <FileSpreadsheet className={`w-3.5 h-3.5 ${!canExportDashboard ? 'text-slate-400' : 'text-emerald-100'}`} />
-                )}
-                <span>{isExporting ? 'Generating Audit...' : 'Export Audit Workbook'}</span>
-              </button>
-            </div>
-          </div>
 
           {/* Universal Multi-Parameter Filter Bar */}
           <UniversalFilterBar

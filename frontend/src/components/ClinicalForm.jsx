@@ -32,7 +32,7 @@ export default function ClinicalForm({ patientRecord, formType, editingRecord, o
     formUpper === 'STEMI' ? 'STEMI_REGISTRY' : formUpper === 'NSTEMI' ? 'NSTEMI_REGISTRY' : formUpper === 'CABG' ? 'CABG_REGISTRY' : 'HF_REGISTRY';
   const isEditingExisting = Boolean(editingRecord?.id && !String(editingRecord.id).startsWith('hfa-'));
   const canSaveDraft = !isUnsupportedFormType && (isEditingExisting ? can(registryModuleKey, 'edit') : can(registryModuleKey, 'create'));
-  const canFinalizeSubmit = !isUnsupportedFormType && canSaveDraft && can(registryModuleKey, 'approve');
+  const canFinalizeSubmit = !isUnsupportedFormType && canSaveDraft;
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [completionPercent, setCompletionPercent] = useState(15);
   const [viewMode, setViewMode] = useState('detailed');

@@ -18,8 +18,7 @@ const {
 router.use(authenticateToken);
 
 const canEditRules = requireAnyPermission([
-  ['FOLLOWUP_MODULE', 'edit'],
-  ['FOLLOWUP_MODULE', 'approve']
+  ['FOLLOWUP_MODULE', 'edit']
 ]);
 
 const canViewFollowup = requireAnyPermission([
@@ -70,12 +69,12 @@ function canWriteRegistryFollowup(perms, regKey) {
 }
 
 function canMarkPatientDeceasedFollowup(perms, regKey) {
-  if (perms?.DECEASED_RECTIFY?.can_approve || perms?.FOLLOWUP_MODULE?.can_approve) return true;
+  if (perms?.DECEASED_RECTIFY?.can_edit || perms?.FOLLOWUP_MODULE?.can_edit) return true;
   const key = normalizeFollowupRegKey(regKey);
-  if (key === 'STEMI') return Boolean(perms?.STEMI_REGISTRY?.can_approve);
-  if (key === 'NSTEMI') return Boolean(perms?.NSTEMI_REGISTRY?.can_approve);
-  if (key === 'CABG') return Boolean(perms?.CABG_REGISTRY?.can_approve);
-  return Boolean(perms?.HF_REGISTRY?.can_approve);
+  if (key === 'STEMI') return Boolean(perms?.STEMI_REGISTRY?.can_edit);
+  if (key === 'NSTEMI') return Boolean(perms?.NSTEMI_REGISTRY?.can_edit);
+  if (key === 'CABG') return Boolean(perms?.CABG_REGISTRY?.can_edit);
+  return Boolean(perms?.HF_REGISTRY?.can_edit);
 }
 
 // Helper to safely parse and normalize date params (YYYY-MM-DD, DD-MM-YYYY, or ISO string)
@@ -152,10 +151,15 @@ const getPatientCentricTasks = async (req, res) => {
     const endDate = parseDateParam(rawEndDate);
 
     const pool = await db.getPool();
-    // Auto-sync Deceased & 180-day Lost to Follow-Up transitions periodically (avoid 3 table-wide writes on every GET)
-    if (req.query.syncLtfu === 'true' || Date.now() - lastAutoLtfuSyncAt > AUTO_LTFU_SYNC_INTERVAL_MS) {
+    // Auto-sync Deceased & 180-day Lost to Follow-Up transitions in background so GET /tasks stays fast
+    if (req.query.syncLtfu === 'true') {
       await evaluateLostToFollowUp(pool);
       lastAutoLtfuSyncAt = Date.now();
+    } else if (Date.now() - lastAutoLtfuSyncAt > AUTO_LTFU_SYNC_INTERVAL_MS) {
+      lastAutoLtfuSyncAt = Date.now();
+      setImmediate(() => {
+        evaluateLostToFollowUp(pool).catch((e) => console.warn('Background LTFU sync notice:', e.message));
+      });
     }
     const rulesConfig = await getRulesConfig(pool);
 
@@ -554,7 +558,7 @@ const getPatientCentricTasks = async (req, res) => {
         last_attempt_date: lastAttemptIso,
         last_answered_date: lastAnsweredIso,
         can_retry_today: canRetryToday,
-        in_grace_window: inGraceWindow,
+        in_grace_window: false,
         due_this_month: dueThisMonth,
         protocol_completed: protocolCompleted,
         visit_schedule: schedule

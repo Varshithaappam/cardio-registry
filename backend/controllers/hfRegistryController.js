@@ -59,17 +59,6 @@ const createRecord = async (req, res) => {
 
     // 1. Insert hf_registry with placeholder hf_registry_no and created_by / updated_by
     const initialStatus = req.body.status || 'draft';
-    if (String(initialStatus).toLowerCase() !== 'draft') {
-      const perms = await getPermissionsMapForUser(req.user);
-      if (!perms?.HF_REGISTRY?.can_approve) {
-        await conn.rollback();
-        return res.status(403).json({
-          success: false,
-          error: 'FORBIDDEN',
-          message: 'Approval permission (HF_REGISTRY:approve) is required to finalize a Heart Failure record.'
-        });
-      }
-    }
     const result = await db.insert(conn, 'hf_registry', {
       reg_patient_id,
       hf_registry_no: 'HF00000',
@@ -154,17 +143,6 @@ const updateRecord = async (req, res) => {
     );
 
     if (hasAssessmentSections) {
-      const isFinalSubmission = !(req.body.isDraft === true || String(req.body.status || '').toLowerCase() === 'draft');
-      if (isFinalSubmission) {
-        const perms = await getPermissionsMapForUser(req.user);
-        if (!perms?.HF_REGISTRY?.can_approve) {
-          return res.status(403).json({
-            success: false,
-            error: 'FORBIDDEN',
-            message: 'Approval permission (HF_REGISTRY:approve) is required to finalize a Heart Failure assessment.'
-          });
-        }
-      }
       const result = await hfService.saveHfAssessment({ ...req.body, id: recordId, _req: req }, userId);
       return res.status(200).json({
         success: true,
@@ -175,16 +153,6 @@ const updateRecord = async (req, res) => {
 
     const previousData = rows[0];
     const nextStatus = (req.body?.status === 'draft' || req.body?.status === 'final') ? req.body.status : previousData.status;
-    if (String(nextStatus || '').toLowerCase() === 'final' && String(previousData.status || '').toLowerCase() !== 'final') {
-      const perms = await getPermissionsMapForUser(req.user);
-      if (!perms?.HF_REGISTRY?.can_approve) {
-        return res.status(403).json({
-          success: false,
-          error: 'FORBIDDEN',
-          message: 'Approval permission (HF_REGISTRY:approve) is required to finalize a Heart Failure record.'
-        });
-      }
-    }
 
     const txConn = await db.getConnection();
     let txBegun = false;

@@ -9,9 +9,9 @@ router.use(authenticateToken);
 router.get('/', requirePermission('PATIENT_REGISTRATION', 'view'), mpiConfigController.getConfigs);
 
 // PUT /api/mpi-config/:key - Update a scoring weight, penalty, or threshold
-router.put('/:key', requirePermission('PATIENT_REGISTRATION', 'approve'), mpiConfigController.updateConfig);
+router.put('/:key', requirePermission('PATIENT_REGISTRATION', 'edit'), mpiConfigController.updateConfig);
 
 // POST /api/mpi-config/refresh - Invalidate in-memory cache and reload
-router.post('/refresh', requirePermission('PATIENT_REGISTRATION', 'approve'), mpiConfigController.refreshCache);
+router.post('/refresh', requirePermission('PATIENT_REGISTRATION', 'edit'), mpiConfigController.refreshCache);
 
 module.exports = router;

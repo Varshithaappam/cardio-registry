@@ -61,13 +61,6 @@ async function saveHfAssessment(req, res) {
                 message: 'Edit permission (HF_REGISTRY:edit) is required to update an existing Heart Failure record.'
             });
         }
-        if (isFinalSubmission && !perms?.HF_REGISTRY?.can_approve) {
-            return res.status(403).json({
-                success: false,
-                error: 'FORBIDDEN',
-                message: 'Approval permission (HF_REGISTRY:approve) is required to finalize a Heart Failure assessment.'
-            });
-        }
 
         const payloadToSave = paramTargetId ? { ...req.body, id: Number(paramTargetId), hf_id: Number(paramTargetId) } : req.body;
 

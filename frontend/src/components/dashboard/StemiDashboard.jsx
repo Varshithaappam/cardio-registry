@@ -130,10 +130,10 @@ const renderDonutSliceLabel = ({
   }
 };
 
-export default function StemiDashboard({ initialCohort = null }) {
+export default function StemiDashboard({ initialCohort = null, hideHeader = false }) {
   const { showAlert } = useAlert();
   const { can } = usePermissions();
-  const canExportDashboard = can('DASHBOARD_EXPORT', 'approve');
+  const canExportDashboard = can('DASHBOARD_EXPORT', 'view');
   const [dbCohort, setDbCohort] = useState(Array.isArray(initialCohort) ? initialCohort : []);
   const [isLoadingDb, setIsLoadingDb] = useState(!Array.isArray(initialCohort) || initialCohort.length === 0);
   const [isExporting, setIsExporting] = useState(false);
@@ -232,6 +232,7 @@ export default function StemiDashboard({ initialCohort = null }) {
       {/* =========================================================================
           ROW 0: HERO HEADER BANNER
          ========================================================================= */}
+      {!hideHeader && (
       <div className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-600 shrink-0 shadow-2xs">
@@ -276,6 +277,7 @@ export default function StemiDashboard({ initialCohort = null }) {
           </button>
         </div>
       </div>
+      )}
 
       {/* =========================================================================
           VITAL STATUS FILTER BAR (Total vs. Exclude Death Records vs. Deceased Only)

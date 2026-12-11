@@ -23,6 +23,7 @@ const authRoutes = require("./routes/authRoutes");
 const hfRegistryRoutes = require("./routes/hfRegistryRoutes");
 const hfController = require('./controllers/hfController');
 const patientController = require('./controllers/patientController');
+const aiRoutes = require("./routes/aiRoutes");
 
 // Security & Core Middleware
 app.use(helmet());
@@ -77,6 +78,7 @@ const rbacRoutes = require("./routes/rbacRoutes");
 // API Routes
 app.use("/api/auth", authRoutes);
 app.use("/api/rbac", rbacRoutes);
+app.use("/api/ai", aiRoutes);
 app.use("/api", validationRoutes);
 app.use("/api/mpi-config", mpiConfigRoutes);
 app.use("/api/hf-registry", hfRegistryRoutes);

@@ -20,7 +20,7 @@ export const SYSTEM_MODULE_CAPABILITIES = [
     key: 'PATIENT_REGISTRATION',
     name: 'Patient Registration & Deduplication',
     description: 'Patient registration form, demographics editing, archiving & MPI duplicate verification / merge',
-    capabilities: { view: true, create: true, edit: true, delete: true, approve: true }
+    capabilities: { view: true, create: true, edit: true, delete: true, approve: false }
   },
   {
     key: 'LONGITUDINAL_PROFILE',
@@ -56,25 +56,25 @@ export const SYSTEM_MODULE_CAPABILITIES = [
     key: 'FOLLOWUP_MODULE',
     name: 'Follow-Up Whole Module',
     description: 'Complete Nurse Follow-Up Report worklist across all pathways, outreach calls & scheduling',
-    capabilities: { view: true, create: true, edit: true, delete: false, approve: true }
+    capabilities: { view: true, create: true, edit: true, delete: false, approve: false }
   },
   {
     key: 'DECEASED_RECTIFY',
     name: 'Deceased Rectification',
     description: 'Patient portfolio deceased notice & authorizing reverting death flag (Yes -> No)',
-    capabilities: { view: true, create: false, edit: false, delete: false, approve: true }
+    capabilities: { view: true, create: false, edit: true, delete: false, approve: false }
   },
   {
     key: 'CLINICAL_REPORT_EXPORT',
     name: 'Clinical Reports Export & Print',
     description: 'Registry prints & exports (HF export, STEMI/NSTEMI clinical reports & follow-up PDFs)',
-    capabilities: { view: true, create: false, edit: false, delete: false, approve: true }
+    capabilities: { view: true, create: false, edit: false, delete: false, approve: false }
   },
   {
     key: 'DASHBOARD_EXPORT',
     name: 'Dashboard Export',
     description: 'Export Excel (.xlsx) & analytics reports for permitted dashboard scope',
-    capabilities: { view: true, create: false, edit: false, delete: false, approve: true }
+    capabilities: { view: true, create: false, edit: false, delete: false, approve: false }
   },
   {
     key: 'AUDIT_LOGS',

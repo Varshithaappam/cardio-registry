@@ -20,6 +20,24 @@ async function getExecutiveMetrics(req, res) {
   }
 }
 
+async function getDashboardBriefing(req, res) {
+  try {
+    const { dashboardType, filters } = req.body || {};
+    const data = await executiveDashboardService.generateDashboardBriefing({ dashboardType, filters });
+    return res.status(200).json({
+      success: true,
+      ...data
+    });
+  } catch (err) {
+    console.error('Error generating dashboard briefing:', err);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to generate dashboard briefing'
+    });
+  }
+}
+
 module.exports = {
-  getExecutiveMetrics
+  getExecutiveMetrics,
+  getDashboardBriefing
 };

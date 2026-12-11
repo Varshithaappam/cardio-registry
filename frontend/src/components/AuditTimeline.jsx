@@ -20,7 +20,7 @@ import {
 export default function AuditTimeline({ logs = [], patientMr = 'MR6243', patientName = '', onRefresh }) {
   const { showAlert } = useAlert();
   const { can } = usePermissions();
-  const canExportAudit = can('CLINICAL_REPORT_EXPORT', 'approve');
+  const canExportAudit = can('CLINICAL_REPORT_EXPORT', 'view');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [actionFilter, setActionFilter] = useState('ALL');

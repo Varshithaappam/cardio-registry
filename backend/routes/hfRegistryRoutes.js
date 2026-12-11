@@ -54,14 +54,14 @@ router.post(
   '/export-audit-excel',
   authenticateToken,
   requirePermission('AUDIT_LOGS', 'view'),
-  requirePermission('CLINICAL_REPORT_EXPORT', 'approve'),
+  requirePermission('CLINICAL_REPORT_EXPORT', 'view'),
   hfRegistryController.exportPatientAuditExcel
 );
 router.get(
   '/patient/:regPatientId/audit/export-excel',
   authenticateToken,
   requirePermission('AUDIT_LOGS', 'view'),
-  requirePermission('CLINICAL_REPORT_EXPORT', 'approve'),
+  requirePermission('CLINICAL_REPORT_EXPORT', 'view'),
   hfRegistryController.exportPatientAuditExcel
 );
 

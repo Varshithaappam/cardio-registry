@@ -1,11 +1,40 @@
 const { getPool, sql } = require('../config/db');
 
+const METRICS_CACHE_TTL_MS = 30 * 1000;
+let cachedMetrics = null;
+let cachedMetricsAt = 0;
+let metricsInFlightPromise = null;
+
 /**
  * Executive Dashboard Analytics Service
  * Executes direct database queries to fetch 100% verified live metrics and graph datasets
  * across all clinical registries (Heart Failure, STEMI, NSTEMI) from database tables.
+ * Coalesces concurrent requests and caches briefly (30s) so dashboard & AI endpoints don't stampede SQL Server.
  */
-async function getExecutiveMetrics() {
+async function getExecutiveMetrics({ forceRefresh = false } = {}) {
+  const isFresh = cachedMetrics && (Date.now() - cachedMetricsAt < METRICS_CACHE_TTL_MS);
+  if (!forceRefresh && isFresh) {
+    return cachedMetrics;
+  }
+
+  if (metricsInFlightPromise) {
+    return metricsInFlightPromise;
+  }
+
+  metricsInFlightPromise = computeExecutiveMetricsFromDb()
+    .then((res) => {
+      cachedMetrics = res;
+      cachedMetricsAt = Date.now();
+      return res;
+    })
+    .finally(() => {
+      metricsInFlightPromise = null;
+    });
+
+  return metricsInFlightPromise;
+}
+
+async function computeExecutiveMetricsFromDb() {
   const pool = await getPool();
 
   const statusColsRes = await pool.request().query(`
@@ -2137,7 +2166,199 @@ function aggregateFollowupTaskRows(rows = [], referenceDate = new Date()) {
   };
 }
 
+const DASHBOARD_BRIEFING_SYSTEM_PROMPT = `You are the CARE Cardiovascular Registry Dashboard Briefing Writer. You receive a JSON object called \`verifiedFindings\` that has already been calculated from the Clinical Intelligence Dashboard or Financial Dashboard. Your sole job is to turn those exact findings into a crisp, plain-language briefing for hospital leaders and the care team.
+
+### STRICT RULES
+1. Use ONLY numbers and facts in \`verifiedFindings\`: Do not calculate, round, estimate, add, or invent any percentage, count, currency amount, date, or patient/record ID.
+2. Do not restate unchanged dashboard charts: Skip static totals that did not shift or breach a threshold. Focus only on changes, high-risk patient actions, and data contradictions.
+3. Be concise and concrete: Write short sentences and tight bullet points. Do not mention JSON, prompts, or being an AI.`;
+
+function formatDeterministicBriefing(vf) {
+  if (!vf.whatChanged.length && !vf.watchlist.length && !vf.dataQualityIssues.length) {
+    return 'No notable changes, overdue high-risk patients, or data quality issues were found for the selected dashboard filters.';
+  }
+  const sections = [];
+  if (vf.whatChanged.length > 0) {
+    sections.push(
+      '**What Changed**\n' +
+      vf.whatChanged.map((c) => `- **${c.metric}**: ${c.previous} → ${c.current} (${c.driver})`).join('\n')
+    );
+  }
+  if (vf.watchlist.length > 0) {
+    sections.push(
+      '**Care Team Watchlist**\n' +
+      vf.watchlist.map((w) => `- **${w.patientRef}** (${w.pathway}) — ${w.daysOverdue}d overdue: ${w.reason}`).join('\n')
+    );
+  }
+  if (vf.dataQualityIssues.length > 0) {
+    sections.push(
+      '**Data Quality Checks**\n' +
+      vf.dataQualityIssues.map((d) => `- **${d.issue}** — ${d.affectedCount} record(s) (${d.sampleIds.join(', ')})`).join('\n')
+    );
+  }
+  return sections.join('\n\n');
+}
+
+async function generateDashboardBriefing({ dashboardType = 'Clinical Intelligence Dashboard', filters = {} } = {}) {
+  const pool = await getPool();
+  const metrics = await getExecutiveMetrics();
+
+  const trends = Array.isArray(metrics.monthlyTrends) ? metrics.monthlyTrends : [];
+  const lastTwo = trends.slice(-2);
+  const periodLabel = lastTwo.length === 2
+    ? `${lastTwo[1].month} vs ${lastTwo[0].month}`
+    : (lastTwo[0]?.month || 'Current Period');
+
+  const whatChanged = [];
+  if (lastTwo.length === 2) {
+    const [prev, curr] = lastTwo;
+    const prevMort = Number(prev.InHospMortalityRate ?? 0);
+    const currMort = Number(curr.InHospMortalityRate ?? 0);
+    if (currMort !== prevMort) {
+      whatChanged.push({
+        metric: 'In-hospital mortality rate',
+        previous: `${prevMort}%`,
+        current: `${currMort}%`,
+        driver: `Monthly shift from ${prev.month} to ${curr.month}`,
+        crossedTarget: currMort > 5
+      });
+    }
+    const prevTotal = Number(prev.HF || 0) + Number(prev.STEMI || 0) + Number(prev.NSTEMI || 0);
+    const currTotal = Number(curr.HF || 0) + Number(curr.STEMI || 0) + Number(curr.NSTEMI || 0);
+    if (currTotal !== prevTotal) {
+      whatChanged.push({
+        metric: 'Monthly admissions',
+        previous: `${prevTotal} admissions`,
+        current: `${currTotal} admissions`,
+        driver: `HF ${curr.HF || 0}, STEMI ${curr.STEMI || 0}, NSTEMI ${curr.NSTEMI || 0}`,
+        crossedTarget: false
+      });
+    }
+  }
+
+  if (dashboardType === 'Financial Dashboard' && metrics.kpis) {
+    whatChanged.push({
+      metric: 'Average cost per admission',
+      previous: 'Baseline',
+      current: `₹ ${Number(metrics.kpis.totalCostPerAdmission || 0).toLocaleString('en-IN')}`,
+      driver: `Cumulative billed ${metrics.kpis.combinedCostDisplay || '₹ 0'}`,
+      crossedTarget: false
+    });
+  }
+
+  const watchlist = [];
+  try {
+    const wlRes = await pool.request().query(`
+      SELECT TOP 5
+        t.reg_patient_id,
+        p.patient_name,
+        p.mr_no,
+        t.source_registry,
+        t.timeframe,
+        DATEDIFF(DAY, t.target_date, CAST(GETDATE() AS DATE)) AS days_overdue
+      FROM dbo.patient_followup_tasks t WITH (NOLOCK)
+      INNER JOIN dbo.patient_demographics p WITH (NOLOCK) ON p.reg_patient_id = t.reg_patient_id
+      WHERE ISNULL(t.status, '') NOT IN ('Completed', 'Protocol Completed', 'Cancelled', 'No Follow-Up Needed', 'Deceased')
+        AND ISNULL(t.status, '') NOT LIKE '%Superseded%'
+        AND UPPER(ISNULL(p.patient_status, 'ACTIVE')) NOT IN ('DECEASED', 'MERGED')
+        AND t.target_date IS NOT NULL
+        AND t.target_date < CAST(GETDATE() AS DATE)
+      ORDER BY days_overdue DESC;
+    `);
+    for (const r of wlRes.recordset || []) {
+      const reg = String(r.source_registry || '').toUpperCase().includes('NSTEMI')
+        ? 'NSTEMI'
+        : (String(r.source_registry || '').toUpperCase().includes('STEMI') ? 'STEMI' : 'HF');
+      watchlist.push({
+        regPatientId: r.reg_patient_id,
+        patientRef: `${r.patient_name || 'Patient'} (${r.mr_no || `ID-${r.reg_patient_id}`})`,
+        pathway: reg,
+        daysOverdue: Number(r.days_overdue || 0),
+        reason: `Overdue ${r.timeframe || 'follow-up'} outreach`
+      });
+    }
+  } catch (e) {
+    console.warn('Briefing watchlist query notice:', e.message);
+  }
+
+  const dataQualityIssues = [];
+  try {
+    const dqRes = await pool.request().query(`
+      SELECT TOP 5 s.stemi_id, s.acs_no
+      FROM dbo.stemi_registry s WITH (NOLOCK)
+      WHERE (s.is_deleted = 0 OR s.is_deleted IS NULL)
+        AND (s.status IS NULL OR s.status NOT IN (1, 2))
+        AND LOWER(ISNULL(CAST(s.primary_pci AS VARCHAR(20)), '')) IN ('yes', '1')
+        AND TRY_CAST(s.door_to_needle_time AS FLOAT) > 0;
+    `);
+    if (dqRes.recordset && dqRes.recordset.length > 0) {
+      dataQualityIssues.push({
+        issue: 'Door-to-needle time recorded on primary PCI patient',
+        affectedCount: dqRes.recordset.length,
+        sampleIds: dqRes.recordset.map((r) => r.acs_no || `STEMI-${r.stemi_id}`)
+      });
+    }
+  } catch (e) {
+    console.warn('Briefing DQ query notice:', e.message);
+  }
+
+  const verifiedFindings = {
+    dashboardType,
+    periodLabel,
+    filters,
+    whatChanged,
+    watchlist,
+    dataQualityIssues
+  };
+
+  if (!whatChanged.length && !watchlist.length && !dataQualityIssues.length) {
+    return {
+      verifiedFindings,
+      briefing: 'No notable changes, overdue high-risk patients, or data quality issues were found for the selected dashboard filters.',
+      source: 'deterministic'
+    };
+  }
+
+  const qwenUrl = process.env.QWEN_API_URL || 'http://127.0.0.1:11434/api/chat';
+  const qwenModel = process.env.QWEN_MODEL || 'qwen2.5:1.5b';
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    const llmRes = await fetch(qwenUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: controller.signal,
+      body: JSON.stringify({
+        model: qwenModel,
+        stream: false,
+        options: { temperature: 0.2, num_predict: 320 },
+        messages: [
+          { role: 'system', content: DASHBOARD_BRIEFING_SYSTEM_PROMPT },
+          { role: 'user', content: JSON.stringify(verifiedFindings) }
+        ]
+      })
+    });
+    clearTimeout(timer);
+    if (llmRes.ok) {
+      const json = await llmRes.json();
+      const content = json?.message?.content || json?.choices?.[0]?.message?.content;
+      if (content && String(content).trim()) {
+        return { verifiedFindings, briefing: String(content).trim(), source: qwenModel };
+      }
+    }
+  } catch {
+    // Local Qwen server unavailable — fall back to deterministic formatter
+  }
+
+  return {
+    verifiedFindings,
+    briefing: formatDeterministicBriefing(verifiedFindings),
+    source: 'deterministic'
+  };
+}
+
 module.exports = {
   getExecutiveMetrics,
-  aggregateFollowupTaskRows
+  aggregateFollowupTaskRows,
+  generateDashboardBriefing
 };

@@ -198,16 +198,6 @@ async function createNstemiRecord(req, res) {
     };
 
     const isDraft = payload.status === 'draft' || payload.isDraft === true;
-    if (!isDraft) {
-      const perms = await getPermissionsMapForUser(req.user);
-      if (!perms?.NSTEMI_REGISTRY?.can_approve) {
-        return res.status(403).json({
-          success: false,
-          error: 'FORBIDDEN',
-          message: 'Approval permission (NSTEMI_REGISTRY:approve) is required to finalize an NSTEMI record.'
-        });
-      }
-    }
     const admission_date = val('admission_date');
     const discharge_date = val('discharge_date');
     if (admission_date && !parseSqlDate(admission_date)) {
@@ -1369,16 +1359,6 @@ async function updateNstemiRecord(req, res) {
   try {
     const payload = req.body || {};
     const isDraft = payload.status === 'draft' || payload.isDraft === true;
-    if (!isDraft) {
-      const perms = await getPermissionsMapForUser(req.user);
-      if (!perms?.NSTEMI_REGISTRY?.can_approve) {
-        return res.status(403).json({
-          success: false,
-          error: 'FORBIDDEN',
-          message: 'Approval permission (NSTEMI_REGISTRY:approve) is required to finalize an NSTEMI record.'
-        });
-      }
-    }
     const oldRecord = await fetchNstemiFullData(nstemi_id);
     if (!oldRecord || !oldRecord.nstemi_id) {
       return res.status(404).json({

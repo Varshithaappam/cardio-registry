@@ -693,7 +693,7 @@ export default function RoleMaster() {
             <span><strong className="text-slate-800">Create:</strong> Add records, drafts, uploads & outreach</span>
             <span><strong className="text-slate-800">Edit:</strong> Update forms, profiles & thresholds</span>
             <span><strong className="text-slate-800">Delete:</strong> Soft-delete / archive records</span>
-            <span><strong className="text-slate-800">Approve:</strong> Finalize sign-off, duplicate merge, Deceased Rectify & exports</span>
+            <span><strong className="text-slate-800">Dashboard:</strong> Access registry-specific analytics dashboard (HF / STEMI / NSTEMI / CABG)</span>
           </div>
 
           <div className="overflow-x-auto border border-slate-200 rounded-xl shadow-2xs">
@@ -732,9 +732,9 @@ export default function RoleMaster() {
                   <th
                     className="py-3.5 px-4 text-center cursor-pointer hover:bg-slate-100 transition"
                     onClick={() => handleToggleColumn('can_approve')}
-                    title="Click to toggle Approve for all applicable modules"
+                    title="Click to toggle Dashboard for all applicable modules"
                   >
-                    Approve
+                    Dashboard
                   </th>
                 </tr>
               </thead>

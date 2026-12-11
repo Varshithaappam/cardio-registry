@@ -64,7 +64,7 @@ export default function PatientTimeline({ record, onBack, onAddEventClick, onEdi
   const canCreateNstemi = can('NSTEMI_REGISTRY', 'create');
   const canAddAnyEvent = canCreateHf || canCreateStemi || canCreateNstemi;
   const canViewDeceasedNotice = can('DECEASED_RECTIFY', 'view');
-  const canApproveDeceasedRectify = can('DECEASED_RECTIFY', 'approve');
+  const canApproveDeceasedRectify = can('DECEASED_RECTIFY', 'edit');
   const isAuthorizedForAudit = can('AUDIT_LOGS', 'view');
 
   const [activeTab, setActiveTab] = useState(() => {

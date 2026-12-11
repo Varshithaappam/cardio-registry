@@ -674,7 +674,7 @@ function buildFollowupRetentionSheet(ws, metrics, cohortsSummary, filterSummary)
   const actionableVisits = Math.max(0, (fu.totalVisits || 0) - (fu.deceasedCount || 0));
   const kpiRows = [
     ['Milestone Compliance Rate (%)', `${fu.complianceRate ?? 0}%`, `${fu.completedVisits ?? 0} completed / ${actionableVisits} actionable visits`, 'All Registries', 'Excludes deceased & superseded visits'],
-    ['Active Pipeline & Grace Window', fu.pendingVisits ?? 0, `Due this month: ${fu.dueThisMonthCount ?? 0} · Grace window: ${fu.inGraceCount ?? 0}`, 'All Registries', 'Scheduled & pending nurse outreach'],
+    ['Active Pipeline', fu.pendingVisits ?? 0, `Due this month: ${fu.dueThisMonthCount ?? 0}`, 'All Registries', 'Scheduled & pending nurse outreach'],
     ['Overdue / LTFU Risk Visits', fu.overdueVisits ?? 0, `${fu.deceasedCount ?? 0} deceased exclusions`, 'All Registries', 'Missed, Overdue, Max Attempts, LTFU & Unable to Contact'],
     ['Call Reachability Rate (%)', `${fu.reachabilityRate ?? 0}%`, `${fu.answeredEpisodes ?? 0} answered / ${fu.attemptedEpisodes ?? 0} attempted episodes`, 'All Registries', `${fu.protocolCompletedCount ?? 0} ACS episodes completed full protocol`]
   ];

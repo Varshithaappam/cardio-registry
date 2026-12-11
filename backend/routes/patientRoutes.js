@@ -6,8 +6,7 @@ const { authenticateToken, requirePermission, requireAnyPermission } = require("
 
 const STAGING_MATCH_PERMS = [
   ['PATIENT_REGISTRATION', 'create'],
-  ['PATIENT_REGISTRATION', 'edit'],
-  ['PATIENT_REGISTRATION', 'approve']
+  ['PATIENT_REGISTRATION', 'edit']
 ];
 
 // Verify Patient Identity (Pre-registration check)
@@ -44,7 +43,7 @@ router.get("/counts/:regPatientId", authenticateToken, requireAnyPermission(PATI
 
 // GDMT Clinical Intelligence & Cohort Analytics Endpoints
 router.get("/gdmt-cohort", authenticateToken, requireAnyPermission([['HF_REGISTRY', 'view'], ['EXECUTIVE_DASHBOARD', 'view'], ['FINANCIAL_DASHBOARD', 'view']]), patientController.getGdmtCohort);
-router.get("/hf-export-sheet1", authenticateToken, requireAnyPermission([['CLINICAL_REPORT_EXPORT', 'approve'], ['DASHBOARD_EXPORT', 'approve']]), patientController.getHfSheet1Export);
+router.get("/hf-export-sheet1", authenticateToken, requireAnyPermission([['CLINICAL_REPORT_EXPORT', 'view'], ['DASHBOARD_EXPORT', 'view']]), patientController.getHfSheet1Export);
 router.get("/stemi-cohort", authenticateToken, requireAnyPermission([['STEMI_REGISTRY', 'view'], ['EXECUTIVE_DASHBOARD', 'view'], ['FINANCIAL_DASHBOARD', 'view']]), patientController.getStemiCohort);
 router.get("/nstemi-cohort", authenticateToken, requireAnyPermission([['NSTEMI_REGISTRY', 'view'], ['EXECUTIVE_DASHBOARD', 'view'], ['FINANCIAL_DASHBOARD', 'view']]), patientController.getNstemiCohort);
 
@@ -58,7 +57,7 @@ router.get("/:id/longitudinal-dossier", authenticateToken, requirePermission('LO
 router.get("/:id/vital-status", authenticateToken, requireAnyPermission([...PATIENT_DIRECTORY_VIEW_PERMS, ['DECEASED_RECTIFY', 'view']]), patientController.getPatientVitalStatus);
 
 // Rectify Patient Death Status (Revert erroneous death marking to Alive)
-router.post("/:id/rectify-death-status", authenticateToken, requirePermission('DECEASED_RECTIFY', 'approve'), patientController.rectifyDeathStatus);
+router.post("/:id/rectify-death-status", authenticateToken, requirePermission('DECEASED_RECTIFY', 'edit'), patientController.rectifyDeathStatus);
 
 // Get Patient By ID
 router.get("/:id", authenticateToken, requireAnyPermission(PATIENT_DIRECTORY_VIEW_PERMS), patientController.getPatientById);
