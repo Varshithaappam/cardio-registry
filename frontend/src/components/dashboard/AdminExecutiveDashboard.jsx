@@ -548,6 +548,8 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
     let episodePending = 0;
     let episodeOverdue = 0;
     let episodeLtfu = 0;
+    let episodeDeceased = 0;
+    let totalFollowupYears = 0;
 
     let dueThisMonthCount = 0;
     let inGraceCount = 0;
@@ -597,6 +599,20 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
       else if (epIsOverdue) episodeOverdue += 1;
       else if (epIsPending) episodePending += 1;
 
+      const isEpDeceased = epStatus === 'deceased' || String(t.is_deceased).toLowerCase() === 'yes';
+      if (isEpDeceased) episodeDeceased += 1;
+      const fuStartRaw = t.schedule_anchor_date || t.discharge_date || t.admission_date;
+      const fuEndRaw = isEpDeceased
+        ? (t.death_date || t.date_of_death || t.updated_at || todayYmd)
+        : (t.last_answered_date || todayYmd);
+      if (fuStartRaw && fuEndRaw) {
+        const sMs = new Date(fuStartRaw).getTime();
+        const eMs = new Date(fuEndRaw).getTime();
+        if (!Number.isNaN(sMs) && !Number.isNaN(eMs) && eMs > sMs) {
+          totalFollowupYears += (eMs - sMs) / (1000 * 60 * 60 * 24 * 365.25);
+        }
+      }
+
       const attempts = Number(t.attempt_count || 0);
       const isReached = Boolean(t.last_answered_date) || classifyStatus(t.status) === 'Completed';
       if (attempts > 0 || isReached) {
@@ -609,11 +625,11 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
       if (isReached) attemptBuckets[bKey].reached += 1;
       else attemptBuckets[bKey].unreached += 1;
 
-      if (reg === 'HF') {
-        const modeRaw = String(t.visit_mode || '').trim();
-        const mode = /tele/i.test(modeRaw) ? 'Telephonic' : (/opd|clinic|person|hospital/i.test(modeRaw) ? 'In-Person / OPD' : (modeRaw || 'Not Specified'));
-        hfModes.set(mode, (hfModes.get(mode) || 0) + 1);
-      } else if (acsStats[reg]) {
+      const modeRaw = String(t.visit_mode || '').trim();
+      const mode = /tele/i.test(modeRaw) ? 'Telephonic' : (/opd|clinic|person|hospital/i.test(modeRaw) ? 'In-Person / OPD' : (modeRaw || 'Not Specified'));
+      hfModes.set(mode, (hfModes.get(mode) || 0) + 1);
+
+      if (reg !== 'HF' && acsStats[reg]) {
         acsStats[reg].episodes += 1;
         if (t.protocol_completed) acsStats[reg].protocolDone += 1;
         if (t.in_grace_window) acsStats[reg].inGrace += 1;
@@ -743,6 +759,9 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
       episodePending,
       episodeOverdue,
       episodeLtfu,
+      episodeDeceased,
+      totalFollowupYears: Number(totalFollowupYears.toFixed(1)),
+      followupMortalityRate: totalFollowupYears > 0 ? Number(((episodeDeceased * 100) / totalFollowupYears).toFixed(1)) : 0,
       deceasedCount: deceasedVisits,
       complianceRate,
       dueThisMonthCount,
@@ -3946,7 +3965,19 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
             </div>
 
             {/* 7.1 Headline Follow-Up KPI Strip (All Registries -> Half White) */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 mb-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
+              <div className="bg-[#FCFCFD] border border-slate-300/80 ring-1 ring-slate-200/70 rounded-2xl shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08),0_1px_3px_rgba(15,23,42,0.04)] hover:border-slate-400/80 hover:shadow-[0_8px_20px_-6px_rgba(15,23,42,0.12)] transition-all duration-200 p-4 flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-bold tracking-tight text-slate-700 uppercase">TOTAL FOLLOW-UP RECORDS</span>
+                    <Users className="w-3.5 h-3.5 text-slate-600" />
+                  </div>
+                  <div className="text-2xl font-extrabold text-slate-900 mt-1">{followupAnalytics.totalPatients}</div>
+                </div>
+                <p className="text-[11px] text-slate-500 mt-2 pt-2 border-t border-slate-200/70">
+                  {followupAnalytics.totalVisits} total scheduled visits
+                </p>
+              </div>
               <div className="bg-[#FCFCFD] border border-slate-300/80 ring-1 ring-slate-200/70 rounded-2xl shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08),0_1px_3px_rgba(15,23,42,0.04)] hover:border-slate-400/80 hover:shadow-[0_8px_20px_-6px_rgba(15,23,42,0.12)] transition-all duration-200 p-4 flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between">
@@ -4056,6 +4087,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                   {followupAnalytics.answeredEpisodes}/{followupAnalytics.attemptedEpisodes} contacted · {followupAnalytics.protocolCompletedCount} ACS full protocols
                 </p>
               </div>
+
             </div>
 
             {/* 7.2 Primary Cross-Registry Follow-Up Graphs (All Registries -> Half White) */}
@@ -4177,20 +4209,18 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
 
             {/* 7.3 Cohort-Specific Follow-Up Breakdown: HF (Light Teal) vs ACS (Light Amber) */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-              {/* HF Follow-Up & Modality Card (HF Only -> Light Teal) */}
-              <div className="bg-teal-50/70 border border-teal-300/75 ring-1 ring-teal-200/60 rounded-2xl shadow-[0_4px_14px_-4px_rgba(13,148,136,0.10),0_1px_3px_rgba(15,23,42,0.04)] hover:border-teal-400/80 hover:shadow-[0_8px_20px_-6px_rgba(13,148,136,0.15)] transition-all duration-200 p-5 flex flex-col justify-between">
+              {/* Follow-Up Mode & Adherence Card (All Registries -> Half White) */}
+              <div className="bg-[#FCFCFD] border border-slate-300/80 ring-1 ring-slate-200/70 rounded-2xl shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08),0_1px_3px_rgba(15,23,42,0.04)] hover:border-slate-400/80 hover:shadow-[0_8px_20px_-6px_rgba(15,23,42,0.12)] transition-all duration-200 p-5 flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-1">
-                    <span className="text-[11px] font-bold tracking-wider text-teal-900 uppercase">HF: FOLLOW-UP MODE &amp; ADHERENCE</span>
+                    <span className="text-[11px] font-bold tracking-wider text-slate-800 uppercase">FOLLOW-UP MODE &amp; ADHERENCE</span>
                     <div className="flex items-center gap-1.5">
-                      <BasisBadge type="H" compact recs={followupAnalytics.hfSummary.episodes} />
-                      <span className="text-[10px] font-bold text-teal-800 bg-white/85 border border-teal-200 px-2 py-0.5 rounded-md">
-                        {followupAnalytics.hfSummary.complianceRate}% Compliance
-                      </span>
+                      <BasisBadge type="H" compact recs={followupAnalytics.totalPatients} />
+                      
                     </div>
                   </div>
                   <p className="text-[10px] text-slate-500 mb-3">
-                    Telephonic vs In-Person OPD mix across {followupAnalytics.hfSummary.episodes || 0} HF follow-up episodes
+                    Telephonic vs In-Person OPD mix across all {followupAnalytics.totalPatients || 0} follow-up episodes
                   </p>
 
                   {followupAnalytics.hfModeBreakdown.length > 0 ? (
@@ -4240,7 +4270,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-1">
                     <span className="text-[11px] font-bold tracking-wider text-amber-900 uppercase">ACS: STEMI VS NSTEMI RETENTION PROTOCOL</span>
-                    <BasisBadge type="H" compact recs={followupAnalytics.acsComparison.reduce((s, a) => s + (a.episodes || 0), 0)} />
+                    <BasisBadge type="H" compact recs={followupAnalytics.acsComparison.reduce((s, a) => s + (a.totalVisits || 0), 0)} />
                   </div>
                   <p className="text-[10px] text-slate-500 mb-3">Post-discharge 1M/3M/6M/12M protocol adherence tracking</p>
 
