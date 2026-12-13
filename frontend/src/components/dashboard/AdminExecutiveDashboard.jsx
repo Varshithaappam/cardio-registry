@@ -3234,7 +3234,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
          ========================================================================= */}
           <div>
             <h2 className="text-sm font-bold text-slate-900 mb-3 tracking-tight">4. Quality vs target, outcomes and comorbidity</h2>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-5">
               {/* Panel 1: Quality vs Target (Redundant D2B removed, kept benchmarks) */}
               <div className="bg-amber-50/70 border border-amber-300/75 ring-1 ring-amber-200/60 rounded-2xl shadow-[0_4px_14px_-4px_rgba(217,119,6,0.10),0_1px_3px_rgba(15,23,42,0.04)] hover:border-amber-400/80 hover:shadow-[0_8px_20px_-6px_rgba(217,119,6,0.15)] transition-all duration-200 p-5 shadow-2xs space-y-4 flex flex-col justify-between">
                 <div>
@@ -3324,59 +3324,6 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                 </p>
               </div>
 
-              {/* Panel 4: Follow-up Completion (Scheduled vs Done) */}
-              {(() => {
-                const fu = (!isFilterActive && backendMetrics?.followUpSummary) ? backendMetrics.followUpSummary : null;
-                const totalTasks = fu?.totalTasks ?? 0;
-                const completedTasks = fu?.completedTasks ?? 0;
-                const milestones = (fu?.milestones || []).slice(0, 4);
-                const barColors = ['bg-emerald-600 text-emerald-700', 'bg-blue-600 text-blue-700', 'bg-purple-600 text-purple-700', 'bg-teal-600 text-teal-700'];
-                return (
-                  <div className="bg-[#FCFCFD] border border-slate-300/80 ring-1 ring-slate-200/70 rounded-2xl shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08),0_1px_3px_rgba(15,23,42,0.04)] hover:border-slate-400/80 hover:shadow-[0_8px_20px_-6px_rgba(15,23,42,0.12)] transition-all duration-200 p-5 shadow-2xs flex flex-col justify-between">
-                    <div>
-                      <div className="flex items-center justify-between gap-2 mb-1">
-                        <span className="text-[11px] font-bold tracking-wider text-slate-800 uppercase">FOLLOW-UP COMPLETION (SCHEDULED VS DONE)</span>
-                        <div className="flex items-center gap-1.5">
-                          <BasisBadge type="H" />
-                          <span className="text-[10px] font-bold text-slate-600 bg-white border border-slate-200 px-2 py-0.5 rounded-md" title="Live scheduled follow-up tasks vs completed logs">
-                            {fu ? `${completedTasks}/${totalTasks} Tasks · ${overallUniquePatients} Pts` : `${overallUniquePatients} Filtered Pts`}
-                          </span>
-                        </div>
-                      </div>
-                      <p className="text-[10px] text-slate-400 mb-2">
-                        {fu
-                          ? `* Live SQL count: ${totalTasks} scheduled outreach task(s), ${completedTasks} completed (${fu.complianceRate ?? 0}% overall compliance)`
-                          : '* Global follow-up task milestone rates reflect full-cohort outreach tasks (clear filters to view global task completion)'}
-                      </p>
-
-                      {milestones.length > 0 ? (
-                        <div className="space-y-3 mt-3 text-xs">
-                          {milestones.map((m, idx) => {
-                            const [barBg, labelText] = barColors[idx % barColors.length].split(' ');
-                            const pct = Number(m.completionRate || 0);
-                            return (
-                              <div key={m.milestone}>
-                                <div className="flex justify-between text-slate-600 text-[11px] mb-1">
-                                  <span>{m.milestone}</span>
-                                  <span className={`font-bold ${labelText}`}>{pct}% ({m.completed}/{m.total})</span>
-                                </div>
-                                <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
-                                  <div className={`${barBg} h-2 rounded-full`} style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}></div>
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      ) : (
-                        <div className="mt-4 py-6 text-center text-xs text-slate-400 bg-slate-50 rounded-xl border border-slate-100">
-                          {fu ? 'No follow-up tasks scheduled yet.' : 'Clear filters to inspect global scheduled follow-up task progress.'}
-                        </div>
-                      )}
-                    </div>
-                    <p className="text-[10px] text-slate-400 mt-2">Post-discharge longitudinal registry adherence</p>
-                  </div>
-                );
-              })()}
             </div>
           </div>
 
@@ -4216,7 +4163,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                     <span className="text-[11px] font-bold tracking-wider text-slate-800 uppercase">FOLLOW-UP MODE &amp; ADHERENCE</span>
                     <div className="flex items-center gap-1.5">
                       <BasisBadge type="H" compact recs={followupAnalytics.totalPatients} />
-                      
+
                     </div>
                   </div>
                   <p className="text-[10px] text-slate-500 mb-3">
@@ -4321,6 +4268,59 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                 <p className="text-[10px] text-slate-400 mt-3 pt-2 border-t border-amber-200/60">ACS multi-visit protocol &amp; LTFU surveillance</p>
               </div>
             </div>
+
+            {/* 7.4 Follow-Up Completion (Scheduled vs Done) — Temporarily Hidden */}
+            {false && (() => {
+              const totalTasks = followupAnalytics.totalVisits || 0;
+              const completedTasks = followupAnalytics.completedVisits || 0;
+              const milestones = (followupAnalytics.milestones || []).slice(0, 6);
+              const barColors = ['bg-emerald-600 text-emerald-700', 'bg-blue-600 text-blue-700', 'bg-purple-600 text-purple-700', 'bg-teal-600 text-teal-700', 'bg-amber-600 text-amber-700', 'bg-rose-600 text-rose-700'];
+              return (
+                <div className="mt-5 bg-[#FCFCFD] border border-slate-300/80 ring-1 ring-slate-200/70 rounded-2xl shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08),0_1px_3px_rgba(15,23,42,0.04)] hover:border-slate-400/80 hover:shadow-[0_8px_20px_-6px_rgba(15,23,42,0.12)] transition-all duration-200 p-5 flex flex-col justify-between">
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <span className="text-[11px] font-bold tracking-wider text-slate-800 uppercase">FOLLOW-UP COMPLETION (SCHEDULED VS DONE)</span>
+                      <div className="flex items-center gap-1.5">
+                        <BasisBadge type="H" compact recs={totalTasks} />
+                        <span className="text-[10px] font-bold text-slate-600 bg-white border border-slate-200 px-2 py-0.5 rounded-md">
+                          {completedTasks}/{totalTasks} Visits · {followupAnalytics.complianceRate}% Compliance
+                        </span>
+                      </div>
+                    </div>
+                    <p className="text-[10px] text-slate-500 mb-3">
+                      Milestone-wise scheduled vs completed follow-up visits across the filtered cohort
+                    </p>
+
+                    {milestones.length > 0 ? (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mt-2 text-xs">
+                        {milestones.map((m, idx) => {
+                          const [barBg, labelText] = barColors[idx % barColors.length].split(' ');
+                          const mTotal = m.total || 0;
+                          const mDone = m.Completed || 0;
+                          const pct = mTotal > 0 ? Math.round((mDone / mTotal) * 100) : 0;
+                          return (
+                            <div key={m.milestone} className="bg-white p-3 rounded-xl border border-slate-200/80">
+                              <div className="flex justify-between text-slate-700 text-[11px] mb-1.5 font-medium">
+                                <span>{m.milestone}</span>
+                                <span className={`font-bold ${labelText}`}>{pct}% ({mDone}/{mTotal})</span>
+                              </div>
+                              <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
+                                <div className={`${barBg} h-2 rounded-full transition-all duration-300`} style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}></div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className="mt-3 py-5 text-center text-xs text-slate-400 bg-slate-50 rounded-xl border border-slate-100">
+                        No follow-up visits scheduled for the selected filters.
+                      </div>
+                    )}
+                  </div>
+                  <p className="text-[10px] text-slate-400 mt-3">Post-discharge longitudinal registry adherence</p>
+                </div>
+              );
+            })()}
           </div>
         </>
       )}
