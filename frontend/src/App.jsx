@@ -3,22 +3,22 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, lazy, Suspense } from "react";
 import { BrowserRouter as Router, Routes, Route, Navigate, Outlet, useParams, useNavigate, useLocation, useSearchParams } from "react-router-dom";
-import HFFormView from "./components/forms/HFFormView";
+const HFFormView = lazy(() => import("./components/forms/HFFormView"));
 import { getAllPatients } from "../api/patientApi";
 import api from "../api/axios";
 import { mapPatientRecords } from "./utils/patientMapper";
 
-import Dashboard from "./components/Dashboard";
-import PatientList from "./components/PatientList";
-import MappingMatrix from "./components/MappingMatrix";
-import PatientTimeline from "./components/PatientTimeline";
-import ClinicalForm from "./components/ClinicalForm";
+const Dashboard = lazy(() => import("./components/Dashboard"));
+const PatientList = lazy(() => import("./components/PatientList"));
+const MappingMatrix = lazy(() => import("./components/MappingMatrix"));
+const PatientTimeline = lazy(() => import("./components/PatientTimeline"));
+const ClinicalForm = lazy(() => import("./components/ClinicalForm"));
 import NurseLogin from "./components/NurseLogin";
-import NurseFollowUpReport from "./components/NurseFollowUpReport";
-import UsersAndAccess from "./components/rbac/UsersAndAccess";
-import RoleMaster from "./components/rbac/RoleMaster";
+const NurseFollowUpReport = lazy(() => import("./components/NurseFollowUpReport"));
+const UsersAndAccess = lazy(() => import("./components/rbac/UsersAndAccess"));
+const RoleMaster = lazy(() => import("./components/rbac/RoleMaster"));
 import ScrollToTop from "./components/ScrollToTop";
 import { sanitizePayload } from "./utils/payloadSanitizer";
 import { usePermissions } from "./context/PermissionContext";
@@ -968,7 +968,14 @@ export default function App() {
     <Router>
       <ScrollToTop />
       <ErrorBoundary>
-        <Routes>
+        <Suspense
+          fallback={
+            <div className="min-h-screen flex items-center justify-center bg-slate-50 text-slate-600 text-sm font-semibold">
+              Loading module...
+            </div>
+          }
+        >
+          <Routes>
           <Route
             path="/login"
             element={
@@ -1109,6 +1116,7 @@ export default function App() {
 
           <Route path="*" element={<Navigate to={getDefaultLandingRoute()} replace />} />
         </Routes>
+        </Suspense>
       </ErrorBoundary>
     </Router>
   );

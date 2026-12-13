@@ -368,9 +368,12 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
               </div>
             </div>
             <div className="mt-2 text-2xl font-black text-rose-600 font-mono tracking-tight">
-              {kpi.deathsRecorded} Deaths
+              {kpi.mortalityPercent || 0}%
             </div>
           </div>
+          <p className="text-[10px] text-slate-500 mt-1 font-medium">
+            {kpi.deathsRecorded || 0} of {kpi.totalRecords || 0} Records
+          </p>
         </div>
 
         {/* Card 6: Mean GDMT Drugs */}

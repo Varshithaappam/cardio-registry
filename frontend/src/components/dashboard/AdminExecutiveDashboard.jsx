@@ -5,6 +5,7 @@
  */
 
 import React, { useState, useEffect, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Building2,
   Heart,
@@ -129,6 +130,7 @@ const BasisBadge = ({ type = 'H', compact = false, recs = null }) => {
 };
 
 export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort = [], initialStemiCohort = [], initialNstemiCohort = [], onTotalRecordsChange, externalFilters = null, onExternalFiltersChange = null }) {
+  const navigate = useNavigate();
   const { showAlert } = useAlert();
   const { can, permissionsLoaded } = usePermissions();
   const canViewExecOverview = can('EXECUTIVE_DASHBOARD', 'view');
@@ -221,7 +223,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
             ? Promise.resolve({ data: initialNstemiCohort })
             : (canNstemiView ? fetchNstemiCohort() : Promise.resolve({ data: [] })),
           canExec ? fetchExecutiveDashboardMetrics() : Promise.resolve(null),
-          (canFollowupTasksView && isFilterActive) ? fetchExecutiveFollowupTasks() : Promise.resolve([])
+          canFollowupTasksView ? fetchExecutiveFollowupTasks() : Promise.resolve([])
         ];
 
         const results = await Promise.allSettled(promises);
@@ -542,6 +544,10 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
     let pendingVisits = 0;
     let overdueVisits = 0;
     let deceasedVisits = 0;
+    let episodeCompleted = 0;
+    let episodePending = 0;
+    let episodeOverdue = 0;
+    let episodeLtfu = 0;
 
     let dueThisMonthCount = 0;
     let inGraceCount = 0;
@@ -578,6 +584,19 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
       if (t.in_grace_window) inGraceCount += 1;
       if (t.protocol_completed) protocolCompletedCount += 1;
 
+      const epStatus = String(t.overall_registry_status || t.status || '').toLowerCase().trim();
+      const epTarget = t.target_date ? String(t.target_date).split('T')[0] : (t.due_date ? String(t.due_date).split('T')[0] : '');
+      const nowD = new Date();
+      const todayYmd = `${nowD.getFullYear()}-${String(nowD.getMonth() + 1).padStart(2, '0')}-${String(nowD.getDate()).padStart(2, '0')}`;
+      const epIsDoneOrDead = epStatus === 'completed' || epStatus === 'deceased' || String(t.is_deceased).toLowerCase() === 'yes';
+      const epIsLtfu = epStatus === 'lost to follow-up' || epStatus === 'missed (max attempts)';
+      const epIsOverdue = !epIsDoneOrDead && !epIsLtfu && Boolean((epTarget && epTarget < todayYmd) || epStatus === 'missed / overdue' || epStatus === 'overdue / urgent action');
+      const epIsPending = !epIsOverdue && !epIsLtfu && (epStatus === 'pending' || epStatus === 'pending nurse outreach' || epStatus === 'pending outreach' || epStatus === 'required' || epStatus === 'follow-up scheduled' || (!epStatus && !t.is_deceased));
+      if (epStatus === 'completed') episodeCompleted += 1;
+      else if (epIsLtfu) episodeLtfu += 1;
+      else if (epIsOverdue) episodeOverdue += 1;
+      else if (epIsPending) episodePending += 1;
+
       const attempts = Number(t.attempt_count || 0);
       const isReached = Boolean(t.last_answered_date) || classifyStatus(t.status) === 'Completed';
       if (attempts > 0 || isReached) {
@@ -605,8 +624,18 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
         ? t.visit_schedule
         : [{ timeframe: t.timeframe, visit_no: t.visit_no, status: t.status }];
 
+      const todayStart = new Date();
+      todayStart.setHours(0, 0, 0, 0);
+
       scheduleItems.forEach(item => {
-        const bucket = classifyStatus(item.status);
+        let bucket = classifyStatus(item.status);
+        const itemDue = item.due_date || t.due_date;
+        if (bucket === 'Pending' && itemDue) {
+          const d = new Date(itemDue);
+          if (!Number.isNaN(d.getTime()) && d < todayStart) {
+            bucket = 'Overdue';
+          }
+        }
         const label = String(item.timeframe || '').trim() || `Visit ${item.visit_no || 1}`;
 
         totalVisits += 1;
@@ -710,6 +739,10 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
       completedVisits,
       pendingVisits,
       overdueVisits,
+      episodeCompleted,
+      episodePending,
+      episodeOverdue,
+      episodeLtfu,
       deceasedCount: deceasedVisits,
       complianceRate,
       dueThisMonthCount,
@@ -2483,23 +2516,6 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
             )}
 
             <button
-              type="button"
-              onClick={handleGenerateBriefing}
-              disabled={isBriefingLoading}
-              className="px-3.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-2xs bg-slate-900 hover:bg-slate-800 text-white cursor-pointer disabled:opacity-60"
-              title="Generate Qwen 1.5B Executive Briefing from verified database findings"
-            >
-              {isBriefingLoading ? (
-                <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  <span>Summarizing...</span>
-                </>
-              ) : (
-                <span>Generate AI Briefing</span>
-              )}
-            </button>
-
-            <button
               onClick={canExportDashboard ? handleExportXlsx : undefined}
               disabled={!canExportDashboard || isExporting}
               className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-2xs ${!canExportDashboard
@@ -2570,11 +2586,6 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
 
       {activeExecTab === 'overview' && canViewExecOverview && (
         <>
-          {/* =========================================================================
-              OFFLINE AI EXECUTIVE CLINICAL BRIEFING (Qwen 2.5 ONNX · PII Redacted)
-             ========================================================================= */}
-          <ExecutiveAiSummaryCard />
-
           {/* =========================================================================
           SECTION 1: HEADLINE KPIS (7 Clinical & Operational Cards - Cost Excluded)
          ========================================================================= */}
@@ -2811,7 +2822,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                               ? hfUniqueCount
                               : (name === 'NSTEMI' ? nstemiUniqueCount : stemiUniqueCount);
                             return count !== undefined && denom > 0
-                              ? [`${val}% (${count} of ${denom} pts)`, `${name} Patients`]
+                              ? [`${val}% (${count} of ${denom} patients)`, `${name} Patients`]
                               : [`${val}%`, `${name} Patients`];
                           }}
                         />
@@ -2864,7 +2875,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                             const count = item?.payload?.[name + '_count'];
                             const tot = item?.payload?.[name + '_total'] ?? item?.payload?.totalPatients;
                             return count !== undefined && tot
-                              ? [`${val}% (${count} of ${tot} pts)`, name]
+                              ? [`${val}% (${count} of ${tot} patients)`, name]
                               : [`${val}%`, name];
                           }}
                         />
@@ -2915,7 +2926,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                             position="top"
                             fontSize={11}
                             fontWeight={700}
-                            formatter={(v) => `${v} pts`}
+                            formatter={(v) => `${v} patients`}
                           />
                           {crossRegistryOverlapData.map((entry, index) => (
                             <Cell key={`overlap-cell-${index}`} fill={entry.fill} />
@@ -2944,7 +2955,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                     </div>
                   </div>
                   <p className="text-[10px] text-slate-400 mb-2">
-                    STEMI ({displayStemiRecords} records, {stemiUniqueCount} pts) vs NSTEMI ({displayNstemiRecords} records, {nstemiUniqueCount} pts) — Non-HF
+                    STEMI ({displayStemiRecords} records, {stemiUniqueCount} patients) vs NSTEMI ({displayNstemiRecords} records, {nstemiUniqueCount} patients) — Non-HF
                   </p>
 
                   <div className="h-52 w-full">
@@ -2958,7 +2969,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                             const count = item?.payload?.[name + '_count'];
                             const tot = item?.payload?.[name + '_total'] ?? item?.payload?.totalPatients;
                             return count !== undefined && tot
-                              ? [`${val}% (${count} of ${tot} pts)`, name]
+                              ? [`${val}% (${count} of ${tot} patients)`, name]
                               : [`${val}%`, name];
                           }}
                         />
@@ -2995,7 +3006,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="font-extrabold text-base text-slate-900">Heart Failure</h3>
                     <span className="text-[10.5px] font-bold text-teal-800 bg-white/85 border border-teal-200 px-2 py-0.5 rounded-md">
-                      {displayHfRecords} recs · {hfUniqueCount} pts
+                      {displayHfRecords} recs · {hfUniqueCount} patients
                     </span>
                   </div>
 
@@ -3067,7 +3078,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="font-extrabold text-base text-slate-900">STEMI</h3>
                     <span className="text-[10.5px] font-bold text-amber-800 bg-white/85 border border-amber-200 px-2 py-0.5 rounded-md">
-                      {displayStemiRecords} recs · {stemiUniqueCount} pts
+                      {displayStemiRecords} recs · {stemiUniqueCount} patients
                     </span>
                   </div>
 
@@ -3135,7 +3146,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="font-extrabold text-base text-slate-900">NSTEMI</h3>
                     <span className="text-[10.5px] font-bold text-purple-800 bg-white/85 border border-purple-200 px-2 py-0.5 rounded-md">
-                      {displayNstemiRecords} recs · {nstemiUniqueCount} pts
+                      {displayNstemiRecords} recs · {nstemiUniqueCount} patients
                     </span>
                   </div>
 
@@ -3665,7 +3676,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                         <span className="text-[11px] font-bold tracking-wider text-teal-900 uppercase">HF: GDMT DRUG USE (%)</span>
                         <BasisBadge type="C" recs={displayHfRecords} />
                       </div>
-                      <p className="text-[10px] text-slate-500 mb-3">Active HF therapy ({hfUniqueCount} pts · {displayHfRecords} records)</p>
+                      <p className="text-[10px] text-slate-500 mb-3">Active HF therapy ({hfUniqueCount} patients · {displayHfRecords} records)</p>
                       <div className="space-y-2.5 text-xs">
                         {[
                           { label: 'Beta blocker', pct: hfBetaBlockerPct },
@@ -3703,7 +3714,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                         <span className="text-[11px] font-bold tracking-wider text-amber-900 uppercase">NSTEMI DISCHARGE MEDICINES (%)</span>
                         <BasisBadge type="H" recs={displayNstemiRecords} />
                       </div>
-                      <p className="text-[10px] text-slate-500 mb-3">Discharge Rx across {displayNstemiRecords} NSTEMI stays ({nstemiUniqueCount} pts)</p>
+                      <p className="text-[10px] text-slate-500 mb-3">Discharge Rx across {displayNstemiRecords} NSTEMI stays ({nstemiUniqueCount} patients)</p>
                       <div className="space-y-2.5 text-xs">
                         <div>
                           <div className="flex justify-between text-slate-700 font-medium mb-1">
@@ -3935,7 +3946,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
             </div>
 
             {/* 7.1 Headline Follow-Up KPI Strip (All Registries -> Half White) */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 mb-5">
               <div className="bg-[#FCFCFD] border border-slate-300/80 ring-1 ring-slate-200/70 rounded-2xl shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08),0_1px_3px_rgba(15,23,42,0.04)] hover:border-slate-400/80 hover:shadow-[0_8px_20px_-6px_rgba(15,23,42,0.12)] transition-all duration-200 p-4 flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between">
@@ -3952,26 +3963,84 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
               <div className="bg-[#FCFCFD] border border-slate-300/80 ring-1 ring-slate-200/70 rounded-2xl shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08),0_1px_3px_rgba(15,23,42,0.04)] hover:border-slate-400/80 hover:shadow-[0_8px_20px_-6px_rgba(15,23,42,0.12)] transition-all duration-200 p-4 flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-bold tracking-tight text-slate-700 uppercase">ACTIVE PIPELINE</span>
-                    <Clock className="w-3.5 h-3.5 text-blue-600" />
+                    <span className="text-[10px] font-bold tracking-tight text-slate-700 uppercase">COMPLETED FOLLOW-UPS</span>
+                    <CheckCircle className="w-3.5 h-3.5 text-teal-600" />
                   </div>
-                  <div className="text-2xl font-extrabold text-blue-700 mt-1">{followupAnalytics.pendingVisits}</div>
+                  <div className="text-2xl font-extrabold text-teal-700 mt-1">
+                    {followupAnalytics.completedVisits}
+                  </div>
                 </div>
                 <p className="text-[11px] text-slate-500 mt-2 pt-2 border-t border-slate-200/70">
-                  Due this month: <strong className="text-slate-800">{followupAnalytics.dueThisMonthCount}</strong>
+                  Out of {followupAnalytics.totalVisits} total scheduled visits
                 </p>
               </div>
 
-              <div className="bg-[#FCFCFD] border border-slate-300/80 ring-1 ring-slate-200/70 rounded-2xl shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08),0_1px_3px_rgba(15,23,42,0.04)] hover:border-slate-400/80 hover:shadow-[0_8px_20px_-6px_rgba(15,23,42,0.12)] transition-all duration-200 p-4 flex flex-col justify-between">
+              <div
+                onClick={() => navigate('/nurse-followup?status=Pending')}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => e.key === 'Enter' && navigate('/nurse-followup?status=Pending')}
+                title="Click to view Active Pipeline records in Nurse Follow-Up Report"
+                className="bg-[#FCFCFD] border border-slate-300/80 ring-1 ring-slate-200/70 rounded-2xl shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08),0_1px_3px_rgba(15,23,42,0.04)] hover:border-blue-400 hover:shadow-[0_8px_20px_-6px_rgba(37,99,235,0.15)] transition-all duration-200 p-4 flex flex-col justify-between cursor-pointer"
+              >
                 <div>
                   <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-bold tracking-tight text-slate-700 uppercase">OVERDUE / LTFU RISK</span>
+                    <span className="text-[10px] font-bold tracking-tight text-slate-700 uppercase">ACTIVE PIPELINE</span>
+                    <Clock className="w-3.5 h-3.5 text-blue-600" />
+                  </div>
+                  <div className="text-2xl font-extrabold text-blue-700 mt-1">
+                    {followupAnalytics.usingTaskFeed ? followupAnalytics.episodePending : followupAnalytics.pendingVisits}
+                  </div>
+                </div>
+                <p className="text-[11px] text-slate-500 mt-2 pt-2 border-t border-slate-200/70 flex items-center justify-between">
+                  <span>Due this month: <strong className="text-slate-800">{followupAnalytics.dueThisMonthCount}</strong></span>
+                  <span className="text-blue-600 font-bold">View →</span>
+                </p>
+              </div>
+
+              <div
+                onClick={() => navigate('/nurse-followup?status=Overdue')}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => e.key === 'Enter' && navigate('/nurse-followup?status=Overdue')}
+                title="Click to view Overdue records in Nurse Follow-Up Report"
+                className="bg-[#FCFCFD] border border-slate-300/80 ring-1 ring-slate-200/70 rounded-2xl shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08),0_1px_3px_rgba(15,23,42,0.04)] hover:border-rose-400 hover:shadow-[0_8px_20px_-6px_rgba(225,29,72,0.15)] transition-all duration-200 p-4 flex flex-col justify-between cursor-pointer"
+              >
+                <div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-bold tracking-tight text-slate-700 uppercase">OVERDUE</span>
                     <AlertTriangle className="w-3.5 h-3.5 text-rose-600" />
                   </div>
-                  <div className="text-2xl font-extrabold text-rose-600 mt-1">{followupAnalytics.overdueVisits}</div>
+                  <div className="text-2xl font-extrabold text-rose-600 mt-1">
+                    {followupAnalytics.usingTaskFeed ? followupAnalytics.episodeOverdue : followupAnalytics.overdueVisits}
+                  </div>
                 </div>
-                <p className="text-[11px] text-slate-500 mt-2 pt-2 border-t border-slate-200/70">
-                  Missed, unreachable, or lost to follow-up visits ({followupAnalytics.deceasedCount} deceased closed)
+                <p className="text-[11px] text-slate-500 mt-2 pt-2 border-t border-slate-200/70 flex items-center justify-between">
+                  <span>Target date passed ({followupAnalytics.deceasedCount} deceased)</span>
+                  <span className="text-rose-600 font-bold shrink-0 ml-1">View →</span>
+                </p>
+              </div>
+
+              <div
+                onClick={() => navigate('/nurse-followup?status=LTFU')}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => e.key === 'Enter' && navigate('/nurse-followup?status=LTFU')}
+                title="Click to view Lost to Follow-Up records in Nurse Follow-Up Report"
+                className="bg-[#FCFCFD] border border-slate-300/80 ring-1 ring-slate-200/70 rounded-2xl shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08),0_1px_3px_rgba(15,23,42,0.04)] hover:border-amber-400 hover:shadow-[0_8px_20px_-6px_rgba(217,119,6,0.15)] transition-all duration-200 p-4 flex flex-col justify-between cursor-pointer"
+              >
+                <div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-bold tracking-tight text-slate-700 uppercase">LOST TO FOLLOW-UP</span>
+                    <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
+                  </div>
+                  <div className="text-2xl font-extrabold text-amber-600 mt-1">
+                    {followupAnalytics.episodeLtfu ?? 0}
+                  </div>
+                </div>
+                <p className="text-[11px] text-slate-500 mt-2 pt-2 border-t border-slate-200/70 flex items-center justify-between">
+                  <span>Max attempts / closed LTFU</span>
+                  <span className="text-amber-600 font-bold shrink-0 ml-1">View →</span>
                 </p>
               </div>
 
@@ -4102,7 +4171,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                     )}
                   </div>
                 </div>
-                <p className="text-[10px] text-slate-400 mt-2">Highlights patients nearing max outreach attempts</p>
+                <p className="text-[10px] text-slate-400 mt-2">0 Calls = In-person visit / no call logged yet · Highlights patients nearing max outreach attempts</p>
               </div>
             </div>
 
@@ -4198,7 +4267,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                         {followupAnalytics.acsComparison.map(s => (
                           <div key={s.registry} className="bg-white/90 rounded-xl p-2.5 border border-amber-200/70 space-y-1">
                             <div className="font-bold text-slate-800 flex justify-between">
-                              <span>{s.registry} ({s.episodes} pts)</span>
+                              <span>{s.registry} ({s.episodes} patients)</span>
                               <span className="text-emerald-700">{s.protocolDone} Full</span>
                             </div>
                             <div className="text-[11px] text-slate-600 flex justify-between">
@@ -4392,7 +4461,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                           <span className="w-2 h-2 rounded-full" style={{ backgroundColor: p.color }}></span>
                           <span>{p.scheme}</span>
                         </div>
-                        <div className="text-slate-500 mt-0.5">{p.count} pts · {formatLakhOrCr(p.totalRevenue)}</div>
+                        <div className="text-slate-500 mt-0.5">{p.count} patients · {formatLakhOrCr(p.totalRevenue)}</div>
                       </div>
                     ))}
                   </div>
@@ -4924,7 +4993,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                     {activeCostByCulpritVessel.slice(0, 4).map((v, idx) => (
                       <div key={idx} className="bg-white/85 rounded-xl p-2 border border-amber-200/70 text-[10.5px]">
                         <div className="font-bold text-slate-800">{v.vessel}</div>
-                        <div className="text-slate-500 mt-0.5">{v.count} pts · {v.pamiPct}% PAMI</div>
+                        <div className="text-slate-500 mt-0.5">{v.count} patients · {v.pamiPct}% PAMI</div>
                       </div>
                     ))}
                   </div>
@@ -4978,7 +5047,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                     {activeCostByTimiTier.map((t, idx) => (
                       <div key={idx} className="bg-white/85 rounded-xl p-2 border border-amber-200/70 text-[10.5px]">
                         <div className="font-bold text-slate-800">{t.tier}</div>
-                        <div className="text-slate-500 mt-0.5">{t.count} pts · {formatLakhOrCr(t.totalCost)}</div>
+                        <div className="text-slate-500 mt-0.5">{t.count} patients · {formatLakhOrCr(t.totalCost)}</div>
                       </div>
                     ))}
                   </div>
@@ -5016,7 +5085,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                       <tr className="border-b border-slate-100 text-slate-400 text-[10px] uppercase font-bold text-left">
                         <th className="pb-1.5 font-bold">Component</th>
                         <th className="pb-1.5 font-bold text-right">Total Amount</th>
-                        <th className="pb-1.5 font-bold text-right">Avg / Pts</th>
+                        <th className="pb-1.5 font-bold text-right">Avg / Patient</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-50 text-slate-700 font-medium">

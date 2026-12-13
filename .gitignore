@@ -60,3 +60,4 @@ coverage/
 # npm Cache
 # ==========================
 .npm/
+backend/ai-models-cache/

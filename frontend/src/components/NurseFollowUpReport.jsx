@@ -77,7 +77,14 @@ export default function NurseFollowUpReport() {
 
   // Search and Filter State
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState('All');
+  const [statusFilter, setStatusFilter] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    const s = params.get('status');
+    if (s === 'Pending') return 'Pending';
+    if (s === 'Overdue') return 'Missed / Overdue';
+    if (s === 'LTFU') return 'Lost to Follow-Up';
+    return 'All';
+  });
   const [registryTypeFilter, setRegistryTypeFilter] = useState('All');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
@@ -230,7 +237,7 @@ export default function NurseFollowUpReport() {
     const groups = {};
 
     logs.forEach((log) => {
-      const epKey = log.episode_id 
+      const epKey = log.episode_id
         || (log.registry_id ? `${log.registry_type || 'HF'}-${String(log.registry_id).padStart(2, '0')}` : 'Episode-Log');
 
       if (!groups[epKey]) {
@@ -315,7 +322,7 @@ export default function NurseFollowUpReport() {
         if (u.username) return u.username;
         if (u.nurse_name) return u.nurse_name;
       }
-    } catch (e) {}
+    } catch (e) { }
     return sessionStorage.getItem('userName') || localStorage.getItem('userName') || '';
   };
 
@@ -334,7 +341,7 @@ export default function NurseFollowUpReport() {
       notesSummary += `Symptoms Checklist: ${formPayload.selected_symptoms.join(', ')}\n`;
     }
     notesSummary += `Medication Adherence: ${formPayload.medication_adherence || 'Yes'} | Side Effects: ${formPayload.side_effects_observed || 'No'} | Physician Changes: ${formPayload.physician_medication_changes || 'No'}\n`;
-    
+
     const activeMeds = (formPayload.drug_grid || [])
       .filter((d) => d.taking === 'Yes' || d.inRecentVisit === 'Yes')
       .map((d) => d.isOther && d.otherName ? d.otherName : d.name);
@@ -380,16 +387,16 @@ export default function NurseFollowUpReport() {
       timeframe: selectedTaskToUse.timeframe,
       visit_mode: formPayload.followup_conducted || selectedTaskToUse.visit_mode,
       contact_mode: formPayload.followup_conducted || 'Phone Call',
-      outcome: formPayload.answering_status === 'Yes' 
-        ? `Detailed ${type} Form Logged` 
+      outcome: formPayload.answering_status === 'Yes'
+        ? `Detailed ${type} Form Logged`
         : `Unreachable - ${formPayload.no_answer_reason || 'No Answer'}`,
       status: chosenStatus,
       overall_registry_status: chosenStatus,
       symptoms_status: (formPayload.selected_symptoms || []).length > 0
         ? (formPayload.selected_symptoms || []).join(', ').slice(0, 95)
         : 'Stable - No symptoms',
-      medication_adherence: formPayload.medication_adherence === 'Yes' 
-        ? 'Compliant - Taking all meds as prescribed' 
+      medication_adherence: formPayload.medication_adherence === 'Yes'
+        ? 'Compliant - Taking all meds as prescribed'
         : (formPayload.medication_adherence === 'No' ? 'Non-Compliant / Side Effects' : formPayload.medication_adherence),
       assigned_nurse: getLoggedInNurseName() || selectedTaskToUse.assigned_nurse || 'Cardiac Care Nurse',
       notes: notesSummary
@@ -447,7 +454,7 @@ export default function NurseFollowUpReport() {
       notesSummary += `Symptoms Checklist: ${formPayload.selected_symptoms.join(', ')}\n`;
     }
     notesSummary += `Medication Adherence: ${formPayload.medication_adherence || 'Yes'} | Side Effects: ${formPayload.side_effects_observed || 'No'} | Physician Changes: ${formPayload.physician_medication_changes || 'No'}\n`;
-    
+
     // Key Meds from grid
     const activeMeds = (formPayload.drug_grid || [])
       .filter((d) => d.taking === 'Yes' || d.inRecentVisit === 'Yes')
@@ -492,16 +499,16 @@ export default function NurseFollowUpReport() {
       ...formPayload,
       visit_mode: formPayload.followup_conducted || selectedHfTask.visit_mode,
       contact_mode: formPayload.followup_conducted || 'Phone Call',
-      outcome: formPayload.answering_status === 'Yes' 
-        ? 'Detailed HF Form Logged' 
+      outcome: formPayload.answering_status === 'Yes'
+        ? 'Detailed HF Form Logged'
         : `Unreachable - ${formPayload.no_answer_reason || 'No Answer'}`,
       status: chosenStatus,
       overall_registry_status: chosenStatus,
       symptoms_status: (formPayload.selected_symptoms || []).length > 0
         ? (formPayload.selected_symptoms || []).join(', ').slice(0, 95)
         : 'Stable - No worsening shortness of breath',
-      medication_adherence: formPayload.medication_adherence === 'Yes' 
-        ? 'Compliant - Taking all meds as prescribed' 
+      medication_adherence: formPayload.medication_adherence === 'Yes'
+        ? 'Compliant - Taking all meds as prescribed'
         : (formPayload.medication_adherence === 'No' ? 'Non-Compliant / Side Effects' : formPayload.medication_adherence),
       assigned_nurse: getLoggedInNurseName() || selectedHfTask.assigned_nurse || 'Staff Nurse',
       notes: notesSummary
@@ -608,6 +615,7 @@ export default function NurseFollowUpReport() {
 
   // Helper evaluation functions for KPI categorization & filtering
   const isTaskPending = (t) => {
+    if (isTaskOverdue(t)) return false;
     const s = (t.overall_registry_status || t.status || '').toLowerCase().trim();
     return (
       s === 'pending' ||
@@ -1094,11 +1102,10 @@ export default function NurseFollowUpReport() {
           <button
             onClick={canExportFollowupExcel ? handleExportExcel : undefined}
             disabled={!canExportFollowupExcel || !filteredTasks || filteredTasks.length === 0}
-            className={`px-4 py-2.5 rounded-xl transition-all flex items-center gap-2 border ${
-              !canExportFollowupExcel
+            className={`px-4 py-2.5 rounded-xl transition-all flex items-center gap-2 border ${!canExportFollowupExcel
                 ? 'bg-slate-800/60 text-slate-400 border-slate-700 cursor-not-allowed opacity-60'
                 : 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm cursor-pointer border-emerald-500/40 disabled:opacity-50 disabled:cursor-not-allowed'
-            }`}
+              }`}
             title={!canExportFollowupExcel ? 'Disabled: requires Clinical Reports Export & Print (Approve) permission' : 'Download Excel Sheet (.xlsx)'}
           >
             <FileSpreadsheet className="w-4 h-4" />
@@ -1257,15 +1264,14 @@ export default function NurseFollowUpReport() {
         {/* 1. Total Patients */}
         <div
           onClick={() => setStatusFilter('All')}
-          className={`bg-white rounded-2xl p-3.5 border transition-all cursor-pointer space-y-1.5 ${
-            statusFilter === 'All' || statusFilter === 'All (Default)'
+          className={`bg-white rounded-2xl p-3.5 border transition-all cursor-pointer space-y-1.5 ${statusFilter === 'All' || statusFilter === 'All (Default)'
               ? 'border-blue-600 ring-2 ring-blue-500/30 bg-blue-50/20 shadow-xs'
               : 'border-slate-200 hover:border-slate-300 shadow-2xs'
-          }`}
+            }`}
           title="Click to view all patients in current filtered cohort"
         >
           <div className="flex justify-between items-center text-slate-500">
-            <span className="text-[10px] font-black uppercase tracking-wider">TOTAL PATIENTS</span>
+            <span className="text-[10px] font-black uppercase tracking-wider">TOTAL EPISODES</span>
             <Users className="w-3.5 h-3.5 text-slate-400" />
           </div>
           <div className="flex items-baseline justify-between">
@@ -1279,11 +1285,10 @@ export default function NurseFollowUpReport() {
         {/* 2. Pending Outreach */}
         <div
           onClick={() => setStatusFilter(statusFilter === 'Pending' ? 'All' : 'Pending')}
-          className={`bg-white rounded-2xl p-3.5 border border-l-4 border-l-amber-500 transition-all cursor-pointer space-y-1.5 ${
-            statusFilter === 'Pending'
+          className={`bg-white rounded-2xl p-3.5 border border-l-4 border-l-amber-500 transition-all cursor-pointer space-y-1.5 ${statusFilter === 'Pending'
               ? 'border-amber-500 ring-2 ring-amber-500/30 bg-amber-50/20 shadow-xs'
               : 'border-slate-200 hover:border-amber-300 shadow-2xs'
-          }`}
+            }`}
           title="Click to filter by Pending nurse outreach"
         >
           <div className="flex justify-between items-center text-slate-500">
@@ -1303,11 +1308,10 @@ export default function NurseFollowUpReport() {
         {/* 3. Due in Next 7 Days */}
         <div
           onClick={() => setStatusFilter(statusFilter === 'Due in 7 Days' ? 'All' : 'Due in 7 Days')}
-          className={`bg-white rounded-2xl p-3.5 border border-l-4 border-l-sky-500 transition-all cursor-pointer space-y-1.5 ${
-            statusFilter === 'Due in 7 Days'
+          className={`bg-white rounded-2xl p-3.5 border border-l-4 border-l-sky-500 transition-all cursor-pointer space-y-1.5 ${statusFilter === 'Due in 7 Days'
               ? 'border-sky-500 ring-2 ring-sky-500/30 bg-sky-50/20 shadow-xs'
               : 'border-slate-200 hover:border-sky-300 shadow-2xs'
-          }`}
+            }`}
           title="Click to view outreach due in the next 7 days"
         >
           <div className="flex justify-between items-center text-slate-500">
@@ -1325,11 +1329,10 @@ export default function NurseFollowUpReport() {
         {/* 5. Overdue / Action Needed */}
         <div
           onClick={() => setStatusFilter(statusFilter === 'Missed / Overdue' ? 'All' : 'Missed / Overdue')}
-          className={`bg-white rounded-2xl p-3.5 border border-l-4 border-l-rose-500 transition-all cursor-pointer space-y-1.5 ${
-            statusFilter === 'Missed / Overdue'
+          className={`bg-white rounded-2xl p-3.5 border border-l-4 border-l-rose-500 transition-all cursor-pointer space-y-1.5 ${statusFilter === 'Missed / Overdue'
               ? 'border-rose-500 ring-2 ring-rose-500/30 bg-rose-50/20 shadow-xs'
               : 'border-slate-200 hover:border-rose-300 shadow-2xs'
-          }`}
+            }`}
           title="Click to view overdue tasks past target date"
         >
           <div className="flex justify-between items-center text-slate-500">
@@ -1347,11 +1350,10 @@ export default function NurseFollowUpReport() {
         {/* 6. Unreachable / Missed Calls */}
         <div
           onClick={() => setStatusFilter(statusFilter === 'Unable to Contact' ? 'All' : 'Unable to Contact')}
-          className={`bg-white rounded-2xl p-3.5 border border-l-4 border-l-slate-400 transition-all cursor-pointer space-y-1.5 ${
-            statusFilter === 'Unable to Contact'
+          className={`bg-white rounded-2xl p-3.5 border border-l-4 border-l-slate-400 transition-all cursor-pointer space-y-1.5 ${statusFilter === 'Unable to Contact'
               ? 'border-slate-500 ring-2 ring-slate-400/30 bg-slate-100 shadow-xs'
               : 'border-slate-200 hover:border-slate-300 shadow-2xs'
-          }`}
+            }`}
           title="Click to view patients unreachable / failed call attempts"
         >
           <div className="flex justify-between items-center text-slate-500">
@@ -1369,11 +1371,10 @@ export default function NurseFollowUpReport() {
         {/* 7. Completed */}
         <div
           onClick={() => setStatusFilter(statusFilter === 'Completed' ? 'All' : 'Completed')}
-          className={`bg-white rounded-2xl p-3.5 border border-l-4 border-l-emerald-600 transition-all cursor-pointer space-y-1.5 ${
-            statusFilter === 'Completed'
+          className={`bg-white rounded-2xl p-3.5 border border-l-4 border-l-emerald-600 transition-all cursor-pointer space-y-1.5 ${statusFilter === 'Completed'
               ? 'border-emerald-600 ring-2 ring-emerald-500/30 bg-emerald-50/20 shadow-xs'
               : 'border-slate-200 hover:border-emerald-300 shadow-2xs'
-          }`}
+            }`}
           title="Click to view completed follow-up assessments"
         >
           <div className="flex justify-between items-center text-slate-500">
@@ -1514,13 +1515,12 @@ export default function NurseFollowUpReport() {
                             </div>
                             <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
                               {typeof task.attempt_count === 'number' && (
-                                <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${
-                                  task.attempt_count >= (task.max_attempts || 3)
+                                <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${task.attempt_count >= (task.max_attempts || 3)
                                     ? 'bg-rose-50 text-rose-700 border-rose-200'
                                     : task.attempt_count > 0
                                       ? 'bg-amber-50 text-amber-700 border-amber-200'
                                       : 'bg-slate-50 text-slate-500 border-slate-200'
-                                }`}>
+                                  }`}>
                                   Attempts: {task.attempt_count}/{task.max_attempts || 3}
                                 </span>
                               )}
@@ -1543,13 +1543,12 @@ export default function NurseFollowUpReport() {
                               {task.visit_mode || 'In-Person Clinic Visit'}
                             </div>
                             <div className="pt-0.5">
-                              <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border tracking-wide uppercase ${
-                                (task.registry_type || task.source_registry) === 'NSTEMI'
+                              <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border tracking-wide uppercase ${(task.registry_type || task.source_registry) === 'NSTEMI'
                                   ? 'bg-purple-50 text-purple-700 border-purple-200'
                                   : (task.registry_type || task.source_registry) === 'STEMI'
-                                  ? 'bg-rose-50 text-rose-700 border-rose-200'
-                                  : 'bg-blue-50 text-blue-700 border-blue-200'
-                              }`}>
+                                    ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                    : 'bg-blue-50 text-blue-700 border-blue-200'
+                                }`}>
                                 {task.registry_type || task.source_registry || 'HF'}
                               </span>
                             </div>
@@ -1598,11 +1597,10 @@ export default function NurseFollowUpReport() {
                               <button
                                 disabled={!canLogHfFollowup}
                                 onClick={canLogHfFollowup ? () => handleOpenHfModal(task) : undefined}
-                                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
-                                  !canLogHfFollowup
+                                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${!canLogHfFollowup
                                     ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-60'
                                     : 'bg-teal-600 hover:bg-teal-700 text-white shadow-sm cursor-pointer'
-                                }`}
+                                  }`}
                                 title={!canLogHfFollowup ? 'Disabled: requires Follow-Up or HF Registry (Create/Edit) permission' : 'Fill Detailed Heart Failure Follow-up Form'}
                               >
                                 <Stethoscope className={`w-3.5 h-3.5 ${!canLogHfFollowup ? 'text-slate-400' : 'text-teal-200'}`} />
@@ -1614,11 +1612,10 @@ export default function NurseFollowUpReport() {
                               <button
                                 disabled={!canLogStemiFollowup}
                                 onClick={canLogStemiFollowup ? () => handleOpenStemiModal(task) : undefined}
-                                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
-                                  !canLogStemiFollowup
+                                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${!canLogStemiFollowup
                                     ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-60'
                                     : 'bg-red-600 hover:bg-red-700 text-white shadow-sm cursor-pointer'
-                                }`}
+                                  }`}
                                 title={!canLogStemiFollowup ? 'Disabled: requires Follow-Up or STEMI Registry (Create/Edit) permission' : 'Fill Detailed STEMI Follow-up Form'}
                               >
                                 <Stethoscope className={`w-3.5 h-3.5 ${!canLogStemiFollowup ? 'text-slate-400' : 'text-red-200'}`} />
@@ -1630,11 +1627,10 @@ export default function NurseFollowUpReport() {
                               <button
                                 disabled={!canLogNstemiFollowup}
                                 onClick={canLogNstemiFollowup ? () => handleOpenNstemiModal(task) : undefined}
-                                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
-                                  !canLogNstemiFollowup
+                                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${!canLogNstemiFollowup
                                     ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-60'
                                     : 'bg-amber-600 hover:bg-amber-700 text-white shadow-sm cursor-pointer'
-                                }`}
+                                  }`}
                                 title={!canLogNstemiFollowup ? 'Disabled: requires Follow-Up or NSTEMI Registry (Create/Edit) permission' : 'Fill Detailed NSTEMI Follow-up Form'}
                               >
                                 <Stethoscope className={`w-3.5 h-3.5 ${!canLogNstemiFollowup ? 'text-slate-400' : 'text-amber-200'}`} />
@@ -1667,7 +1663,7 @@ export default function NurseFollowUpReport() {
                                 <div className="flex items-center gap-2">
                                   <ClipboardList className="w-5 h-5 text-blue-600" />
                                   <h3 className="uppercase tracking-wider">
-                                     PATIENT FOLLOW-UP & CONSOLIDATED HISTORY AUDIT
+                                    PATIENT FOLLOW-UP & CONSOLIDATED HISTORY AUDIT
                                   </h3>
                                 </div>
                                 <span className="text-[11px] font-bold text-slate-400">
@@ -1796,15 +1792,15 @@ export default function NurseFollowUpReport() {
                                       <div className="flex justify-between items-center text-slate-600 font-semibold">
                                         <span>Assigned Nurse: <strong className="text-slate-800">{task.assigned_nurse || 'Unassigned'}</strong></span>
                                         <span>Last Contact: <strong className="text-slate-800">{
-                                           (() => {
-                                             const logs = patientLogs[uniqueKey] || [];
-                                             const latestLog = logs[0];
-                                             if (latestLog && (latestLog.created_at || latestLog.contact_date)) {
-                                               return formatDateTime(latestLog.created_at || latestLog.contact_date);
-                                             }
-                                             return task.last_contact_date ? formatDate(task.last_contact_date) : 'None Recorded';
-                                           })()
-                                         }</strong></span>
+                                          (() => {
+                                            const logs = patientLogs[uniqueKey] || [];
+                                            const latestLog = logs[0];
+                                            if (latestLog && (latestLog.created_at || latestLog.contact_date)) {
+                                              return formatDateTime(latestLog.created_at || latestLog.contact_date);
+                                            }
+                                            return task.last_contact_date ? formatDate(task.last_contact_date) : 'None Recorded';
+                                          })()
+                                        }</strong></span>
                                       </div>
                                       {task.nurse_notes && task.nurse_notes.includes('[HF Detailed Follow-up]') ? (
                                         <div className="p-3 bg-teal-50 border border-teal-200 rounded-xl space-y-2">
@@ -1920,40 +1916,37 @@ export default function NurseFollowUpReport() {
                                         return (
                                           <div
                                             key={log.log_id || index}
-                                            className={`p-3.5 rounded-xl border text-[11px] space-y-2.5 transition-all ${
-                                              isHfDetailed
+                                            className={`p-3.5 rounded-xl border text-[11px] space-y-2.5 transition-all ${isHfDetailed
                                                 ? 'bg-teal-50/60 border-teal-200 shadow-2xs hover:border-teal-300'
                                                 : isStemiDetailed
-                                                ? 'bg-red-50/60 border-red-200 shadow-2xs hover:border-red-300'
-                                                : isNstemiDetailed
-                                                ? 'bg-amber-50/60 border-amber-200 shadow-2xs hover:border-amber-300'
-                                                : isCurrent
-                                                ? 'bg-white border-blue-200/90 shadow-2xs hover:border-blue-300'
-                                                : 'bg-slate-50/90 border-slate-200 text-slate-700 hover:border-slate-300'
-                                            }`}
+                                                  ? 'bg-red-50/60 border-red-200 shadow-2xs hover:border-red-300'
+                                                  : isNstemiDetailed
+                                                    ? 'bg-amber-50/60 border-amber-200 shadow-2xs hover:border-amber-300'
+                                                    : isCurrent
+                                                      ? 'bg-white border-blue-200/90 shadow-2xs hover:border-blue-300'
+                                                      : 'bg-slate-50/90 border-slate-200 text-slate-700 hover:border-slate-300'
+                                              }`}
                                           >
                                             <div className="flex items-center justify-between font-bold text-slate-800 flex-wrap gap-1">
                                               <div className="flex items-center gap-1.5 flex-wrap">
                                                 {/* Contact Mode Badge */}
-                                                <span className={`px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-wider border ${
-                                                  isHfDetailed ? 'bg-teal-600 text-white border-teal-700' :
-                                                  isStemiDetailed ? 'bg-red-600 text-white border-red-700' :
-                                                  isNstemiDetailed ? 'bg-amber-600 text-white border-amber-700' :
-                                                  'bg-blue-100 text-blue-800 border-blue-300'
-                                                }`}>
+                                                <span className={`px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-wider border ${isHfDetailed ? 'bg-teal-600 text-white border-teal-700' :
+                                                    isStemiDetailed ? 'bg-red-600 text-white border-red-700' :
+                                                      isNstemiDetailed ? 'bg-amber-600 text-white border-amber-700' :
+                                                        'bg-blue-100 text-blue-800 border-blue-300'
+                                                  }`}>
                                                   {isHfDetailed ? 'DETAILED HF FORM' :
-                                                   isStemiDetailed ? 'DETAILED STEMI FORM' :
-                                                   isNstemiDetailed ? 'DETAILED NSTEMI FORM' :
-                                                   (log.contact_mode || 'PHONE CALL')}
+                                                    isStemiDetailed ? 'DETAILED STEMI FORM' :
+                                                      isNstemiDetailed ? 'DETAILED NSTEMI FORM' :
+                                                        (log.contact_mode || 'PHONE CALL')}
                                                 </span>
 
                                                 {/* Episode ID & Status Badge */}
                                                 <span
-                                                  className={`px-2 py-0.5 rounded text-[9px] font-bold tracking-wider border flex items-center gap-1 ${
-                                                    isCurrent
+                                                  className={`px-2 py-0.5 rounded text-[9px] font-bold tracking-wider border flex items-center gap-1 ${isCurrent
                                                       ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
                                                       : 'bg-slate-200 text-slate-700 border-slate-300'
-                                                  }`}
+                                                    }`}
                                                 >
                                                   <span>{episodeTag} | {statusText}</span>
                                                 </span>
@@ -1968,12 +1961,11 @@ export default function NurseFollowUpReport() {
                                             </div>
 
                                             <div className="flex items-center justify-between flex-wrap gap-2 pt-1 border-t border-slate-200/60">
-                                              <div className={`font-black text-xs ${
-                                                isHfDetailed ? 'text-teal-900' :
-                                                isStemiDetailed ? 'text-red-900' :
-                                                isNstemiDetailed ? 'text-amber-900' :
-                                                isCurrent ? 'text-blue-700' : 'text-slate-800'
-                                              }`}>
+                                              <div className={`font-black text-xs ${isHfDetailed ? 'text-teal-900' :
+                                                  isStemiDetailed ? 'text-red-900' :
+                                                    isNstemiDetailed ? 'text-amber-900' :
+                                                      isCurrent ? 'text-blue-700' : 'text-slate-800'
+                                                }`}>
                                                 {log.outcome}
                                               </div>
 
@@ -2263,11 +2255,10 @@ export default function NurseFollowUpReport() {
                   <label className="form-field-label">
                     Assigned Nurse Name <span className="text-red-500">*</span>
                   </label>
-                  <span className={`text-[10px] select-none ${
-                    Math.max(0, 100 - (formData.assigned_nurse || '').length) <= 5
+                  <span className={`text-[10px] select-none ${Math.max(0, 100 - (formData.assigned_nurse || '').length) <= 5
                       ? 'text-rose-500 font-bold animate-pulse'
                       : 'text-slate-400 font-medium'
-                  }`}>
+                    }`}>
                     {Math.max(0, 100 - (formData.assigned_nurse || '').length)} left
                   </span>
                 </div>
@@ -2288,11 +2279,10 @@ export default function NurseFollowUpReport() {
                   <label className="form-field-label">
                     Offline Outreach Log Notes / Detailed Feedback <span className="text-red-500">*</span>
                   </label>
-                  <span className={`text-[10px] select-none ${
-                    Math.max(0, 1000 - (formData.notes || '').length) <= 5
+                  <span className={`text-[10px] select-none ${Math.max(0, 1000 - (formData.notes || '').length) <= 5
                       ? 'text-rose-500 font-bold animate-pulse'
                       : 'text-slate-400 font-medium'
-                  }`}>
+                    }`}>
                     {Math.max(0, 1000 - (formData.notes || '').length)} left
                   </span>
                 </div>
