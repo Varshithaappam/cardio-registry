@@ -487,18 +487,6 @@ export default function Dashboard() {
       ) : (
         <>
 
-          {/* Universal Multi-Parameter Filter Bar */}
-          <UniversalFilterBar
-            filters={filters}
-            onFilterChange={handleFilterChange}
-            onResetFilters={handleResetFilters}
-            totalCount={cohortData.length}
-            filteredCount={filteredCohort.length}
-            dataSource={dataSource}
-            onSourceChange={setDataSource}
-            isLoading={isLoading}
-          />
-
           {/* Interactive Chart Cross-Filter Pills & Reset Bar */}
           {Object.keys(chartFilters).length > 0 && (
             <div className="bg-white border border-teal-200 rounded-2xl p-3 shadow-xs flex flex-wrap items-center justify-between gap-3 animate-in fade-in duration-200">
