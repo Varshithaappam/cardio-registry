@@ -708,7 +708,8 @@ async function processOutreachAndAdvance({
   rawFormStatus = null,
   assignedNurse = null,
   targetDateOverride = null,
-  notes = ''
+  notes = '',
+  attemptNumber = null
 }) {
   const pool = await db.getPool();
   const ready = await ensureRulesTablesExist(transaction);
@@ -877,6 +878,10 @@ async function processOutreachAndAdvance({
   const completedStatus = isKeepingOpen ? rawFormStatus : 'Completed';
   const anchorIso = toIsoDate(task.schedule_anchor_date) || toIsoDate(task.target_date) || callIso;
 
+  const parsedAttempt = attemptNumber !== null && attemptNumber !== undefined && attemptNumber !== '' && !Number.isNaN(Number(attemptNumber))
+    ? Math.max(0, Number(attemptNumber))
+    : null;
+
   await transaction.request()
     .input('tid', db.sql.Int, taskId)
     .input('status', db.sql.VarChar(50), completedStatus)
@@ -885,6 +890,7 @@ async function processOutreachAndAdvance({
     .input('nurse', db.sql.VarChar(150), assignedNurse || null)
     .input('targetDate', db.sql.Date, toIsoDate(targetDateOverride))
     .input('notes', db.sql.NVarChar(db.sql.MAX), notes || '')
+    .input('attemptCount', db.sql.Int, parsedAttempt)
     .query(`
       UPDATE dbo.patient_followup_tasks
       SET status = @status,
@@ -893,6 +899,7 @@ async function processOutreachAndAdvance({
           assigned_nurse = COALESCE(@nurse, assigned_nurse),
           target_date = COALESCE(@targetDate, target_date),
           nurse_notes = @notes,
+          attempt_count = COALESCE(@attemptCount, attempt_count),
           updated_at = GETDATE()
       WHERE task_id = @tid;
     `);

@@ -567,10 +567,10 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
     };
 
     const attemptBuckets = {
-      '0 Calls': { bucket: '0 Calls', episodes: 0, reached: 0, unreached: 0 },
-      '1 Call': { bucket: '1 Call', episodes: 0, reached: 0, unreached: 0 },
-      '2 Calls': { bucket: '2 Calls', episodes: 0, reached: 0, unreached: 0 },
-      '3+ Calls': { bucket: '3+ Calls', episodes: 0, reached: 0, unreached: 0 }
+      '0 Calls': { bucket: '0 Calls', completed: 0 },
+      '1 Call': { bucket: '1 Call', completed: 0 },
+      '2 Calls': { bucket: '2 Calls', completed: 0 },
+      '3+ Calls': { bucket: '3+ Calls', completed: 0 }
     };
 
     const hfModes = new Map();
@@ -614,16 +614,12 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
       }
 
       const attempts = Number(t.attempt_count || 0);
-      const isReached = Boolean(t.last_answered_date) || classifyStatus(t.status) === 'Completed';
+      const epCurStatus = classifyStatus(t.status);
+      const isReached = epCurStatus === 'Completed' || (Boolean(t.last_answered_date) && attempts === 0 && epCurStatus !== 'Overdue');
       if (attempts > 0 || isReached) {
         attemptedEpisodes += 1;
         if (isReached) answeredEpisodes += 1;
       }
-
-      const bKey = attempts === 0 ? '0 Calls' : (attempts === 1 ? '1 Call' : (attempts === 2 ? '2 Calls' : '3+ Calls'));
-      attemptBuckets[bKey].episodes += 1;
-      if (isReached) attemptBuckets[bKey].reached += 1;
-      else attemptBuckets[bKey].unreached += 1;
 
       const modeRaw = String(t.visit_mode || '').trim();
       const mode = /tele/i.test(modeRaw) ? 'Telephonic' : (/opd|clinic|person|hospital/i.test(modeRaw) ? 'In-Person / OPD' : (modeRaw || 'Not Specified'));
@@ -655,7 +651,12 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
         const label = String(item.timeframe || '').trim() || `Visit ${item.visit_no || 1}`;
 
         totalVisits += 1;
-        if (bucket === 'Completed') completedVisits += 1;
+        if (bucket === 'Completed') {
+          completedVisits += 1;
+          const itemCalls = Number(item.attempt_count ?? t.attempt_count ?? 0);
+          const bKey = itemCalls <= 0 ? '0 Calls' : (itemCalls === 1 ? '1 Call' : (itemCalls === 2 ? '2 Calls' : '3+ Calls'));
+          attemptBuckets[bKey].completed += 1;
+        }
         else if (bucket === 'Overdue') overdueVisits += 1;
         else if (bucket === 'Deceased') deceasedVisits += 1;
         else pendingVisits += 1;
@@ -4123,9 +4124,9 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-1">
                     <span className="text-[11px] font-bold tracking-wider text-slate-800 uppercase">CALL ATTEMPTS &amp; CONTACTABILITY</span>
-                    <BasisBadge type="C" compact recs={followupAnalytics.totalPatients} />
+                    <BasisBadge type="H" compact recs={followupAnalytics.completedVisits} />
                   </div>
-                  <p className="text-[10px] text-slate-500 mb-3">Active patient episodes by outreach call count &amp; response</p>
+                  <p className="text-[10px] text-slate-500 mb-3">Completed follow-ups by call attempts required (0 = In-Person)</p>
 
                   <div className="h-56 w-full bg-white rounded-xl p-2 border border-slate-200/90 shadow-[inset_0_1px_2px_rgba(15,23,42,0.03)]">
                     {followupAnalytics.attemptDistribution.length > 0 ? (
@@ -4135,12 +4136,11 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                           <XAxis dataKey="bucket" stroke="#64748b" fontSize={10} />
                           <YAxis stroke="#94a3b8" fontSize={10} allowDecimals={false} />
                           <Tooltip
-                            formatter={(val, name) => [`${val} episodes`, name]}
+                            formatter={(val, name) => [`${val} completed follow-ups`, name]}
                             contentStyle={{ backgroundColor: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0', fontSize: '11.5px' }}
                           />
                           <Legend wrapperStyle={{ fontSize: '10px' }} />
-                          <Bar dataKey="reached" name="Reached / Done" stackId="c" fill="#0d9488" />
-                          <Bar dataKey="unreached" name="Pending / Unreached" stackId="c" fill="#f59e0b" radius={[4, 4, 0, 0]} />
+                          <Bar dataKey="completed" name="Completed Follow-Ups" fill="#0d9488" radius={[4, 4, 0, 0]} />
                         </BarChart>
                       </ResponsiveContainer>
                     ) : (

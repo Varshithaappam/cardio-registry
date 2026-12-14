@@ -1317,6 +1317,7 @@ const postLog = async (req, res) => {
           rawFormStatus,
           assignedNurse: resolvedAssignedNurse,
           targetDateOverride: parseSqlDate(target_date),
+          attemptNumber: req.body?.attempt_number ?? req.body?.attemptNumber ?? null,
           notes: notes || ''
         });
       }
@@ -1498,6 +1499,7 @@ const postLog = async (req, res) => {
           rawFormStatus: rawFormStatusNstemi,
           assignedNurse: resolvedAssignedNurse,
           targetDateOverride: parseSqlDate(target_date),
+          attemptNumber: req.body?.attempt_number ?? req.body?.attemptNumber ?? null,
           notes: notes || ''
         });
       }
@@ -1666,6 +1668,7 @@ const postLog = async (req, res) => {
           rawFormStatus: rawFormStatusHf,
           assignedNurse: parseSqlString(assigned_nurse || req.user?.full_name || req.user?.username, 100, 'Staff Nurse'),
           targetDateOverride: parseSqlDate(target_date),
+          attemptNumber: req.body?.attempt_number ?? req.body?.attemptNumber ?? null,
           notes: formattedNotes
         });
       }

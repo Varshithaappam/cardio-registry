@@ -437,6 +437,7 @@ export default function StemiFollowUpForm({ patientData = {}, taskData = {}, onS
                 onChange={(e) => setFormData({ ...formData, attempt_number: parseInt(e.target.value, 10) })}
                 className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 font-medium"
               >
+                <option value={0}>Attempt 0 (In-Person / Direct)</option>
                 {Array.from({ length: maxAttempts }, (_, idx) => idx + 1).map((n) => (
                   <option key={n} value={n}>Attempt {n} of {maxAttempts}</option>
                 ))}

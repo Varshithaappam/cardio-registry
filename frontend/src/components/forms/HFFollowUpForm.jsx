@@ -653,6 +653,7 @@ export default function HFFollowUpForm({
                 onChange={(e) => setAttemptNumber(e.target.value)}
                 className="w-full px-2 py-1.5 bg-white border border-rose-300 rounded-md focus:ring-1 focus:ring-rose-500 text-xs font-medium h-8"
               >
+                <option value={0}>0 (In-Person / Direct)</option>
                 {Array.from({ length: maxAttempts }, (_, idx) => idx + 1).map((n) => (
                   <option key={n} value={n}>{n} of {maxAttempts}</option>
                 ))}
