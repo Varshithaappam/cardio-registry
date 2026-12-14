@@ -25,7 +25,7 @@ import {
   ChevronRight,
   Download,
   Filter,
-  DollarSign,
+  IndianRupee,
   Bed,
   RefreshCw,
   Loader2,
@@ -622,7 +622,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
       }
 
       const modeRaw = String(t.visit_mode || '').trim();
-      const mode = /tele/i.test(modeRaw) ? 'Telephonic' : (/opd|clinic|person|hospital/i.test(modeRaw) ? 'In-Person / OPD' : (modeRaw || 'Not Specified'));
+      const mode = /tele/i.test(modeRaw) ? 'Telephonic' : (/phone/i.test(modeRaw) ? 'Phone Check-in' : (/opd|clinic|person|hospital/i.test(modeRaw) ? 'In-Person / OPD' : (modeRaw || 'Not Specified')));
       hfModes.set(mode, (hfModes.get(mode) || 0) + 1);
 
       if (reg !== 'HF' && acsStats[reg]) {
@@ -2103,7 +2103,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                 : 'text-slate-600 hover:text-slate-900'
                 }`}
             >
-              <DollarSign className="w-3.5 h-3.5" />
+              <IndianRupee className="w-3.5 h-3.5" />
               <span>Financial</span>
             </button>
           )}

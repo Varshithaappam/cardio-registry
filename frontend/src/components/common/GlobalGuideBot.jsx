@@ -306,11 +306,14 @@ export default function GlobalGuideBot({ records = [] }) {
         <button
           type="button"
           onClick={() => setIsOpen(true)}
-          className="flex items-center gap-2 px-4 py-2.5 rounded-full bg-slate-900 hover:bg-slate-800 text-white shadow-lg border border-slate-700 text-xs font-bold cursor-pointer transition-all"
+          className="w-14 h-14 rounded-full overflow-hidden shadow-lg border-2 border-white ring-2 ring-teal-500/40 hover:scale-105 cursor-pointer transition-all bg-white"
           title="Open CARE Registry Guide"
         >
-          <Sparkles className="w-4 h-4 text-teal-400" />
-          <span>Registry Guide</span>
+          <img
+            src="/ai-agent.jpg"
+            alt="CARE Registry Guide"
+            className="w-full h-full object-cover"
+          />
         </button>
       )}
     </div>
