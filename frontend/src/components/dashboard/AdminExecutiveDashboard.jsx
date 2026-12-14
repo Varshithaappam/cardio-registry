@@ -645,7 +645,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
 
       scheduleItems.forEach(item => {
         let bucket = classifyStatus(item.status);
-        const itemDue = item.due_date || t.due_date;
+        const itemDue = item.due_date || t.due_date || t.target_date;
         if (bucket === 'Pending' && itemDue) {
           const d = new Date(itemDue);
           if (!Number.isNaN(d.getTime()) && d < todayStart) {
@@ -734,7 +734,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
     const hfModeBreakdown = Array.from(hfModes.entries()).map(([name, count], idx) => ({
       name,
       count,
-      percent: regMap.HF.episodes > 0 ? Number(((count / regMap.HF.episodes) * 100).toFixed(1)) : 0,
+      percent: tasksSource.length > 0 ? Number(((count / tasksSource.length) * 100).toFixed(1)) : 0,
       fill: hfModeColors[idx % hfModeColors.length]
     }));
 

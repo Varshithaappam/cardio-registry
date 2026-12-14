@@ -120,7 +120,7 @@ export default function HFFollowUpForm({
     initialForm?.patient_followup_date || getLocalDateString()
   );
   const [followupConducted, setFollowupConducted] = useState(
-    initialForm?.followup_conducted || 'Telephonic follow-up'
+    initialForm?.followup_conducted || (/in-person|opd|physical|clinic/i.test(taskData?.visit_mode || '') ? 'OPD Visit' : 'Telephonic follow-up')
   );
   const maxAttempts = Number(taskData?.max_attempts || 3);
   const currentAttemptCount = Number(taskData?.attempt_count || 0);
@@ -631,12 +631,16 @@ export default function HFFollowUpForm({
 
             <div className="min-w-0">
               <label className="form-field-label">Follow-up conducted</label>
-              <input
-                type="text"
-                disabled
-                value={followupConducted ?? ''}
-                className="w-full px-2 py-1.5 bg-slate-100 text-slate-700 font-medium border border-slate-300 rounded-md cursor-not-allowed text-xs h-8"
-              />
+              <select
+                disabled={readOnly}
+                value={followupConducted || 'Telephonic follow-up'}
+                onChange={(e) => setFollowupConducted(e.target.value)}
+                className="w-full px-2 py-1.5 bg-white text-slate-800 font-medium border border-slate-300 rounded-md focus:ring-1 focus:ring-teal-500 text-xs h-8"
+              >
+                <option value="Telephonic follow-up">Telephonic follow-up</option>
+                <option value="Physical Visit">Physical Visit</option>
+                <option value="OPD Visit">OPD Visit</option>
+              </select>
             </div>
 
             <div className="min-w-0">
