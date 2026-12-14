@@ -1,6 +1,7 @@
 import React, { useState, forwardRef, useImperativeHandle, useMemo, useEffect } from 'react';
 import { Sparkles, AlertCircle, Loader2 } from 'lucide-react';
 import SectionCard from './common/SectionCard';
+import AdmissionReasonMultiSelect from './common/AdmissionReasonMultiSelect';
 import { LABEL_STYLES, INPUT_DISABLED_STYLES } from './common/formStyles';
 import { useAlert } from '../../context/AlertContext';
 import ClinicalMetricBadge from './common/ClinicalMetricBadge';
@@ -1612,56 +1613,17 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
 
             <div>
               <label className="form-field-label font-semibold text-slate-700 block">
-                Reason for Admission/Readmission
+                Reason(s) for Admission/Readmission
               </label>
-              <select
+              <AdmissionReasonMultiSelect
                 id="nstemi_admission_reason"
-                disabled={readOnly || !formData.admission_type}
                 value={formData.admission_reason || ''}
-                onChange={(e) => handleChange('admission_reason', e.target.value)}
-                className={`w-full p-2 border rounded-md text-xs md:text-sm font-medium transition-all mt-1 ${!formData.admission_type
-                  ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
-                  : readOnly
-                    ? 'bg-slate-50 border-slate-200 text-slate-900 cursor-default opacity-100'
-                    : 'bg-white border-slate-300 text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-orange-500'
-                  }`}
-              >
-                <option value="">{formData.admission_type ? '-- Select Reason --' : (readOnly ? '— None Selected —' : '-- Select Admission Type First --')}</option>
-                {formData.admission_reason && ![
-                  'Heart Failure Exacerbation',
-                  'Recurrent Angina / Ischemia',
-                  'Arrhythmia',
-                  'Bleeding Complication',
-                  'Stent Thrombosis',
-                  'Infection',
-                  'Medication Non-adherence',
-                  'Non-cardiovascular / Other',
-                  'Acute Coronary Syndrome',
-                  'Acute Decompensated Heart Failure',
-                  'Cardiogenic Shock',
-                  'Elective Procedure',
-                  'Syncope / Bradyarrhythmia',
-                  'Uncontrolled Hypertension'
-                ].includes(formData.admission_reason) && (
-                    <option value={formData.admission_reason}>{formData.admission_reason}</option>
-                  )}
-                <option value="Heart Failure Exacerbation">Heart Failure Exacerbation / Volume Overload</option>
-                <option value="Recurrent Angina / Ischemia">Recurrent Angina / Ischemia</option>
-                <option value="Arrhythmia">Arrhythmia (VT/VF/AF)</option>
-                <option value="Bleeding Complication">Bleeding Complication</option>
-                <option value="Stent Thrombosis">Stent Thrombosis / Target Lesion Failure</option>
-                <option value="Infection">Infection / Sepsis</option>
-                <option value="Medication Non-adherence">Medication Non-adherence / Adverse Drug Reaction</option>
-                <option value="Non-cardiovascular / Other">Non-cardiovascular / Other Medical Reason</option>
-                <optgroup label="Other Clinical Indications">
-                  <option value="Acute Coronary Syndrome">Acute Coronary Syndrome</option>
-                  <option value="Acute Decompensated Heart Failure">Acute Decompensated Heart Failure</option>
-                  <option value="Cardiogenic Shock">Cardiogenic Shock</option>
-                  <option value="Elective Procedure">Elective Procedure</option>
-                  <option value="Syncope / Bradyarrhythmia">Syncope / Bradyarrhythmia</option>
-                  <option value="Uncontrolled Hypertension">Uncontrolled Hypertension</option>
-                </optgroup>
-              </select>
+                disabled={readOnly || !formData.admission_type}
+                readOnly={readOnly}
+                hasAdmissionType={Boolean(formData.admission_type)}
+                theme="amber"
+                onChange={(val) => handleChange('admission_reason', val)}
+              />
             </div>
           </div>
 
@@ -1677,7 +1639,7 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                   <label
                     key={mode}
                     className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg border cursor-pointer text-xs md:text-sm font-medium transition-all ${isSelected
-                      ? 'bg-orange-50/70 border-orange-500 text-slate-900 ring-1 ring-orange-500/20'
+                      ? 'bg-amber-50/70 border-amber-500 text-slate-900 ring-1 ring-amber-500/20'
                       : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
                       } ${readOnly ? 'cursor-default opacity-90' : ''}`}
                   >
@@ -1688,7 +1650,7 @@ const NSTEMIForm = forwardRef(function NSTEMIForm(
                       value={mode}
                       checked={isSelected}
                       onChange={() => handleChange('insurance_mode', mode)}
-                      className="text-orange-600 focus:ring-orange-500"
+                      className="text-amber-600 focus:ring-amber-500"
                     />
                     <span>{mode}</span>
                   </label>

@@ -297,7 +297,7 @@ async function createNstemiRecord(req, res) {
     reqRegistry.input('discharge_date', sql.Date, parseSqlDate(discharge_date));
     reqRegistry.input('primary_consultant', sql.VarChar(150), val('primary_consultant'));
     reqRegistry.input('admission_type', sql.VarChar(50), val('admission_type'));
-    reqRegistry.input('admission_reason', sql.VarChar(100), val('admission_reason'));
+    reqRegistry.input('admission_reason', sql.NVarChar(sql.MAX), val('admission_reason'));
     reqRegistry.input('status', sql.Int, payload.status === 'draft' || payload.isDraft ? 2 : 0);
 
     const registryResult = await reqRegistry.query(`
@@ -1481,7 +1481,7 @@ async function updateNstemiRecord(req, res) {
     );
     reqRegistry.input('primary_consultant', sql.VarChar(150), val('primary_consultant'));
     reqRegistry.input('admission_type', sql.VarChar(50), val('admission_type'));
-    reqRegistry.input('admission_reason', sql.VarChar(100), val('admission_reason'));
+    reqRegistry.input('admission_reason', sql.NVarChar(sql.MAX), val('admission_reason'));
     reqRegistry.input('status', sql.Int, isDraft ? 2 : 0);
     await reqRegistry.query(`
       UPDATE [nstemi_registry]

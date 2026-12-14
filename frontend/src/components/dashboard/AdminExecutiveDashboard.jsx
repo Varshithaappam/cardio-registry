@@ -2846,9 +2846,9 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                           }}
                         />
                         <Legend wrapperStyle={{ fontSize: '10px' }} />
-                        <Bar dataKey="HF" fill="#2563eb" radius={[3, 3, 0, 0]} />
-                        <Bar dataKey="STEMI" fill="#d97706" radius={[3, 3, 0, 0]} />
-                        <Bar dataKey="NSTEMI" fill="#7c3aed" radius={[3, 3, 0, 0]} />
+                        <Bar dataKey="HF" fill="#2563eb" radius={[3, 3, 0, 0]} cursor="pointer" onClick={(d) => { const b = d?.bracket; if (b) handleAgePreset(filters.agePreset === b ? 'All' : b); }} />
+                        <Bar dataKey="STEMI" fill="#d97706" radius={[3, 3, 0, 0]} cursor="pointer" onClick={(d) => { const b = d?.bracket; if (b) handleAgePreset(filters.agePreset === b ? 'All' : b); }} />
+                        <Bar dataKey="NSTEMI" fill="#7c3aed" radius={[3, 3, 0, 0]} cursor="pointer" onClick={(d) => { const b = d?.bracket; if (b) handleAgePreset(filters.agePreset === b ? 'All' : b); }} />
                       </BarChart>
                     </ResponsiveContainer>
                   </div>
@@ -2899,10 +2899,10 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                           }}
                         />
                         <Legend wrapperStyle={{ fontSize: '10px' }} />
-                        <Bar dataKey="Male" fill="#2563eb" radius={[3, 3, 0, 0]}>
+                        <Bar dataKey="Male" fill="#2563eb" radius={[3, 3, 0, 0]} cursor="pointer" onClick={() => setFilters(f => ({ ...f, gender: f.gender === 'Male' ? 'All' : 'Male' }))}>
                           <LabelList dataKey="Male" position="top" formatter={(v) => `${v}%`} fontSize={9} fill="#1d4ed8" fontWeight={700} />
                         </Bar>
-                        <Bar dataKey="Female" fill="#ec4899" radius={[3, 3, 0, 0]}>
+                        <Bar dataKey="Female" fill="#ec4899" radius={[3, 3, 0, 0]} cursor="pointer" onClick={() => setFilters(f => ({ ...f, gender: f.gender === 'Female' ? 'All' : 'Female' }))}>
                           <LabelList dataKey="Female" position="top" formatter={(v) => `${v}%`} fontSize={9} fill="#db2777" fontWeight={700} />
                         </Bar>
                       </BarChart>
@@ -4523,7 +4523,13 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                             paddingAngle={3}
                           >
                             {activeCostByPayerData.map((entry, index) => (
-                              <Cell key={`cell-${index}`} fill={entry.color} />
+                              <Cell
+                                key={`cell-${index}`}
+                                fill={entry.color}
+                                cursor="pointer"
+                                opacity={filters.paymentMode !== 'All' && filters.paymentMode !== entry.name ? 0.35 : 1}
+                                onClick={() => setFilters(f => ({ ...f, paymentMode: f.paymentMode === entry.name ? 'All' : entry.name }))}
+                              />
                             ))}
                           </Pie>
                           <Tooltip formatter={(val, name, entry) => [`${val}% (${entry?.payload?.count ?? 0} billed cases)`, name]} />
@@ -4533,7 +4539,11 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
 
                     <div className="space-y-2.5 text-xs font-medium text-slate-600 flex-1 w-full">
                       {activeCostByPayerData.map((item, idx) => (
-                        <div key={idx} className="flex items-center justify-between py-1 border-b border-slate-50 last:border-0">
+                        <div
+                          key={idx}
+                          onClick={() => setFilters(f => ({ ...f, paymentMode: f.paymentMode === item.name ? 'All' : item.name }))}
+                          className={`flex items-center justify-between py-1 px-1.5 rounded-lg border-b border-slate-50 last:border-0 cursor-pointer transition ${filters.paymentMode === item.name ? 'bg-slate-100 font-bold' : 'hover:bg-slate-50'}`}
+                        >
                           <span className="flex items-center gap-2">
                             <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: item.color }}></span>
                             <span className="text-slate-700">{item.name}</span>

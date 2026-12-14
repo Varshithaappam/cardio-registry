@@ -292,9 +292,6 @@ export default function ClinicalForm({ patientRecord, formType, editingRecord, o
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <div className="px-3 py-1.5 rounded-lg bg-slate-950/30 border border-white/15 text-xs font-bold text-slate-100">
-            Completion: <span className="text-teal-300">{completionPercent}%</span>
-          </div>
           {isHfForm && (
             <div className="flex rounded-xl border border-teal-800 bg-slate-950/30 p-1 shadow-inner" role="group" aria-label="Heart Failure form view">
               <button

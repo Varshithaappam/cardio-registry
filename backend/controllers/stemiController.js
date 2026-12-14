@@ -347,7 +347,7 @@ async function createStemiRecord(req, res) {
     reqRegistry.input('discharge_date', sql.Date, discharge_date ? new Date(discharge_date) : null);
     reqRegistry.input('primary_consultant', sql.VarChar(150), getVal('primary_consultant', null));
     reqRegistry.input('admission_type', sql.VarChar(50), getVal('admission_type', null));
-    reqRegistry.input('admission_reason', sql.VarChar(100), getVal('admission_reason', null));
+    reqRegistry.input('admission_reason', sql.NVarChar(sql.MAX), getVal('admission_reason', null));
     if (hasStatusCol) {
       reqRegistry.input('status', sql.Int, payload.status === 'draft' || payload.isDraft ? 2 : 0);
     }
@@ -1371,7 +1371,7 @@ async function updateStemiRecord(req, res) {
     );
     reqReg.input('primary_consultant', sql.VarChar(150), getVal('primary_consultant') || oldRecord?.primary_consultant || null);
     reqReg.input('admission_type', sql.VarChar(50), getVal('admission_type', oldRecord?.admission_type || null));
-    reqReg.input('admission_reason', sql.VarChar(100), getVal('admission_reason', oldRecord?.admission_reason || null));
+    reqReg.input('admission_reason', sql.NVarChar(sql.MAX), getVal('admission_reason', oldRecord?.admission_reason || null));
     if (hasStatusCol) {
       reqReg.input('status', sql.Int, payload.status === 'draft' || payload.isDraft ? 2 : 0);
     }
