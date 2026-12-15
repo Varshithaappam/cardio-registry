@@ -1864,7 +1864,7 @@ async function computeExecutiveMetricsFromDb() {
  * Aggregates patient_followup_tasks rows into full Section 7 metrics
  * matching the frontend Section 7 retention model 1:1.
  */
-function aggregateFollowupTaskRows(rows = [], referenceDate = new Date()) {
+function aggregateFollowupTaskRows(rows = [], referenceDate = new Date(), graceMonthsByScope = { HF: 0, ACS: 1 }) {
   const toIsoDate = (val) => {
     if (!val) return null;
     if (val instanceof Date) {
@@ -1880,7 +1880,15 @@ function aggregateFollowupTaskRows(rows = [], referenceDate = new Date()) {
   const currentMonth = `${refNow.getFullYear()}-${String(refNow.getMonth() + 1).padStart(2, '0')}`;
   const todayIso = `${refNow.getFullYear()}-${String(refNow.getMonth() + 1).padStart(2, '0')}-${String(refNow.getDate()).padStart(2, '0')}`;
 
-  const classifyStatus = (statusRaw, targetDateVal = null) => {
+  const addMonthsIso = (isoDate, months) => {
+    if (!isoDate || !months) return isoDate;
+    const [y, m, d] = isoDate.split('-').map(Number);
+    if (!y || !m || !d) return isoDate;
+    const dt = new Date(y, m - 1 + months, d);
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+  };
+
+  const classifyStatus = (statusRaw, targetDateVal = null, reg = 'HF') => {
     const s = String(statusRaw || '').trim().toLowerCase();
     if (s === 'completed' || s === 'protocol completed') return 'Completed';
     if (s === 'deceased') return 'Deceased';
@@ -1893,7 +1901,9 @@ function aggregateFollowupTaskRows(rows = [], referenceDate = new Date()) {
       return 'Overdue';
     }
     const tIso = toIsoDate(targetDateVal);
-    if (tIso && tIso < todayIso) {
+    const grace = (reg === 'STEMI' || reg === 'NSTEMI') ? graceMonthsByScope.ACS : graceMonthsByScope.HF;
+    const cutoffIso = addMonthsIso(tIso, grace);
+    if (cutoffIso && cutoffIso < todayIso) {
       return 'Overdue';
     }
     return 'Pending';
@@ -2032,7 +2042,7 @@ function aggregateFollowupTaskRows(rows = [], referenceDate = new Date()) {
     }
 
     for (const item of ep.items) {
-      const bucket = classifyStatus(item.status, item.target_date);
+      const bucket = classifyStatus(item.status, item.target_date, reg);
       const label = String(item.timeframe || '').trim() || `Visit ${item.visit_no || 1}`;
 
       totalVisits += 1;

@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { MessageSquare, X, Send, Compass, ArrowRight, ShieldAlert, Sparkles } from 'lucide-react';
 import { usePermissions } from '../../context/PermissionContext';
 import { fetchDashboardBriefing } from '../../api/executiveDashboardApi';
+import api from '../../api/axios';
 
 function parseNavigationActions(text) {
   const actions = [];
@@ -19,6 +20,7 @@ export default function GlobalGuideBot({ records = [] }) {
   const { can, canAny } = usePermissions();
 
   const [isOpen, setIsOpen] = useState(false);
+  const [activePatient, setActivePatient] = useState(null);
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState([
     {
@@ -173,12 +175,39 @@ export default function GlobalGuideBot({ records = [] }) {
     if (!textOverride) setInput('');
 
     const q = trimmed.toLowerCase();
-    if (screenContext.activeModule.includes('Dashboard') && (q.includes('summarize') || q.includes('briefing') || q.includes('what changed'))) {
+    if (q.includes('summary') || q.includes('summarize') || q.includes('overview') || q.includes('briefing') || q.includes('what changed') || q.includes('watchlist')) {
       try {
-        const res = await fetchDashboardBriefing({ dashboardType: 'Clinical Intelligence Dashboard', filters: {} });
-        const botMsg = { id: `b-${Date.now() + 1}`, sender: 'bot', text: res.briefing || 'No notable changes detected.' };
-        setMessages((prev) => [...prev, botMsg]);
+        const res = await api.post('/ai/context-summary', {
+          route: location.pathname,
+          activeModule: screenContext.activeModule,
+          question: trimmed
+        });
+        if (res?.data?.summary) {
+          const botMsg = { id: `b-${Date.now() + 1}`, sender: 'bot', text: res.data.summary };
+          setMessages((prev) => [...prev, botMsg]);
+          return;
+        }
+      } catch (err) {
+        const errMsg = err?.response?.data?.message || err?.message || 'Unable to reach summary endpoint.';
+        setMessages((prev) => [...prev, { id: `b-${Date.now() + 1}`, sender: 'bot', text: `Summary error: ${errMsg}` }]);
         return;
+      }
+    }
+
+    const isNavOnly = q.includes('where is') || q.includes('how do i open') || q.includes('what is on this screen') || q.includes('take me');
+    if (!isNavOnly) {
+      try {
+        const chatRes = await api.post('/ai/chat', {
+          question: trimmed,
+          activePatient
+        });
+        if (chatRes?.data?.activePatient) {
+          setActivePatient(chatRes.data.activePatient);
+        }
+        if (chatRes?.data?.reply) {
+          setMessages((prev) => [...prev, { id: `b-${Date.now() + 1}`, sender: 'bot', text: chatRes.data.reply }]);
+          return;
+        }
       } catch {
         // fallback to local guide reply
       }

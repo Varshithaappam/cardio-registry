@@ -651,12 +651,43 @@ export default function NurseFollowUpReport() {
     );
   };
 
+  const [graceMonthsByScope, setGraceMonthsByScope] = useState({ HF: 0, ACS: 1 });
+
+  useEffect(() => {
+    let cancelled = false;
+    api.get('/followup-rules')
+      .then((res) => {
+        if (cancelled) return;
+        const rules = Array.isArray(res.data?.rules) ? res.data.rules : (Array.isArray(res.data) ? res.data : []);
+        const next = { HF: 0, ACS: 1 };
+        for (const r of rules) {
+          const scope = String(r.registry_scope || '').toUpperCase();
+          if (scope === 'HF') next.HF = Number(r.grace_months ?? 0);
+          if (scope === 'ACS') next.ACS = Number(r.grace_months ?? 1);
+        }
+        setGraceMonthsByScope(next);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
+
+  const addMonthsIso = (isoDate, months) => {
+    if (!isoDate || !months) return isoDate;
+    const [y, m, d] = isoDate.split('-').map(Number);
+    if (!y || !m || !d) return isoDate;
+    const dt = new Date(y, m - 1 + months, d);
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+  };
+
   const isTaskOverdue = (t) => {
     const s = (t.overall_registry_status || t.status || '').toLowerCase().trim();
     if (s === 'completed' || s === 'deceased') return false;
     const today = getLocalDateString();
     const target = t.target_date ? String(t.target_date).split('T')[0] : '';
-    return Boolean((target && target < today) || s === 'missed / overdue' || s === 'overdue / urgent action');
+    const src = String(t.source_registry || '').toUpperCase();
+    const grace = (src.includes('STEMI') || src.includes('NSTEMI')) ? graceMonthsByScope.ACS : graceMonthsByScope.HF;
+    const cutoff = addMonthsIso(target, grace);
+    return Boolean((cutoff && cutoff < today) || s === 'missed / overdue' || s === 'overdue / urgent action');
   };
 
   const isTaskUnreachable = (t) => {

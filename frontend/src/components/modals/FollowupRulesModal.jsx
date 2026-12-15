@@ -208,6 +208,18 @@ export default function FollowupRulesModal({ isOpen, onClose, canEdit = false, o
         <div className="px-6 pt-4 border-b border-slate-200 bg-slate-50/70 flex items-center gap-2">
           <button
             type="button"
+            onClick={() => { setActiveScope('GENERAL'); setError(null); setSuccessMsg(null); }}
+            className={`px-4 py-2.5 text-xs font-bold border-b-2 transition flex items-center gap-2 cursor-pointer ${
+              activeScope === 'GENERAL'
+                ? 'border-slate-800 text-slate-900 bg-white rounded-t-lg'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            <Sliders className="w-4 h-4" />
+            <span>General & Status Rules</span>
+          </button>
+          <button
+            type="button"
             onClick={() => { setActiveScope('ACS'); setError(null); setSuccessMsg(null); }}
             className={`px-4 py-2.5 text-xs font-bold border-b-2 transition flex items-center gap-2 cursor-pointer ${
               activeScope === 'ACS'
@@ -250,6 +262,91 @@ export default function FollowupRulesModal({ isOpen, onClose, canEdit = false, o
             <div className="py-10 text-center text-xs font-semibold text-slate-500 flex flex-col items-center gap-2">
               <Loader2 className="w-5 h-5 animate-spin text-teal-600" />
               <span>Loading rule configuration...</span>
+            </div>
+          ) : activeScope === 'GENERAL' ? (
+            <div className="space-y-5">
+              <div>
+                <h4 className="text-xs font-black uppercase tracking-wider text-slate-700">
+                  Status Definitions (Prevalent Across All Registries)
+                </h4>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  How follow-up tasks are classified across Heart Failure, STEMI, and NSTEMI.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                <div className="p-4 rounded-xl border border-amber-200 bg-amber-50/60 space-y-1.5">
+                  <span className="inline-block px-2 py-0.5 rounded-md text-[10px] font-black uppercase bg-amber-100 text-amber-800">
+                    Pending
+                  </span>
+                  <p className="text-xs font-semibold text-slate-800">
+                    Open visit where <code className="px-1 py-0.5 bg-white/80 rounded border border-amber-200 text-[11px]">Target Date + Grace Window &gt;= Today</code>.
+                  </p>
+                  <p className="text-[11px] text-slate-500">
+                    Excludes Completed, Deceased, LTFU, Missed/Overdue, and Unable to Contact.
+                  </p>
+                </div>
+
+                <div className="p-4 rounded-xl border border-rose-200 bg-rose-50/60 space-y-1.5">
+                  <span className="inline-block px-2 py-0.5 rounded-md text-[10px] font-black uppercase bg-rose-100 text-rose-800">
+                    Overdue
+                  </span>
+                  <p className="text-xs font-semibold text-slate-800">
+                    Open visit where <code className="px-1 py-0.5 bg-white/80 rounded border border-rose-200 text-[11px]">Target Date + Grace Window &lt; Today</code>, or marked <strong>Missed / Unable to Contact</strong>.
+                  </p>
+                  <p className="text-[11px] text-slate-500">
+                    Moves to Completed immediately if a subsequent call attempt succeeds.
+                  </p>
+                </div>
+
+                <div className="p-4 rounded-xl border border-emerald-200 bg-emerald-50/60 space-y-1.5">
+                  <span className="inline-block px-2 py-0.5 rounded-md text-[10px] font-black uppercase bg-emerald-100 text-emerald-800">
+                    Completed
+                  </span>
+                  <p className="text-xs font-semibold text-slate-800">
+                    Visit logged with outcome <strong>Completed</strong> (or <strong>Protocol Completed</strong> after the final ACS milestone).
+                  </p>
+                  <p className="text-[11px] text-slate-500">
+                    Checked first—overrides any prior Unable to Contact attempts on that visit.
+                  </p>
+                </div>
+
+                <div className="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-1.5">
+                  <span className="inline-block px-2 py-0.5 rounded-md text-[10px] font-black uppercase bg-slate-200 text-slate-700">
+                    Lost to Follow-Up (LTFU)
+                  </span>
+                  <p className="text-xs font-semibold text-slate-800">
+                    Closed after <strong>{acsRule.ltfu_days ?? 180} days</strong> with no response or after reaching max failed call attempts.
+                  </p>
+                  <p className="text-[11px] text-slate-500">
+                    Tracked separately from Overdue in dashboards and nurse queues.
+                  </p>
+                </div>
+              </div>
+
+              <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/70">
+                <h5 className="text-[10px] font-black uppercase tracking-wider text-slate-500 mb-2.5">
+                  Active Cross-Registry Parameters (Edit in ACS / HF Tabs)
+                </h5>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                  <div className="bg-white p-2.5 rounded-lg border border-slate-200">
+                    <div className="text-[10px] text-slate-400 font-bold uppercase">ACS Grace</div>
+                    <div className="font-black text-slate-800 mt-0.5">{acsRule.grace_months ?? 1} mo</div>
+                  </div>
+                  <div className="bg-white p-2.5 rounded-lg border border-slate-200">
+                    <div className="text-[10px] text-slate-400 font-bold uppercase">HF Grace</div>
+                    <div className="font-black text-slate-800 mt-0.5">{hfRule.grace_months ?? 0} mo</div>
+                  </div>
+                  <div className="bg-white p-2.5 rounded-lg border border-slate-200">
+                    <div className="text-[10px] text-slate-400 font-bold uppercase">Max Attempts</div>
+                    <div className="font-black text-slate-800 mt-0.5">{acsRule.max_not_answered_attempts ?? 3} calls</div>
+                  </div>
+                  <div className="bg-white p-2.5 rounded-lg border border-slate-200">
+                    <div className="text-[10px] text-slate-400 font-bold uppercase">LTFU Cutoff</div>
+                    <div className="font-black text-slate-800 mt-0.5">{acsRule.ltfu_days ?? 180} days</div>
+                  </div>
+                </div>
+              </div>
             </div>
           ) : activeScope === 'ACS' ? (
             <div className="space-y-5">
@@ -376,6 +473,21 @@ export default function FollowupRulesModal({ isOpen, onClose, canEdit = false, o
                   />
                   <span className="text-[10px] text-slate-400 mt-1 block">No response cutoff</span>
                 </div>
+                <div>
+                  <label className="block text-[10px] font-black uppercase text-slate-500 mb-1">
+                    Grace Window (Months)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={12}
+                    disabled={!canEdit}
+                    value={acsRule.grace_months ?? 1}
+                    onChange={(e) => setAcsRule({ ...acsRule, grace_months: e.target.value === '' ? '' : parseInt(e.target.value, 10) })}
+                    className="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-800 disabled:bg-slate-100"
+                  />
+                  <span className="text-[10px] text-slate-400 mt-1 block">Before marking Overdue</span>
+                </div>
               </div>
             </div>
           ) : (
@@ -442,6 +554,20 @@ export default function FollowupRulesModal({ isOpen, onClose, canEdit = false, o
                     value={hfRule.ltfu_days}
                     onChange={(e) => setHfRule({ ...hfRule, ltfu_days: e.target.value === '' ? '' : parseInt(e.target.value, 10) })}
                     className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-bold text-rose-700 disabled:bg-slate-100"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-black uppercase text-slate-500 mb-1.5">
+                    Grace Window (Months)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={12}
+                    disabled={!canEdit}
+                    value={hfRule.grace_months ?? 0}
+                    onChange={(e) => setHfRule({ ...hfRule, grace_months: e.target.value === '' ? '' : parseInt(e.target.value, 10) })}
+                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-800 disabled:bg-slate-100"
                   />
                 </div>
               </div>
