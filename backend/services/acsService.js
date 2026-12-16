@@ -113,11 +113,11 @@ async function getStemiCohortFromDb(includeDeleted = false) {
     if (isSyncope) presentationList.push('Syncope/ Pre-syncope');
     const presentation = presentationList.length > 0 ? presentationList.join(', ') : 'N/A';
 
-    // Comorbidities (show all selected by comma separation; include patient_demographics flags)
-    const isHtn = p.hypertension === 'Yes' || p.p_hypertension === 'Yes';
-    const isDm = p.diabetes === 'Yes' || p.p_diabetes === 'Yes';
-    const isSmoking = p.smoking === 'Yes' || p.p_smoking === 'Yes';
-    const isRf = p.renal_failure === 'Yes' || p.p_renal_failure === 'Yes';
+    // Comorbidities (use registry-specific administrative flags, matching SQL & Executive Dashboard)
+    const isHtn = p.hypertension === 'Yes' || p.hypertension === '1';
+    const isDm = p.diabetes === 'Yes' || p.diabetes === '1';
+    const isSmoking = p.smoking === 'Yes' || p.smoking === '1';
+    const isRf = p.renal_failure === 'Yes' || p.renal_failure === '1';
     const comorbList = [];
     if (isHtn) comorbList.push('Hypertension');
     if (isDm) comorbList.push('Diabetes');
@@ -417,11 +417,11 @@ async function getNstemiCohortFromDb() {
     if (isSyncope) presentationList.push('Syncope/ Pre-syncope');
     const presentation = presentationList.length > 0 ? presentationList.join(', ') : 'N/A';
 
-    // Comorbidities (show all selected by comma separation; include patient_demographics flags)
-    const isHtn = p.hypertension === 'Yes' || p.p_hypertension === 'Yes';
-    const isDm = p.diabetes === 'Yes' || p.p_diabetes === 'Yes';
-    const isSmoking = p.smoking === 'Yes' || p.p_smoking === 'Yes';
-    const isRf = p.renal_failure === 'Yes' || p.p_renal_failure === 'Yes';
+    // Comorbidities (use registry-specific administrative flags, matching SQL & Executive Dashboard)
+    const isHtn = p.hypertension === 'Yes' || p.hypertension === '1';
+    const isDm = p.diabetes === 'Yes' || p.diabetes === '1';
+    const isSmoking = p.smoking === 'Yes' || p.smoking === '1';
+    const isRf = p.renal_failure === 'Yes' || p.renal_failure === '1';
     const comorbList = [];
     if (isHtn) comorbList.push('Hypertension');
     if (isDm) comorbList.push('Diabetes');

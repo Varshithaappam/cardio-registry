@@ -19,7 +19,9 @@ export default function GlobalFilterBar({
   onChange,
   cohort = [],
   totalCount = 0,
-  filteredCount = 0
+  filteredCount = 0,
+  onExport = null,
+  isExporting = false
 }) {
   const [activePopover, setActivePopover] = useState(null);
   const [customStart, setCustomStart] = useState(filters.startDate || '');
@@ -345,11 +347,23 @@ export default function GlobalFilterBar({
         )}
       </div>
 
-      {isFilterActive && (
-        <div className="text-[11px] font-bold text-blue-700 bg-blue-50 px-2.5 py-1 rounded-lg border border-blue-200">
-          Showing {filteredCount} of {totalCount} records
-        </div>
-      )}
+      <div className="flex items-center gap-2">
+        {isFilterActive && (
+          <div className="text-[11px] font-bold text-blue-700 bg-blue-50 px-2.5 py-1 rounded-lg border border-blue-200">
+            Showing {filteredCount} of {totalCount} records
+          </div>
+        )}
+        {onExport && (
+          <button
+            type="button"
+            onClick={onExport}
+            disabled={isExporting || filteredCount === 0}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold shadow-xs transition cursor-pointer"
+          >
+            <span>{isExporting ? 'Exporting...' : 'Export .xlsx'}</span>
+          </button>
+        )}
+      </div>
     </div>
   );
 }

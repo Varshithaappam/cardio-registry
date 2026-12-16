@@ -19,6 +19,8 @@ function toNumericOrEmpty(val) {
 import ExcelJS from 'exceljs';
 import { fetchHfSheet1Export } from '../api/gdmtApi';
 
+const HEADER_FONT_WHITE = { bold: true, color: { argb: 'FFFFFFFF' }, size: 11 };
+
 // Header styles
 const HEADER_FILL_TEAL = {
   type: 'pattern',
@@ -1434,32 +1436,11 @@ export async function exportCohortExcel(patients, analytics = {}) {
   const wsKeyPoints = workbook.addWorksheet('Key Points');
   const wsGdmtSummary = workbook.addWorksheet('GDMT Summary');
   const wsSheet1 = workbook.addWorksheet('Sheet1');
-  const wsNotes = workbook.addWorksheet('Notes');
   const wsContraindications = workbook.addWorksheet('Contraindications');
   const wsCiFlags = workbook.addWorksheet('CI Flags');
 
   // 1. Build Sheet1 first to obtain exact rendered rows and columns
   const sheet1Rows = buildSheet1(workbook, patients, sheet1Data, wsSheet1);
-
-  // 2. Build Notes (Methodology & Clinical Observations)
-  wsNotes.columns = [
-    { header: 'Section', key: 'section', width: 28 },
-    { header: 'Clinical / Calculation Methodology Note', key: 'note', width: 92 }
-  ];
-  wsNotes.getRow(1).eachCell(c => {
-    c.font = HEADER_FONT_WHITE;
-    c.fill = HEADER_FILL_TEAL;
-    c.border = BORDER_THIN;
-  });
-  [
-    ['4-Pillar GDMT Framework', 'Adherence is evaluated across 4 guideline-directed pillars: Beta-Blocker, RAASi (ACEi/ARB/ARNI), MRA, and SGLT2 Inhibitor.'],
-    ['Contraindication Parity', 'Contraindication flags (CI Flags tab) inspect vitals (SBP < 90, HR < 60), labs (K+ > 5.5, Creatinine > 2.5), clinical diagnosis text, and documented reason flags.'],
-    ['Deviation Logic', 'A deviation occurs when a non-contraindicated pillar is omitted OR a contraindicated pillar is prescribed without clinical clearance.'],
-    ['Cohort Filtering', 'All active exports exclude soft-deleted and draft records.']
-  ].forEach(([section, note]) => {
-    const r = wsNotes.addRow([section, note]);
-    r.eachCell(c => { c.font = REF_FONT_REGULAR; c.border = BORDER_THIN; });
-  });
 
   // 2. Build Contraindications reference rules
   buildContraindicationsSheet(workbook, wsContraindications);

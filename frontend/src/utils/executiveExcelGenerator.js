@@ -745,32 +745,35 @@ function buildFollowupRetentionSheet(ws, metrics, cohortsSummary, filterSummary)
   }
   ws.addRow([]);
 
-  // 4. CALL ATTEMPTS & CONTACTABILITY
-  addSectionHeader(ws, '4. CALL ATTEMPTS & CONTACTABILITY DISTRIBUTION', COLOR_NAVY_DARK);
+  // 4. COMPLETED FOLLOW-UPS BY CALL ATTEMPT
+  addSectionHeader(ws, '4. COMPLETED FOLLOW-UPS BY CALL ATTEMPT', COLOR_NAVY_DARK);
   addTableHeader(ws, [
-    'Outreach Attempt Bucket',
-    'Total Episodes',
-    'Reached / Completed',
-    'Pending / Unreached',
-    'Reachability Rate (%)',
-    'Operational Action',
-    '', ''
+    'Call Attempt Bucket',
+    'Completed Follow-Ups',
+    'Share of Completed (%)',
+    'Visit Mode / Interpretation',
+    '', '', '', ''
   ], COLOR_SLATE_HEADER);
 
   const attempts = Array.isArray(fu.attemptDistribution) ? fu.attemptDistribution : [];
+  const totalCompletedCalls = attempts.reduce((sum, x) => sum + Number(x.completed ?? x.reached ?? 0), 0);
   if (attempts.length === 0) {
-    addDataRow(ws, ['No attempt distribution available', 0, 0, 0, '0.0%', '—', '', ''], false, [1]);
+    addDataRow(ws, ['No completed follow-up call data available', 0, '0.0%', '—', '', '', '', ''], false, [1]);
   } else {
     attempts.forEach((a, idx) => {
-      const rate = a.episodes > 0 ? ((a.reached / a.episodes) * 100).toFixed(1) : '0.0';
+      const completedCnt = Number(a.completed ?? a.reached ?? 0);
+      const sharePct = totalCompletedCalls > 0 ? ((completedCnt / totalCompletedCalls) * 100).toFixed(1) : '0.0';
+      const interp = a.bucket === '0 Calls'
+        ? 'In-person visit / completed without call'
+        : a.bucket === '3+ Calls'
+          ? 'Completed after 3+ outreach attempts'
+          : `Completed on ${a.bucket} attempt`;
       addDataRow(ws, [
         a.bucket,
-        a.episodes ?? 0,
-        a.reached ?? 0,
-        a.unreached ?? 0,
-        `${rate}%`,
-        a.bucket === '3+ Calls' ? 'Verify alternate contact / flag LTFU review' : 'Standard nurse outreach workflow',
-        '', ''
+        completedCnt,
+        `${sharePct}%`,
+        interp,
+        '', '', '', ''
       ], idx % 2 === 1, [1]);
     });
   }
@@ -1593,6 +1596,7 @@ export async function exportExecutiveDashboardExcel({
   filters = {},
   metrics = {},
   activeTab = 'overview',
+  includeFinancial = true,
   skipDownload = false
 }) {
   const workbook = new ExcelJS.Workbook();
@@ -1631,7 +1635,7 @@ export async function exportExecutiveDashboardExcel({
     width: 10000,
     height: 20000,
     firstSheet: 0,
-    activeTab: activeTab === 'financial' ? 1 : 0,
+    activeTab: (activeTab === 'financial' && includeFinancial) ? 1 : 0,
     visibility: 'visible'
   }];
 
@@ -1645,11 +1649,13 @@ export async function exportExecutiveDashboardExcel({
     nstemiCohort
   });
 
-  // TAB 2: "Financial Analysis & Billing"
-  const wsFin = workbook.addWorksheet('Financial Analysis & Billing', {
-    views: [{ showGridLines: true }]
-  });
-  buildFinancialAnalysisSheet(wsFin, metrics, cohortsSummary, filterSummary);
+  // TAB 2: "Financial Analysis & Billing" (Only if user has Financial Dashboard access)
+  if (includeFinancial) {
+    const wsFin = workbook.addWorksheet('Financial Analysis & Billing', {
+      views: [{ showGridLines: true }]
+    });
+    buildFinancialAnalysisSheet(wsFin, metrics, cohortsSummary, filterSummary);
+  }
 
   // TAB 3: "Heart Failure Registry" (Filtered strictly; skip API fetch when 0 filtered HF records)
   let sheet1Data = null;

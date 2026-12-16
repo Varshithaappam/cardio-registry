@@ -31,6 +31,7 @@ import { fetchStemiCohort, fetchNstemiCohort } from '../api/acsApi';
 import { filterCohort, computeAnalytics } from '../utils/gdmtEngine';
 import { filterExecutiveRecord } from '../utils/executiveAnalyticsHelpers';
 import { exportCohortExcel } from '../utils/excelReportGenerator';
+import { generateAcsAuditExcel } from '../utils/acsEngine';
 import { usePermissions } from '../context/PermissionContext';
 import { useAlert } from '../context/AlertContext';
 
@@ -469,6 +470,25 @@ export default function Dashboard() {
                 ? filteredNstemiForTab.length
                 : filteredCohort.length
           }
+          isExporting={isExporting}
+          onExport={can('DASHBOARD_EXPORT', 'view') ? async () => {
+            if (isExporting) return;
+            try {
+              setIsExporting(true);
+              if (activeDashboardTab === 'stemi') {
+                await generateAcsAuditExcel(filteredStemiForTab, {}, 'STEMI');
+              } else if (activeDashboardTab === 'nstemi') {
+                await generateAcsAuditExcel(filteredNstemiForTab, {}, 'NSTEMI');
+              } else {
+                await exportCohortExcel(filteredCohort, computeAnalytics(filteredCohort));
+              }
+            } catch (err) {
+              console.error('Export failed:', err);
+              await showAlert({ type: 'error', title: 'Export Failed', message: err?.message || 'Unknown error' });
+            } finally {
+              setIsExporting(false);
+            }
+          } : null}
         />
       )}
 

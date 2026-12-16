@@ -495,48 +495,6 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 pt-2.5 border-t border-slate-100">
-            <button
-              onClick={() => onChartFilterToggle?.('gender', 'Male')}
-              className={`p-2.5 rounded-xl flex flex-col justify-between gap-1 h-auto min-h-[58px] transition cursor-pointer text-left ${chartFilters?.gender === 'Male'
-                ? 'bg-sky-100 border-2 border-sky-600 ring-2 ring-sky-200'
-                : 'bg-sky-50/70 border border-sky-200/80 hover:bg-sky-100/80'
-                }`}
-              title="Click to cross-filter by Male"
-            >
-              <div className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-sky-600 shrink-0"></span>
-                <span className="text-xs font-bold text-sky-950 whitespace-normal leading-tight">Male</span>
-                {chartFilters?.gender === 'Male' && (
-                  <span className="ml-auto text-[9px] bg-sky-600 text-white font-bold px-1 rounded-sm">ACTIVE</span>
-                )}
-              </div>
-              <div className="text-right font-mono flex items-baseline justify-end gap-1">
-                <span className="text-xs font-black text-slate-900">{kpi.males}</span>
-                <span className="text-[10.5px] font-bold text-sky-700">({kpi.malePercent}%)</span>
-              </div>
-            </button>
-            <button
-              onClick={() => onChartFilterToggle?.('gender', 'Female')}
-              className={`p-2.5 rounded-xl flex flex-col justify-between gap-1 h-auto min-h-[58px] transition cursor-pointer text-left ${chartFilters?.gender === 'Female'
-                ? 'bg-pink-100 border-2 border-pink-600 ring-2 ring-pink-200'
-                : 'bg-pink-50/70 border border-pink-200/80 hover:bg-pink-100/80'
-                }`}
-              title="Click to cross-filter by Female"
-            >
-              <div className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-pink-500 shrink-0"></span>
-                <span className="text-xs font-bold text-pink-950 whitespace-normal leading-tight">Female</span>
-                {chartFilters?.gender === 'Female' && (
-                  <span className="ml-auto text-[9px] bg-pink-600 text-white font-bold px-1 rounded-sm">ACTIVE</span>
-                )}
-              </div>
-              <div className="text-right font-mono flex items-baseline justify-end gap-1">
-                <span className="text-xs font-black text-slate-900">{kpi.females}</span>
-                <span className="text-[10.5px] font-bold text-pink-700">({kpi.femalePercent}%)</span>
-              </div>
-            </button>
-          </div>
         </div>
 
         {/* Panel 2: HF Phenotype Classification */}
@@ -620,108 +578,7 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 pt-2.5 border-t border-slate-100">
-            <button
-              onClick={() => onChartFilterToggle?.('nyha', 'Class I')}
-              className={`p-2 rounded-xl flex flex-col justify-between gap-1 h-auto min-h-[58px] transition cursor-pointer text-left ${chartFilters?.nyha === 'Class I'
-                ? 'bg-emerald-100 border-2 border-emerald-600 ring-2 ring-emerald-200'
-                : 'bg-emerald-50/70 border border-emerald-200/80 hover:bg-emerald-100/80'
-                }`}
-              title="Click to cross-filter by NYHA Class I"
-            >
-              <div className="flex items-center gap-1 flex-wrap">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
-                <span className="text-[11px] font-bold text-emerald-950 whitespace-normal leading-tight">Class I</span>
-                {chartFilters?.nyha === 'Class I' && (
-                  <span className="ml-auto text-[8px] bg-emerald-600 text-white font-bold px-1 rounded-xs">ACTIVE</span>
-                )}
-              </div>
-              <div className="text-right font-mono flex items-baseline justify-end gap-0.5">
-                <span className="text-xs font-black text-slate-900">{kpi.nyha1Count || 0}</span>
-                <span className="text-[10px] font-bold text-emerald-700">({kpi.nyha1Percent || 0}%)</span>
-              </div>
-            </button>
-            <button
-              onClick={() => onChartFilterToggle?.('nyha', 'Class II')}
-              className={`p-2 rounded-xl flex flex-col justify-between gap-1 h-auto min-h-[58px] transition cursor-pointer text-left ${chartFilters?.nyha === 'Class II'
-                ? 'bg-cyan-100 border-2 border-cyan-600 ring-2 ring-cyan-200'
-                : 'bg-cyan-50/70 border border-cyan-200/80 hover:bg-cyan-100/80'
-                }`}
-              title="Click to cross-filter by NYHA Class II"
-            >
-              <div className="flex items-center gap-1 flex-wrap">
-                <span className="w-2 h-2 rounded-full bg-cyan-500 shrink-0"></span>
-                <span className="text-[11px] font-bold text-cyan-950 whitespace-normal leading-tight">Class II</span>
-                {chartFilters?.nyha === 'Class II' && (
-                  <span className="ml-auto text-[8px] bg-cyan-600 text-white font-bold px-1 rounded-xs">ACTIVE</span>
-                )}
-              </div>
-              <div className="text-right font-mono flex items-baseline justify-end gap-0.5">
-                <span className="text-xs font-black text-slate-900">{kpi.nyha2Count || 0}</span>
-                <span className="text-[10px] font-bold text-cyan-700">({kpi.nyha2Percent || 0}%)</span>
-              </div>
-            </button>
-            <button
-              onClick={() => onChartFilterToggle?.('phenotype', 'HFrEF (Reduced)')}
-              className={`p-2 rounded-xl flex flex-col justify-between gap-1 h-auto min-h-[58px] transition cursor-pointer text-left ${chartFilters?.phenotype === 'HFrEF (Reduced)'
-                ? 'bg-teal-100 border-2 border-teal-600 ring-2 ring-teal-200'
-                : 'bg-teal-50/70 border border-teal-200/80 hover:bg-teal-100/80'
-                }`}
-              title="Click to cross-filter by HFrEF"
-            >
-              <div className="flex items-center gap-1 flex-wrap">
-                <span className="w-2 h-2 rounded-full bg-teal-600 shrink-0"></span>
-                <span className="text-[11px] font-bold text-teal-950 whitespace-normal leading-tight">HFrEF</span>
-                {chartFilters?.phenotype === 'HFrEF (Reduced)' && (
-                  <span className="ml-auto text-[8px] bg-teal-600 text-white font-bold px-1 rounded-xs">ACTIVE</span>
-                )}
-              </div>
-              <div className="text-right font-mono flex items-baseline justify-end gap-0.5">
-                <span className="text-xs font-black text-slate-900">{kpi.hfrEFCount}</span>
-                <span className="text-[10px] font-bold text-teal-700">({kpi.hfrEFPercent}%)</span>
-              </div>
-            </button>
-            <button
-              onClick={() => onChartFilterToggle?.('phenotype', 'HFpEF (Preserved)')}
-              className={`p-2 rounded-xl flex flex-col justify-between gap-1 h-auto min-h-[58px] transition cursor-pointer text-left ${chartFilters?.phenotype === 'HFpEF (Preserved)'
-                ? 'bg-sky-100 border-2 border-sky-600 ring-2 ring-sky-200'
-                : 'bg-sky-50/70 border border-sky-200/80 hover:bg-sky-100/80'
-                }`}
-              title="Click to cross-filter by HFpEF"
-            >
-              <div className="flex items-center gap-1 flex-wrap">
-                <span className="w-2 h-2 rounded-full bg-sky-600 shrink-0"></span>
-                <span className="text-[11px] font-bold text-sky-950 whitespace-normal leading-tight">HFpEF</span>
-                {chartFilters?.phenotype === 'HFpEF (Preserved)' && (
-                  <span className="ml-auto text-[8px] bg-sky-600 text-white font-bold px-1 rounded-xs">ACTIVE</span>
-                )}
-              </div>
-              <div className="text-right font-mono flex items-baseline justify-end gap-0.5">
-                <span className="text-xs font-black text-slate-900">{kpi.hfpEFCount}</span>
-                <span className="text-[10px] font-bold text-sky-700">({kpi.hfpEFPercent}%)</span>
-              </div>
-            </button>
-            <button
-              onClick={() => onChartFilterToggle?.('phenotype', 'Unspecified')}
-              className={`p-2 rounded-xl flex flex-col justify-between gap-1 h-auto min-h-[58px] transition cursor-pointer text-left ${chartFilters?.phenotype === 'Unspecified'
-                ? 'bg-slate-200 border-2 border-slate-600 ring-2 ring-slate-300'
-                : 'bg-slate-50 border border-slate-200/90 hover:bg-slate-100/80'
-                }`}
-              title="Click to cross-filter by Unspecified"
-            >
-              <div className="flex items-center gap-1 flex-wrap">
-                <span className="w-2 h-2 rounded-full bg-slate-400 shrink-0"></span>
-                <span className="text-[11px] font-bold text-slate-700 whitespace-normal leading-tight">Unspecified</span>
-                {chartFilters?.phenotype === 'Unspecified' && (
-                  <span className="ml-auto text-[8px] bg-slate-700 text-white font-bold px-1 rounded-xs">ACTIVE</span>
-                )}
-              </div>
-              <div className="text-right font-mono flex items-baseline justify-end gap-0.5">
-                <span className="text-xs font-black text-slate-900">{kpi.unspecifiedPhenotypeCount || 0}</span>
-                <span className="text-[10px] font-bold text-slate-500">({kpi.unspecifiedPhenotypePercent || 0}%)</span>
-              </div>
-            </button>
-          </div>
+          
         </div>
 
         {/* Panel 3: NYHA Functional Classification */}
@@ -798,108 +655,7 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
             </ResponsiveContainer>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 pt-2.5 border-t border-slate-100">
-            <button
-              onClick={() => onChartFilterToggle?.('nyha', 'Class I')}
-              className={`p-2 rounded-xl flex flex-col justify-between gap-1 h-auto min-h-[58px] transition cursor-pointer text-left ${chartFilters?.nyha === 'Class I'
-                ? 'bg-emerald-100 border-2 border-emerald-600 ring-2 ring-emerald-200'
-                : 'bg-emerald-50/70 border border-emerald-200/80 hover:bg-emerald-100/80'
-                }`}
-              title="Click to cross-filter by NYHA Class I"
-            >
-              <div className="flex items-center gap-1 flex-wrap">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
-                <span className="text-[11px] font-bold text-emerald-950 whitespace-normal leading-tight">Class I</span>
-                {chartFilters?.nyha === 'Class I' && (
-                  <span className="ml-auto text-[8px] bg-emerald-600 text-white font-bold px-1 rounded-xs">ACTIVE</span>
-                )}
-              </div>
-              <div className="text-right font-mono flex items-baseline justify-end gap-0.5">
-                <span className="text-xs font-black text-slate-900">{kpi.nyha1Count || 0}</span>
-                <span className="text-[10px] font-bold text-emerald-700">({kpi.nyha1Percent || 0}%)</span>
-              </div>
-            </button>
-            <button
-              onClick={() => onChartFilterToggle?.('nyha', 'Class II')}
-              className={`p-2 rounded-xl flex flex-col justify-between gap-1 h-auto min-h-[58px] transition cursor-pointer text-left ${chartFilters?.nyha === 'Class II'
-                ? 'bg-cyan-100 border-2 border-cyan-600 ring-2 ring-cyan-200'
-                : 'bg-cyan-50/70 border border-cyan-200/80 hover:bg-cyan-100/80'
-                }`}
-              title="Click to cross-filter by NYHA Class II"
-            >
-              <div className="flex items-center gap-1 flex-wrap">
-                <span className="w-2 h-2 rounded-full bg-cyan-500 shrink-0"></span>
-                <span className="text-[11px] font-bold text-cyan-950 whitespace-normal leading-tight">Class II</span>
-                {chartFilters?.nyha === 'Class II' && (
-                  <span className="ml-auto text-[8px] bg-cyan-600 text-white font-bold px-1 rounded-xs">ACTIVE</span>
-                )}
-              </div>
-              <div className="text-right font-mono flex items-baseline justify-end gap-0.5">
-                <span className="text-xs font-black text-slate-900">{kpi.nyha2Count || 0}</span>
-                <span className="text-[10px] font-bold text-cyan-700">({kpi.nyha2Percent || 0}%)</span>
-              </div>
-            </button>
-            <button
-              onClick={() => onChartFilterToggle?.('nyha', 'Class III')}
-              className={`p-2 rounded-xl flex flex-col justify-between gap-1 h-auto min-h-[58px] transition cursor-pointer text-left ${chartFilters?.nyha === 'Class III'
-                ? 'bg-amber-100 border-2 border-amber-600 ring-2 ring-amber-200'
-                : 'bg-amber-50/70 border border-amber-200/80 hover:bg-amber-100/80'
-                }`}
-              title="Click to cross-filter by NYHA Class III"
-            >
-              <div className="flex items-center gap-1 flex-wrap">
-                <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0"></span>
-                <span className="text-[11px] font-bold text-amber-950 whitespace-normal leading-tight">Class III</span>
-                {chartFilters?.nyha === 'Class III' && (
-                  <span className="ml-auto text-[8px] bg-amber-600 text-white font-bold px-1 rounded-xs">ACTIVE</span>
-                )}
-              </div>
-              <div className="text-right font-mono flex items-baseline justify-end gap-0.5">
-                <span className="text-xs font-black text-slate-900">{kpi.nyha3Count}</span>
-                <span className="text-[10px] font-bold text-amber-700">({kpi.nyha3Percent}%)</span>
-              </div>
-            </button>
-            <button
-              onClick={() => onChartFilterToggle?.('nyha', 'Class IV')}
-              className={`p-2 rounded-xl flex flex-col justify-between gap-1 h-auto min-h-[58px] transition cursor-pointer text-left ${chartFilters?.nyha === 'Class IV'
-                ? 'bg-rose-100 border-2 border-rose-600 ring-2 ring-rose-200'
-                : 'bg-rose-50/70 border border-rose-200/80 hover:bg-rose-100/80'
-                }`}
-              title="Click to cross-filter by NYHA Class IV"
-            >
-              <div className="flex items-center gap-1 flex-wrap">
-                <span className="w-2 h-2 rounded-full bg-rose-500 shrink-0"></span>
-                <span className="text-[11px] font-bold text-rose-950 whitespace-normal leading-tight">Class IV</span>
-                {chartFilters?.nyha === 'Class IV' && (
-                  <span className="ml-auto text-[8px] bg-rose-600 text-white font-bold px-1 rounded-xs">ACTIVE</span>
-                )}
-              </div>
-              <div className="text-right font-mono flex items-baseline justify-end gap-0.5">
-                <span className="text-xs font-black text-slate-900">{kpi.nyha4Count}</span>
-                <span className="text-[10px] font-bold text-rose-700">({kpi.nyha4Percent}%)</span>
-              </div>
-            </button>
-            <button
-              onClick={() => onChartFilterToggle?.('nyha', 'Unspecified')}
-              className={`p-2 rounded-xl flex flex-col justify-between gap-1 h-auto min-h-[58px] transition cursor-pointer text-left ${chartFilters?.nyha === 'Unspecified'
-                ? 'bg-slate-200 border-2 border-slate-600 ring-2 ring-slate-300'
-                : 'bg-slate-50 border border-slate-200/90 hover:bg-slate-100/80'
-                }`}
-              title="Click to cross-filter by Unspecified NYHA"
-            >
-              <div className="flex items-center gap-1 flex-wrap">
-                <span className="w-2 h-2 rounded-full bg-slate-400 shrink-0"></span>
-                <span className="text-[11px] font-bold text-slate-700 whitespace-normal leading-tight">Unspecified</span>
-                {chartFilters?.nyha === 'Unspecified' && (
-                  <span className="ml-auto text-[8px] bg-slate-700 text-white font-bold px-1 rounded-xs">ACTIVE</span>
-                )}
-              </div>
-              <div className="text-right font-mono flex items-baseline justify-end gap-0.5">
-                <span className="text-xs font-black text-slate-900">{kpi.unspecifiedNyhaCount || 0}</span>
-                <span className="text-[10px] font-bold text-slate-500">({kpi.unspecifiedNyhaPercent || 0}%)</span>
-              </div>
-            </button>
-          </div>
+          
         </div>
 
         {/* Panel 4: Age Distribution Spectrum */}
@@ -965,28 +721,7 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
             </ResponsiveContainer>
           </div>
 
-          <div className="pt-2.5 border-t border-slate-100">
-            <button
-              onClick={() => onChartFilterToggle?.('ageGroup', peakAge?.bracket)}
-              className={`w-full p-2.5 rounded-xl flex flex-col justify-between gap-1 h-auto min-h-[58px] text-xs transition cursor-pointer text-left ${chartFilters?.ageGroup === peakAge?.bracket
-                ? 'bg-teal-100 border-2 border-teal-600 ring-2 ring-teal-200'
-                : 'bg-teal-50/70 border border-teal-200/70 hover:bg-teal-100/80'
-                }`}
-              title={`Click to filter by ${peakAge?.bracket}`}
-            >
-              <div className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-teal-600 shrink-0"></span>
-                <span className="font-bold text-teal-950 whitespace-normal leading-tight">Peak Density</span>
-                {chartFilters?.ageGroup === peakAge?.bracket && (
-                  <span className="ml-auto text-[9px] bg-teal-600 text-white font-bold px-1 rounded-sm">ACTIVE</span>
-                )}
-              </div>
-              <div className="font-mono font-bold text-teal-800 text-right flex items-baseline justify-end gap-1">
-                <span>{peakAge?.bracket || 'N/A'}</span>
-                <span className="text-[10.5px] font-medium text-slate-600 font-sans">({peakAge?.count || 0} Records, {peakAge?.percent || 0}%)</span>
-              </div>
-            </button>
-          </div>
+          
         </div>
       </div>
 

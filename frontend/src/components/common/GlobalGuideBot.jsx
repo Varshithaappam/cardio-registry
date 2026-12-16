@@ -21,6 +21,8 @@ export default function GlobalGuideBot({ records = [] }) {
 
   const [isOpen, setIsOpen] = useState(false);
   const [activePatient, setActivePatient] = useState(null);
+  const [sessionId, setSessionId] = useState(() => `sess_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`);
+  const [isLoading, setIsLoading] = useState(false);
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState([
     {
@@ -29,6 +31,18 @@ export default function GlobalGuideBot({ records = [] }) {
       text: 'Hi! I am the **CARE Registry Guide**. Ask me anything about what is on your screen or where to find any feature in the portal.'
     }
   ]);
+
+  const handleNewChat = () => {
+    setSessionId(`sess_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`);
+    setActivePatient(null);
+    setMessages([
+      {
+        id: 'welcome',
+        sender: 'bot',
+        text: 'Started a **new chat**. Ask me about any patient, follow-up, or registry metric.'
+      }
+    ]);
+  };
   const endRef = useRef(null);
 
   useEffect(() => {
@@ -103,6 +117,17 @@ export default function GlobalGuideBot({ records = [] }) {
       if (activeModule.includes('Follow-Up')) {
         return `You are on the **Nurse Follow-Up Report** (\`/nurse-followup\`). Filter patients by pathway or status, click **Log Outreach** on any row to record telephonic/OPD follow-ups, or click **Follow-Up Rules** to configure schedules.`;
       }
+      if (screenContext.route.includes('/dashboard') && typeof document !== 'undefined') {
+        const heading = (document.querySelector('h1, h2')?.textContent || activeModule).trim();
+        const chartTitles = Array.from(document.querySelectorAll('h3, h4'))
+          .map((el) => (el.textContent || '').trim())
+          .filter((t) => t.length > 3 && t.length < 90);
+        const uniqueCharts = [...new Set(chartTitles)].slice(0, 15);
+        const chartsList = uniqueCharts.length > 0
+          ? `\n\n**Graphs & Sections on this screen:**\n${uniqueCharts.map((t) => `- ${t}`).join('\n')}`
+          : '';
+        return `You are on **${heading}** (\`/dashboard\`).${chartsList}`;
+      }
       return `You are currently on **${activeModule}** (\`${screenContext.route}\`). Ask me about any chart, form, or where to find a specific module.`;
     }
 
@@ -175,7 +200,9 @@ export default function GlobalGuideBot({ records = [] }) {
     if (!textOverride) setInput('');
 
     const q = trimmed.toLowerCase();
-    if (q.includes('summary') || q.includes('summarize') || q.includes('overview') || q.includes('briefing') || q.includes('what changed') || q.includes('watchlist')) {
+    const isSummaryAsk = q.includes('summary') || q.includes('summarize') || q.includes('overview') || q.includes('briefing') || q.includes('what changed') || q.includes('watchlist');
+    const isSpecificSummary = /\b(hf|heart failure|stemi|nstemi|financial|follow-up|followup|nurse)\b/i.test(q);
+    if (isSummaryAsk && !isSpecificSummary && !location.pathname.includes('/dashboard')) {
       try {
         const res = await api.post('/ai/context-summary', {
           route: location.pathname,
@@ -196,9 +223,21 @@ export default function GlobalGuideBot({ records = [] }) {
 
     const isNavOnly = q.includes('where is') || q.includes('how do i open') || q.includes('what is on this screen') || q.includes('take me');
     if (!isNavOnly) {
+      setIsLoading(true);
       try {
+        const activeHeading = typeof document !== 'undefined'
+          ? (document.querySelector('h1, h2')?.textContent || '').trim()
+          : '';
+        const visibleCharts = typeof document !== 'undefined'
+          ? [...new Set(Array.from(document.querySelectorAll('h3, h4')).map((el) => (el.textContent || '').trim()).filter((t) => t.length > 3 && t.length < 90))].slice(0, 15)
+          : [];
+        const questionWithContext = (isSummaryAsk && location.pathname.includes('/dashboard') && activeHeading && !isSpecificSummary)
+          ? `${trimmed} (Active screen: ${activeHeading}${visibleCharts.length ? `; Graphs on screen: ${visibleCharts.join(', ')}` : ''})`
+          : trimmed;
         const chatRes = await api.post('/ai/chat', {
-          question: trimmed,
+          sessionId,
+          question: questionWithContext,
+          currentRoute: location.pathname,
           activePatient
         });
         if (chatRes?.data?.activePatient) {
@@ -208,8 +247,12 @@ export default function GlobalGuideBot({ records = [] }) {
           setMessages((prev) => [...prev, { id: `b-${Date.now() + 1}`, sender: 'bot', text: chatRes.data.reply }]);
           return;
         }
-      } catch {
-        // fallback to local guide reply
+      } catch (err) {
+        const friendly = err?.response?.data?.message || 'Unable to process AI query right now.';
+        setMessages((prev) => [...prev, { id: `b-${Date.now() + 1}`, sender: 'bot', text: friendly }]);
+        return;
+      } finally {
+        setIsLoading(false);
       }
     }
 
@@ -254,6 +297,25 @@ export default function GlobalGuideBot({ records = [] }) {
             </div>
           )}
 
+          {/* Active Patient Context & New Chat Bar */}
+          <div className="px-3 py-1.5 bg-slate-100 border-b border-slate-200 flex items-center justify-between gap-2">
+            {activePatient ? (
+              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-teal-100 text-teal-800 text-[10px] font-bold truncate">
+                <span className="w-1.5 h-1.5 rounded-full bg-teal-600 shrink-0" />
+                {activePatient.patient_name || 'Patient'} · ID {activePatient.reg_patient_id}
+              </span>
+            ) : (
+              <span className="text-[10px] font-semibold text-slate-500">All-Registry Context</span>
+            )}
+            <button
+              type="button"
+              onClick={handleNewChat}
+              className="text-[10px] font-bold text-slate-600 hover:text-rose-700 px-2 py-0.5 rounded hover:bg-white transition cursor-pointer shrink-0"
+            >
+              New Chat
+            </button>
+          </div>
+
           {/* Messages */}
           <div className="flex-1 overflow-y-auto p-3 space-y-2.5 bg-slate-50/70 max-h-[340px]">
             {messages.map((msg) => {
@@ -290,6 +352,13 @@ export default function GlobalGuideBot({ records = [] }) {
                 </div>
               );
             })}
+            {isLoading && (
+              <div className="flex items-start">
+                <div className="rounded-xl px-3 py-2 text-xs bg-white border border-slate-200 text-slate-500 shadow-2xs">
+                  Thinking...
+                </div>
+              </div>
+            )}
             <div ref={endRef} />
           </div>
 
@@ -339,7 +408,7 @@ export default function GlobalGuideBot({ records = [] }) {
           title="Open CARE Registry Guide"
         >
           <img
-            src="/ai-agent.jpg"
+            src="/ai-agent.png"
             alt="CARE Registry Guide"
             className="w-full h-full object-cover"
           />

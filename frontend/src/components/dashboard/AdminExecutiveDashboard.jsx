@@ -1946,6 +1946,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
         backendMetrics,
         filters,
         activeTab: activeExecTab,
+        includeFinancial: canViewFinancial,
         metrics: {
           displayTotalRecords,
           displayHfRecords,

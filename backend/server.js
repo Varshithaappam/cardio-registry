@@ -7,7 +7,7 @@ if (!process.env.JWT_SECRET || String(process.env.JWT_SECRET).trim().length < 32
 
 const app = require('./app');
 const db = require('./config/db');
-const { initLocalAI, terminateLocalAIWorker } = require('./services/localAiService');
+const { loadLiveSchema } = require('./services/aiSchemaCatalog');
 const PORT = process.env.PORT || 5000;
 
 let httpServer = null;
@@ -25,7 +25,7 @@ async function gracefulShutdown(signal, exitCode = 0) {
   forceExitTimer.unref();
 
   try {
-    await terminateLocalAIWorker();
+
     if (httpServer) {
       await new Promise((resolve) => httpServer.close(resolve));
     }
@@ -54,8 +54,10 @@ async function startServer() {
     // Explicitly bind to 0.0.0.0 to accept external public IP connections
     httpServer = app.listen(PORT, '0.0.0.0', () => {
       console.log(`Server running on port ${PORT}`);
-      // 2. PRE-LOAD QWEN 2.5 IN THE BACKGROUND
-      initLocalAI().catch((err) => console.error('[CARE Local AI] Warm-up failed:', err.message));
+      // 2. PRE-LOAD LIVE AI SCHEMA CATALOG
+      loadLiveSchema()
+        .then((s) => console.log(`[CARE AI Schema] Loaded ${s.stats.tableCount} tables (${s.stats.columnCount} columns).`))
+        .catch((err) => console.error('[CARE AI Schema] Pre-load failed:', err.message));
     });
   } catch (err) {
     console.error('Server failed to start:', err.message);

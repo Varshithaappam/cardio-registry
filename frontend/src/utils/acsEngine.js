@@ -990,9 +990,15 @@ export function computeAcsAnalytics(cohort = [], registryType = 'STEMI') {
     { bracket: '>= 75y', min: 75, max: 120, fill: '#1e40af' }
   ];
 
-  const ageDenom = validAgePatients.length;
+  const uniqueAgeMap = new Map();
+  validAgePatients.forEach((p, idx) => {
+    const key = p.reg_patient_id || p.regPatientId || p.uhid || p.mr_no || p.patientId || p.id || `row_${idx}`;
+    if (!uniqueAgeMap.has(key)) uniqueAgeMap.set(key, p);
+  });
+  const uniqueAgePatients = Array.from(uniqueAgeMap.values());
+  const ageDenom = uniqueAgePatients.length;
   const ageDistribution = ageBuckets.map(b => {
-    const count = validAgePatients.filter(p => {
+    const count = uniqueAgePatients.filter(p => {
       const ageVal = Number(p.age);
       return ageVal >= b.min && ageVal <= b.max;
     }).length;
@@ -1005,15 +1011,16 @@ export function computeAcsAnalytics(cohort = [], registryType = 'STEMI') {
   });
 
   // 2. Background Comorbidities (All 9 Form Options) - Blue Palette
-  const hasHtn = p => p.hypertension === true || p.hypertension === 'Yes' || p.hypertension === 1;
-  const hasDm = p => p.diabetes === true || p.diabetes === 'Yes' || p.diabetes === 1;
-  const hasSmoke = p => p.smoking === true || p.smoking === 'Yes' || p.smoking === 1;
-  const hasRf = p => p.renalFailure === true || p.renal_failure === 'Yes' || p.renal_failure === true;
-  const hasCopd = p => p.copd === true || p.copd === 'Yes';
-  const hasCva = p => p.cva === true || p.cva === 'Yes';
-  const hasPriorAcs = p => p.priorAcs === true || p.prior_acs === 'Yes' || p.prior_acs === true;
-  const hasPriorPtca = p => p.priorPtca === true || p.prior_ptca === 'Yes' || p.prior_ptca === true;
-  const hasPriorCabg = p => p.priorCabg === true || p.prior_cabg === 'Yes' || p.prior_cabg === true;
+  const isTruthyFlag = (v) => v === true || v === 1 || ['yes', '1', 'true'].includes(String(v || '').trim().toLowerCase());
+  const hasHtn = p => isTruthyFlag(p.hypertension);
+  const hasDm = p => isTruthyFlag(p.diabetes);
+  const hasSmoke = p => isTruthyFlag(p.smoking);
+  const hasRf = p => isTruthyFlag(p.renalFailure) || isTruthyFlag(p.renal_failure);
+  const hasCopd = p => isTruthyFlag(p.copd);
+  const hasCva = p => isTruthyFlag(p.cva);
+  const hasPriorAcs = p => isTruthyFlag(p.priorAcs) || isTruthyFlag(p.prior_acs);
+  const hasPriorPtca = p => isTruthyFlag(p.priorPtca) || isTruthyFlag(p.prior_ptca);
+  const hasPriorCabg = p => isTruthyFlag(p.priorCabg) || isTruthyFlag(p.prior_cabg);
 
   const comorbiditiesList = [
     { name: 'Hypertension', count: cohort.filter(hasHtn).length, fill: '#1d4ed8' },
@@ -1170,12 +1177,13 @@ export function computeAcsAnalytics(cohort = [], registryType = 'STEMI') {
   const stkCount = getTltAgentCount('STK', 'drug_stk') || getTltAgentCount('Streptokinase', 'drug_stk');
   const rpaCount = getTltAgentCount('Reteplase', 'drug_reteplase');
   const ukCount = getTltAgentCount('UK', 'drug_uk') || getTltAgentCount('Urokinase', 'drug_uk');
+  const tltSum = tnkCount + stkCount + rpaCount + ukCount;
 
   const thrombolysisAgents = [
-    { name: 'Tenecteplase', count: tnkCount, percent: tltTotal ? Number(((tnkCount / tltTotal) * 100).toFixed(1)) : 0, fill: '#1d4ed8' },
-    { name: 'STK', count: stkCount, percent: tltTotal ? Number(((stkCount / tltTotal) * 100).toFixed(1)) : 0, fill: '#2563eb' },
-    { name: 'Reteplase', count: rpaCount, percent: tltTotal ? Number(((rpaCount / tltTotal) * 100).toFixed(1)) : 0, fill: '#3b82f6' },
-    { name: 'UK', count: ukCount, percent: tltTotal ? Number(((ukCount / tltTotal) * 100).toFixed(1)) : 0, fill: '#60a5fa' }
+    { name: 'Tenecteplase', count: tnkCount, percent: tltSum ? Number(((tnkCount / tltSum) * 100).toFixed(1)) : 0, fill: '#1d4ed8' },
+    { name: 'STK', count: stkCount, percent: tltSum ? Number(((stkCount / tltSum) * 100).toFixed(1)) : 0, fill: '#2563eb' },
+    { name: 'Reteplase', count: rpaCount, percent: tltSum ? Number(((rpaCount / tltSum) * 100).toFixed(1)) : 0, fill: '#3b82f6' },
+    { name: 'UK', count: ukCount, percent: tltSum ? Number(((ukCount / tltSum) * 100).toFixed(1)) : 0, fill: '#60a5fa' }
   ];
 
   // 7. Culprit Vessel Breakdown (All 8 Form Options) - Blue Palette
