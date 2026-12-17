@@ -100,8 +100,17 @@ export default function GlobalGuideBot({ records = [] }) {
 
     // 1. Current screen explanation
     if (q.includes('this screen') || q.includes('current') || q.includes('what is here') || q.includes('where am i')) {
-      if (activeModule.includes('Dashboard')) {
-        return `You are on the **Clinical Intelligence Dashboard** (\`/dashboard\`). Use the top-right sub-tabs (**Executive**, **Heart Failure**, **STEMI**, **NSTEMI**) or switch to **Financial** to inspect cost & payer splits. You can also filter by Date, Age, Vital Status, Gender, Payment Mode, or Consultant.`;
+      if (activeModule.includes('Dashboard') && typeof document !== 'undefined') {
+        const headingEl = Array.from(document.querySelectorAll('h2, h1')).find((el) => /Executive Dashboard/i.test(el.textContent || '')) || document.querySelector('h2, h1');
+        const heading = (headingEl?.textContent || activeModule).trim();
+        const chartTitles = Array.from(document.querySelectorAll('h3, h4, .text-sm.font-bold.text-slate-800, .text-base.font-bold.text-slate-800, .text-xs.font-black.uppercase'))
+          .map((el) => (el.textContent || '').trim())
+          .filter((t) => t.length > 3 && t.length < 90 && !/GLOBAL FILTERS/i.test(t));
+        const uniqueCharts = [...new Set(chartTitles)].slice(0, 20);
+        const chartsList = uniqueCharts.length > 0
+          ? `\n\n**Sections & Graphs on this screen:**\n${uniqueCharts.map((t, i) => `${i + 1}. ${t}`).join('\n')}`
+          : '';
+        return `You are on **${heading}** (\`/dashboard\`).${chartsList}`;
       }
       if (activeModule.includes('Master Patient Registry')) {
         return `You are on the **Master Patient Registry** (\`/patients\`). Here you can search patients by Name, MRN, or IP No, click **Register New Patient**, or open a patient's **Portfolio** or **+ HF / + STEMI / + NSTEMI** forms.`;
@@ -225,20 +234,44 @@ export default function GlobalGuideBot({ records = [] }) {
     if (!isNavOnly) {
       setIsLoading(true);
       try {
-        const activeHeading = typeof document !== 'undefined'
-          ? (document.querySelector('h1, h2')?.textContent || '').trim()
-          : '';
+        const headingEl = typeof document !== 'undefined'
+          ? (Array.from(document.querySelectorAll('h2, h1')).find((el) => /Executive Dashboard/i.test(el.textContent || '')) || document.querySelector('h2, h1'))
+          : null;
+        const activeHeading = (headingEl?.textContent || '').trim();
         const visibleCharts = typeof document !== 'undefined'
-          ? [...new Set(Array.from(document.querySelectorAll('h3, h4')).map((el) => (el.textContent || '').trim()).filter((t) => t.length > 3 && t.length < 90))].slice(0, 15)
+          ? [...new Set(Array.from(document.querySelectorAll('h3, h4, .text-sm.font-bold.text-slate-800, .text-base.font-bold.text-slate-800, .text-xs.font-black.uppercase')).map((el) => (el.textContent || '').trim()).filter((t) => t.length > 3 && t.length < 90 && !/GLOBAL FILTERS/i.test(t)))].slice(0, 20)
           : [];
+        const visibleKpis = typeof document !== 'undefined'
+          ? Array.from(document.querySelectorAll('[class*="rounded-2xl"][class*="border"]'))
+              .map((el) => (el.textContent || '').replace(/\s+/g, ' ').trim())
+              .filter((t) => t.length > 4 && t.length < 140)
+              .slice(0, 10)
+          : [];
+        const activeFilters = typeof document !== 'undefined'
+          ? Array.from(document.querySelectorAll('button, span, div'))
+              .map((el) => (el.textContent || '').replace(/\s+/g, ' ').trim())
+              .filter((t) => /^(Date range:|Age:|Status:|Gender:|Payment mode:|Consultant:)/i.test(t) && t.length < 60)
+          : [];
+        const uniqueFilters = [...new Set(activeFilters)];
+        const screenContextPayload = {
+          route: location.pathname,
+          activeModule: screenContext.activeModule,
+          activeHeading,
+          activeFilters: uniqueFilters,
+          visibleCharts,
+          visibleKpis
+        };
         const questionWithContext = (isSummaryAsk && location.pathname.includes('/dashboard') && activeHeading && !isSpecificSummary)
           ? `${trimmed} (Active screen: ${activeHeading}${visibleCharts.length ? `; Graphs on screen: ${visibleCharts.join(', ')}` : ''})`
           : trimmed;
+        const urlPtMatch = location.pathname.match(/^\/patient\/(\d+)/);
+        const effectiveActivePatient = activePatient || (urlPtMatch ? { reg_patient_id: Number(urlPtMatch[1]) } : null);
         const chatRes = await api.post('/ai/chat', {
           sessionId,
           question: questionWithContext,
           currentRoute: location.pathname,
-          activePatient
+          activePatient: effectiveActivePatient,
+          screenContext: screenContextPayload
         });
         if (chatRes?.data?.activePatient) {
           setActivePatient(chatRes.data.activePatient);

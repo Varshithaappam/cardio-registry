@@ -396,9 +396,7 @@ async function computeExecutiveMetricsFromDb() {
       ca.timi_total_score,
       COALESCE(
         NULLIF(NULLIF(LTRIM(RTRIM(sa.insurance_mode)), ''), 'Unknown'),
-        NULLIF(NULLIF(LTRIM(RTRIM(p.insurance_mode)), ''), 'Unknown'),
-        (SELECT TOP 1 ha.insurance_mode FROM dbo.hf_registry hr JOIN dbo.hf_administrative ha ON hr.hf_id = ha.hf_id WHERE hr.reg_patient_id = s.reg_patient_id AND ${hfActive('hr')} AND ha.insurance_mode IS NOT NULL AND LTRIM(RTRIM(ha.insurance_mode)) <> '' ORDER BY hr.hf_id DESC),
-        'Direct / Cash'
+        'Unspecified'
       ) AS payer_mode
     FROM dbo.stemi_registry s
     JOIN dbo.stemi_hospitalization h ON s.stemi_id = h.stemi_id
@@ -429,9 +427,7 @@ async function computeExecutiveMetricsFromDb() {
       ca.timi_total_score,
       COALESCE(
         NULLIF(NULLIF(LTRIM(RTRIM(na.insurance_mode)), ''), 'Unknown'),
-        NULLIF(NULLIF(LTRIM(RTRIM(p.insurance_mode)), ''), 'Unknown'),
-        (SELECT TOP 1 ha.insurance_mode FROM dbo.hf_registry hr JOIN dbo.hf_administrative ha ON hr.hf_id = ha.hf_id WHERE hr.reg_patient_id = n.reg_patient_id AND ${hfActive('hr')} AND ha.insurance_mode IS NOT NULL AND LTRIM(RTRIM(ha.insurance_mode)) <> '' ORDER BY hr.hf_id DESC),
-        'Direct / Cash'
+        'Unspecified'
       ) AS payer_mode
     FROM dbo.nstemi_registry n
     JOIN dbo.nstemi_hospitalization h ON n.nstemi_id = h.nstemi_id
@@ -819,24 +815,26 @@ async function computeExecutiveMetricsFromDb() {
     Insurance: { sum: 0, count: 0, color: '#2563eb' },
     Arogyasree: { sum: 0, count: 0, color: '#0d9488' },
     Govt: { sum: 0, count: 0, color: '#d97706' },
-    Cash: { sum: 0, count: 0, color: '#64748b' }
+    Cash: { sum: 0, count: 0, color: '#64748b' },
+    Unspecified: { sum: 0, count: 0, color: '#94a3b8' }
   };
 
   [...acsFinRows, ...hfFinRows].forEach(r => {
     const cost = Number(r.total_cost || 0);
     if (cost <= 0) return;
     const m = String(r.payer_mode || '').trim().toLowerCase();
-    let scheme = 'Cash';
+    let scheme = 'Unspecified';
     if (m.includes('private') || m.includes('insurance') || m.includes('tpa')) scheme = 'Insurance';
     else if (m.includes('arogya')) scheme = 'Arogyasree';
     else if (m.includes('gov') || m.includes('cghs') || m.includes('echs')) scheme = 'Govt';
+    else if (m.includes('direct') || m.includes('cash')) scheme = 'Cash';
 
     payerSchemeBuckets[scheme].sum += cost;
     payerSchemeBuckets[scheme].count++;
   });
 
   const totalRealizedAll = Object.values(payerSchemeBuckets).reduce((s, v) => s + v.sum, 0) || 1;
-  const costAndRevenueByPayer = ['Insurance', 'Arogyasree', 'Govt', 'Cash'].map(scheme => {
+  const costAndRevenueByPayer = ['Insurance', 'Arogyasree', 'Govt', 'Cash', 'Unspecified'].map(scheme => {
     const p = payerSchemeBuckets[scheme];
     return {
       scheme,

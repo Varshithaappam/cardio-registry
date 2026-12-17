@@ -70,6 +70,15 @@ function createMasker() {
     for (const [token, val] of tokenToValue.entries()) {
       out = out.split(token).join(val);
     }
+    if (tokenToValue.has('{{PATIENT_1}}')) {
+      out = out.split('{{PATIENT_X}}').join(tokenToValue.get('{{PATIENT_1}}'));
+    }
+    if (tokenToValue.has('{{MR_1}}')) {
+      out = out.split('{{MR_X}}').join(tokenToValue.get('{{MR_1}}'));
+    }
+    if (tokenToValue.has('{{PHONE_1}}')) {
+      out = out.split('{{PHONE_X}}').join(tokenToValue.get('{{PHONE_1}}'));
+    }
     return out;
   }
 

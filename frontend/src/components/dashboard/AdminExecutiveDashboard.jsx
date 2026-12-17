@@ -926,8 +926,8 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
     const combinedCost = stemiCost + nstemiCost + hfCost;
 
     const formatCr = (val) => {
-      if (!val || val === 0) return '₹ 0.00 Cr';
-      return `₹ ${(val / 10000000).toFixed(2)} Cr`;
+      if (!val || val === 0) return '₹ 0';
+      return `₹ ${Math.round(Number(val)).toLocaleString('en-IN')}`;
     };
 
     return {
@@ -1211,10 +1211,11 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
       { scheme: 'Govt', name: 'Government Reimbursement', color: '#d97706' },
       { scheme: 'Insurance', name: 'Private Insurance', color: '#2563eb' },
       { scheme: 'Arogyasree', name: 'Arogyasree', color: '#0d9488' },
-      { scheme: 'Cash', name: 'Direct / Cash', color: '#64748b' }
+      { scheme: 'Cash', name: 'Direct / Cash', color: '#64748b' },
+      { scheme: 'Unspecified', name: 'Unspecified', color: '#94a3b8' }
     ];
 
-    const counts = { Govt: 0, Insurance: 0, Arogyasree: 0, Cash: 0 };
+    const counts = { Govt: 0, Insurance: 0, Arogyasree: 0, Cash: 0, Unspecified: 0 };
     [...filteredHfCohort, ...filteredStemiCohort, ...filteredNstemiCohort].forEach(p => {
       if (getAcsBilledCost(p) <= 0) return;
       const mode = String(p.insuranceMode || p.insurance_mode || p.paymentMode || p.payment_mode || '').trim().toLowerCase();
@@ -1224,8 +1225,10 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
         counts.Arogyasree++;
       } else if (mode.includes('gov') || mode.includes('cghs') || mode.includes('echs')) {
         counts.Govt++;
-      } else {
+      } else if (mode.includes('direct') || mode.includes('cash')) {
         counts.Cash++;
+      } else {
+        counts.Unspecified++;
       }
     });
 
@@ -1652,24 +1655,26 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
       Insurance: { sum: 0, count: 0, color: '#2563eb' },
       Arogyasree: { sum: 0, count: 0, color: '#0d9488' },
       Govt: { sum: 0, count: 0, color: '#d97706' },
-      Cash: { sum: 0, count: 0, color: '#64748b' }
+      Cash: { sum: 0, count: 0, color: '#64748b' },
+      Unspecified: { sum: 0, count: 0, color: '#94a3b8' }
     };
 
     [...filteredHfCohort, ...filteredStemiCohort, ...filteredNstemiCohort].forEach(p => {
       const cost = getAcsBilledCost(p);
       if (cost <= 0) return;
       const mode = String(p.insuranceMode || p.insurance_mode || p.paymentMode || p.payment_mode || '').trim().toLowerCase();
-      let scheme = 'Cash';
+      let scheme = 'Unspecified';
       if (mode.includes('private') || mode.includes('insurance') || mode.includes('tpa')) scheme = 'Insurance';
       else if (mode.includes('arogya')) scheme = 'Arogyasree';
       else if (mode.includes('gov') || mode.includes('cghs') || mode.includes('echs')) scheme = 'Govt';
+      else if (mode.includes('direct') || mode.includes('cash')) scheme = 'Cash';
 
       schemes[scheme].sum += cost;
       schemes[scheme].count++;
     });
 
     const totalAll = Object.values(schemes).reduce((s, v) => s + v.sum, 0) || 1;
-    return ['Insurance', 'Arogyasree', 'Govt', 'Cash'].map(scheme => {
+    return ['Insurance', 'Arogyasree', 'Govt', 'Cash', 'Unspecified'].map(scheme => {
       const s = schemes[scheme];
       return {
         scheme,
@@ -2971,7 +2976,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                     <div className="flex items-center gap-1.5">
                       <BasisBadge type="H" />
                       <span className="text-[10px] font-bold text-amber-800 bg-white/80 border border-amber-200 px-2 py-0.5 rounded-md">
-                        Total: {displayStemiRecords + displayNstemiRecords} ACS Admissions ({acsUniqueCount} Pts)
+                        Total: {displayStemiRecords + displayNstemiRecords} ACS Admissions ({acsUniqueCount} records)
                       </span>
                     </div>
                   </div>
@@ -2990,7 +2995,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                             const count = item?.payload?.[name + '_count'];
                             const tot = item?.payload?.[name + '_total'] ?? item?.payload?.totalPatients;
                             return count !== undefined && tot
-                              ? [`${val}% (${count} of ${tot} patients)`, name]
+                              ? [`${val}% (${count} of ${tot} records)`, name]
                               : [`${val}%`, name];
                           }}
                         />
@@ -3424,7 +3429,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                   CROSS-REGISTRY RISK FACTORS &amp; COMORBIDITY PREVALENCE (%)
                 </span>
                 <div className="flex items-center gap-1.5">
-                  <BasisBadge type="C" />
+                  <BasisBadge type="H" />
                   <span className="text-[10px] font-bold text-blue-700 bg-white border border-slate-200 px-2 py-0.5 rounded-md">
                     HF (N={displayHfRecords}) · STEMI (N={displayStemiRecords}) · NSTEMI (N={displayNstemiRecords})
                   </span>
@@ -3601,7 +3606,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                             formatter={(value, name, entry) => {
                               const count = name === 'Alive' ? entry.payload.aliveN : entry.payload.deadN;
                               const total = name === 'Alive' ? riskFactorsChartData.aliveCount : riskFactorsChartData.deceasedCount;
-                              return [`${count} out of ${total} patients (${value}%)`, name];
+                              return [`${count} out of ${total} records (${value}%)`, name];
                             }}
                             contentStyle={{ backgroundColor: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0', fontSize: '12px' }}
                           />
@@ -4703,33 +4708,19 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <span className="text-[11px] font-bold tracking-wider text-teal-950 uppercase">
-                      MONTHLY HF COST TREND &amp; GDMT ADHERENCE IMPACT
+                      GDMT ADHERENCE IMPACT
                     </span>
                   </div>
                   <p className="text-[10px] text-slate-500 mb-3">
-                    Monthly average HF admission spend and hospitalization cost across all 7 GDMT adherence brackets
+                    Hospitalization cost across all 7 GDMT adherence brackets
                   </p>
 
-                  <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 xl:grid-cols-1 gap-3">
                     {/* Left: Monthly Avg HF Cost Trend */}
-                    <div className="bg-white/90 rounded-xl p-2.5 border border-teal-200/70">
-                      <div className="text-[10.5px] font-bold text-slate-700 mb-1.5 px-1">Monthly Avg HF Cost (Jan–Dec)</div>
-                      <div className="h-48 w-full">
-                        <ResponsiveContainer width="100%" height="100%">
-                          <LineChart data={activeHfFinancial.monthlyCostTrend || monthlyTrends} margin={{ top: 10, right: 12, left: -5, bottom: 5 }}>
-                            <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                            <XAxis dataKey="month" stroke="#94a3b8" fontSize={9.5} />
-                            <YAxis stroke="#94a3b8" fontSize={9.5} tickFormatter={(v) => `₹${Math.round(v / 1000)}k`} />
-                            <Tooltip formatter={(value) => (value != null ? formatINR(value) : 'No HF cost data')} />
-                            <Line type="monotone" name="HF Avg Cost" dataKey="CostHF" stroke="#0d9488" strokeWidth={2.5} dot={{ r: 3 }} connectNulls />
-                          </LineChart>
-                        </ResponsiveContainer>
-                      </div>
-                    </div>
+
 
                     {/* Right: Avg Spend across ALL 7 GDMT Adherence Percentages */}
                     <div className="bg-white/90 rounded-xl p-2.5 border border-teal-200/70">
-                      <div className="text-[10.5px] font-bold text-slate-700 mb-1.5 px-1">Avg Spend by GDMT Adherence (%)</div>
                       <div className="h-48 w-full">
                         <ResponsiveContainer width="100%" height="100%">
                           <BarChart data={activeHfFinancial.costByGdmtAdherence || []} margin={{ top: 18, right: 8, left: -5, bottom: 5 }}>

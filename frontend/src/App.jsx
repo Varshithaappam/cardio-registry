@@ -945,6 +945,29 @@ export default function App() {
     window.location.href = '/login';
   };
 
+  // 10-minute idle session timeout
+  useEffect(() => {
+    if (!nurse) return;
+    const IDLE_TIMEOUT_MS = 10 * 60 * 1000;
+    let idleTimer;
+
+    const resetIdleTimer = () => {
+      if (idleTimer) clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => {
+        handleLogout();
+      }, IDLE_TIMEOUT_MS);
+    };
+
+    const activityEvents = ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart', 'click'];
+    activityEvents.forEach((evt) => window.addEventListener(evt, resetIdleTimer, { passive: true }));
+    resetIdleTimer();
+
+    return () => {
+      if (idleTimer) clearTimeout(idleTimer);
+      activityEvents.forEach((evt) => window.removeEventListener(evt, resetIdleTimer));
+    };
+  }, [nurse]);
+
   const getDefaultLandingRoute = () => {
     if (canAny([['EXECUTIVE_DASHBOARD', 'view'], ['FINANCIAL_DASHBOARD', 'view'], ['HF_REGISTRY', 'approve'], ['STEMI_REGISTRY', 'approve'], ['NSTEMI_REGISTRY', 'approve']])) {
       return '/dashboard';

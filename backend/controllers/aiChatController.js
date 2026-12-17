@@ -5,6 +5,19 @@ const { createMasker } = require('../services/aiPhiMasker');
 const { executeReadonlyQuery } = require('../services/aiSqlFirewall');
 
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+const FALLBACK_MODEL = 'gemini-3.5-flash-lite';
+
+async function generateWithFallback(ai, reqParams) {
+  try {
+    return await ai.models.generateContent({ ...reqParams, model: GEMINI_MODEL });
+  } catch (err) {
+    const msg = String(err?.message || '');
+    if (msg.includes('503') || msg.includes('UNAVAILABLE') || msg.includes('high demand')) {
+      return await ai.models.generateContent({ ...reqParams, model: FALLBACK_MODEL });
+    }
+    throw err;
+  }
+}
 
 function getGeminiClient() {
   if (!process.env.GEMINI_API_KEY) {
@@ -78,7 +91,8 @@ async function resolvePatientContext(q, sessionRow, clientActivePatient) {
 
   const pidMatch = q.match(/(?:patient\s*id|id)\s*[:#]?\s*(\d+)/i);
   const mrMatch = q.match(/\b(MR[-_]?\d{3,10})\b/i);
-  const nameMatch = q.match(/\b(?:for|about|patient|named)\s+([A-Za-z][A-Za-z\s]{1,40})(?:\?|$|\s+(?:in|with|from|who|have|has))/i);
+  const nameMatch = q.match(/\b(?:for|about|patient|named)\s+([A-Za-z][A-Za-z\s]{1,40})(?:\?|$|\s+(?:in|with|from|who|have|has))/i)
+    || q.match(/\b(?:how\s+many|does|did|is)\s+([A-Za-z]{3,30})\s+(?:have|has|in|smoke|smoking)/i);
 
   if (pidMatch) {
     const { rows } = await executeReadonlyQuery(
@@ -86,6 +100,14 @@ async function resolvePatientContext(q, sessionRow, clientActivePatient) {
        FROM dbo.patient_demographics
        WHERE ISNULL(patient_status, '') <> 'MERGED' AND reg_patient_id = @pid`,
       { pid: parseInt(pidMatch[1], 10) }
+    );
+    if (rows[0]) activePatient = rows[0];
+  } else if (activePatient?.reg_patient_id && !activePatient?.patient_name) {
+    const { rows } = await executeReadonlyQuery(
+      `SELECT TOP 1 reg_patient_id, patient_name, mr_no, gender, patient_status
+       FROM dbo.patient_demographics
+       WHERE ISNULL(patient_status, '') <> 'MERGED' AND reg_patient_id = @pid`,
+      { pid: parseInt(activePatient.reg_patient_id, 10) }
     );
     if (rows[0]) activePatient = rows[0];
   } else if (mrMatch) {
@@ -156,39 +178,50 @@ Rules:
 - Never use semicolons, comments, or write operations.
 ${schemaPrompt}`;
 
-    const sqlResp = await ai.models.generateContent({
-      model: GEMINI_MODEL,
-      contents: `${activeContextHint}\nRecent turns: ${JSON.stringify(turns.slice(-2))}\nQuestion: ${maskedQuestion}`,
-      config: {
-        systemInstruction: sqlSystemPrompt,
-        responseMimeType: 'application/json',
-        temperature: 0.1
+    let rows = [];
+    let maskedRows = [];
+    try {
+      const sqlResp = await generateWithFallback(ai, {
+        contents: `${activeContextHint}\nRecent turns: ${JSON.stringify(turns.slice(-2))}\nQuestion: ${maskedQuestion}`,
+        config: {
+          systemInstruction: sqlSystemPrompt,
+          responseMimeType: 'application/json',
+          temperature: 0.1
+        }
+      });
+
+      const rawJsonText = String(sqlResp.text || '{}').replace(/[\u0000-\u001F]+/g, ' ');
+      const parsed = JSON.parse(rawJsonText);
+      const execRes = await executeReadonlyQuery(parsed.sql, parsed.params || {});
+      executedSql = execRes.safeSql;
+      rows = execRes.rows;
+      maskedRows = masker.maskRows(rows);
+    } catch (sqlErr) {
+      if (!req.body?.screenContext) {
+        throw sqlErr;
       }
-    });
+      // If SQL fails or is blocked, still answer from live screenContext
+      executedSql = `SCREEN_CONTEXT_FALLBACK (${sqlErr.message})`;
+    }
 
-    const parsed = JSON.parse(sqlResp.text || '{}');
-    const { safeSql, rows } = await executeReadonlyQuery(parsed.sql, parsed.params || {});
-    executedSql = safeSql;
+    const screenContext = req.body?.screenContext || null;
+    const screenContextBlock = screenContext ? `\nLive Screen Context JSON:\n${masker.maskPrompt(JSON.stringify(screenContext), activePatient)}` : '';
 
-    // 2. Mask PHI in returned rows before sending to Gemini for answer framing
-    const maskedRows = masker.maskRows(rows);
-
-    const answerResp = await ai.models.generateContent({
-      model: GEMINI_MODEL,
-      contents: `Question: ${maskedQuestion}\nSQL Result Rows (${maskedRows.length}): ${JSON.stringify(maskedRows)}`,
+    const answerResp = await generateWithFallback(ai, {
+      contents: `Question: ${maskedQuestion}${screenContextBlock}\nSQL Result Rows (${maskedRows.length}): ${JSON.stringify(maskedRows)}`,
       config: {
-        systemInstruction: `You are the CARE Cardiovascular Registry Clinical Assistant. Frame a clear, concise, accurate answer using ONLY the provided SQL result rows. Preserve any {{PATIENT_X}}, {{MR_X}}, {{PHONE_X}} placeholders verbatim. For any financial/cost figures, ALWAYS use Indian Rupees (₹) — never $ or USD — and format in Indian numbering style with Crores/Lakhs where helpful (e.g., ₹ 69,37,291 / ₹ 0.69 Cr).
+        systemInstruction: `You are the CARE Cardiovascular Registry AI Clinical & Executive Analytics Assistant.
+STRICT PRIVACY & ACCURACY RULES:
+1. Zero-PHI: Preserve any {{PATIENT_1}}, {{MR_1}}, {{PHONE_1}} placeholders verbatim (never invent {{PATIENT_X}}). In dashboard summaries, use aggregated counts, percentages, and UHID/encounter totals only.
+2. Live Screen & Filters: Always explicitly state the active filters from screenContext.activeFilters (e.g., Date range / YTD / All Time, Gender, Age, Payment mode, Consultant) in your answer so the user knows the exact scope.
+3. Sample-Size Guardrail: For cohort-level percentages/rates, show (n=X) and flag metrics with n < 5 as low-sample (do NOT apply low-sample flags to single-patient record counts).
+3. No Metric Mixing: Door-to-Balloon (D2B) applies strictly to PAMI; Door-to-Needle (D2N) applies strictly to Thrombolysis.
+4. Financial Formatting: Always use Indian Rupees (₹) — never $ or USD — in Indian numbering style (e.g., ₹ 69,37,291 / ₹ 0.69 Cr).
 
-If the user asks for a **summary / briefing / overview** of a dashboard or registry, format your response using this 9-section clinical summary structure (adapt length if they ask for Executive 2-min = 1,3,4,7; Clinical Head = 1-8; Audit = 1-9):
-1. **Headline** (1-2 sentences: conclusion first, numbers second)
-2. **Scope & Data Period** (registry, date range, encounter & patient counts)
-3. **Key Indicators vs Targets** (always give denominator e.g. "5 of 250", target, and status)
-4. **What Changed** (compare vs baseline/prior period if in rows, or note single-period snapshot)
-5. **Drivers** (why it changed)
-6. **Risks & Concerns** (overdue follow-ups, low adherence, etc.)
-7. **Actions & Owners** (named owner + target date)
-8. **Data Quality Caveats** (short, at the end)
-9. **Drill-Down Links** (relevant tabs: HF, STEMI, NSTEMI, Financial, Follow-Up Report)`,
+INTENT MODES:
+- MODE A ("What is on my screen?" / visible graphs): Identify the active dashboard tab and list every KPI strip and every graph/chart in top-to-bottom order with a 1-line description.
+- MODE B ("Summarize this dashboard" / executive readout / audit): Follow the 9-Section Cardiovascular Registry Summary Structure (1. Headline, 2. Scope & Data Period, 3. Key Indicators vs Targets, 4. What Changed, 5. Subgroup Drivers, 6. Risks & Concerns, 7. Recommended Actions & Owners, 8. Data Quality Caveats, 9. Drill-Down Next Steps) PLUS a Graph-by-Graph Breakdown explaining every visible chart on that active tab. Adapt depth if asked for Executive (1,3,4,7), Clinical Head (1-8), or Audit (1-9).
+- MODE C (Specific ad-hoc question): Be direct and concise (1-3 sentences max, no long headings or filler) to minimize output tokens. If there is any conflict between the SQL result and the live screenContext, ALWAYS prioritize the visible screenContext numbers.`,
         temperature: 0.2
       }
     });
@@ -225,11 +258,15 @@ If the user asks for a **summary / briefing / overview** of a dashboard or regis
       rowCount: 0,
       status: `ERROR: ${err.message}`
     });
-    return res.status(err.message.startsWith('SQL Firewall:') ? 403 : 500).json({
-      success: false,
-      message: err.message.startsWith('SQL Firewall:')
-        ? err.message
-        : 'Unable to process AI query right now.'
+    if (err.message.startsWith('SQL Firewall:')) {
+      return res.json({
+        success: true,
+        reply: 'I can only answer questions based on the CARE Cardiovascular Registry data and dashboards. Try asking about a specific patient, follow-ups, HF/STEMI/NSTEMI metrics, or financial totals.'
+      });
+    }
+    return res.json({
+      success: true,
+      reply: 'The AI service is momentarily busy or could not run that query. Please try again in a moment or rephrase your question.'
     });
   }
 };
