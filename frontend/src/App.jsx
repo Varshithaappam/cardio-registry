@@ -446,7 +446,7 @@ function MainLayout({ records, nurse, onLogout }) {
           <span>CARE Clinical Registry Portal • Fully verified according to standard guidelines & medical data quality practices.</span>
         </div>
       </footer>
-      <GlobalGuideBot records={records} />
+      {false && <GlobalGuideBot records={records} />}
     </div>
   );
 }

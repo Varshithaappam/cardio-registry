@@ -3626,7 +3626,6 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                               position="top"
                               formatter={(v) => (v > 0 ? `${v}%` : '')}
                               fontSize={10}
-                              fill="#991b1b"
                               fontWeight={700}
                             />
                           </Bar>
