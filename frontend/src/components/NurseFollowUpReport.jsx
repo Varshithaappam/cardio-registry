@@ -58,10 +58,10 @@ export default function NurseFollowUpReport() {
   const { showAlert } = useAlert();
   const { can, canAny } = usePermissions();
   const canViewAllFollowup = can('FOLLOWUP_MODULE', 'view');
-  const canViewHfFollowup = canViewAllFollowup || can('HF_REGISTRY', 'view');
-  const canViewStemiFollowup = canViewAllFollowup || can('STEMI_REGISTRY', 'view');
-  const canViewNstemiFollowup = canViewAllFollowup || can('NSTEMI_REGISTRY', 'view');
-  const canViewCabgFollowup = canViewAllFollowup || can('CABG_REGISTRY', 'view');
+  const canViewHfFollowup = canViewAllFollowup && can('HF_REGISTRY', 'view');
+  const canViewStemiFollowup = canViewAllFollowup && can('STEMI_REGISTRY', 'view');
+  const canViewNstemiFollowup = canViewAllFollowup && can('NSTEMI_REGISTRY', 'view');
+  const canViewCabgFollowup = canViewAllFollowup && can('CABG_REGISTRY', 'view');
 
   const canLogHfFollowup = canAny([['FOLLOWUP_MODULE', 'create'], ['FOLLOWUP_MODULE', 'edit'], ['HF_REGISTRY', 'create'], ['HF_REGISTRY', 'edit']]);
   const canLogStemiFollowup = canAny([['FOLLOWUP_MODULE', 'create'], ['FOLLOWUP_MODULE', 'edit'], ['STEMI_REGISTRY', 'create'], ['STEMI_REGISTRY', 'edit']]);

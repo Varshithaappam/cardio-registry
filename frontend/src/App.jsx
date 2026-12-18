@@ -152,8 +152,7 @@ function MainLayout({ records, nurse, onLogout }) {
     ['NSTEMI_REGISTRY', 'approve']
   ]);
   const canViewPatients = canAny(PATIENT_DIRECTORY_PERMS);
-  const canViewFollowup = canAny([
-    ['FOLLOWUP_MODULE', 'view'],
+  const canViewFollowup = can('FOLLOWUP_MODULE', 'view') && canAny([
     ['HF_REGISTRY', 'view'],
     ['STEMI_REGISTRY', 'view'],
     ['NSTEMI_REGISTRY', 'view'],
