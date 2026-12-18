@@ -54,7 +54,7 @@ export const SYSTEM_MODULE_CAPABILITIES = [
   },
   {
     key: 'FOLLOWUP_MODULE',
-    name: 'Follow-Up Whole Module',
+    name: 'Nurse Follow-Up Report',
     description: 'Complete Nurse Follow-Up Report worklist across all pathways, outreach calls & scheduling',
     capabilities: { view: true, create: true, edit: true, delete: false, approve: false }
   },
