@@ -372,7 +372,7 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
             </div>
           </div>
           <p className="text-[10px] text-slate-500 mt-1 font-medium">
-            {kpi.deathsRecorded || 0} of {kpi.totalRecords || 0} Records
+            {kpi.deathsRecorded || 0} of {kpi.totalHfRecords || kpi.totalPatients || 0} Records
           </p>
         </div>
 
