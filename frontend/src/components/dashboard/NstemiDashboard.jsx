@@ -234,49 +234,49 @@ export default function NstemiDashboard({ initialCohort = null, hideHeader = fal
           ROW 0: HERO HEADER BANNER
          ========================================================================= */}
       {!hideHeader && (
-      <div className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600 shrink-0 shadow-2xs">
-            <Heart className="w-5 h-5 fill-amber-100" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <h1 className="text-lg sm:text-xl font-black tracking-tight text-slate-900">
-                NSTEMI Clinical Intelligence Dashboard
-              </h1>
+        <div className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600 shrink-0 shadow-2xs">
+              <Heart className="w-5 h-5 fill-amber-100" />
             </div>
-            <p className="text-xs text-slate-500 mt-0.5 font-medium">
-              ACC/AHA Guideline Surveillance • Time to Diagnostic Angiography (&lt;24h) • Live Database Records
-            </p>
+            <div>
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <h1 className="text-lg sm:text-xl font-black tracking-tight text-slate-900">
+                  NSTEMI Clinical Intelligence Dashboard
+                </h1>
+              </div>
+              <p className="text-xs text-slate-500 mt-0.5 font-medium">
+                ACC/AHA Guideline Surveillance • Time to Diagnostic Angiography (&lt;24h) • Live Database Records
+              </p>
+            </div>
           </div>
-        </div>
 
-        {/* Right Action Bar */}
-        <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
-          <button
-            onClick={loadData}
-            disabled={isLoadingDb}
-            className="px-3 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-2xs cursor-pointer disabled:opacity-50"
-            title="Refresh database records"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 text-slate-500 ${isLoadingDb ? 'animate-spin text-amber-500' : ''}`} />
-            <span>{isLoadingDb ? 'Refreshing...' : 'Refresh'}</span>
-          </button>
+          {/* Right Action Bar */}
+          <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
+            <button
+              onClick={loadData}
+              disabled={isLoadingDb}
+              className="px-3 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-2xs cursor-pointer disabled:opacity-50"
+              title="Refresh database records"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 text-slate-500 ${isLoadingDb ? 'animate-spin text-amber-500' : ''}`} />
+              <span>{isLoadingDb ? 'Refreshing...' : 'Refresh'}</span>
+            </button>
 
-          <button
-            onClick={canExportDashboard ? handleExportExcel : undefined}
-            disabled={!canExportDashboard || activeCohort.length === 0 || isExporting}
-            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-2xs ${!canExportDashboard
+            <button
+              onClick={canExportDashboard ? handleExportExcel : undefined}
+              disabled={!canExportDashboard || activeCohort.length === 0 || isExporting}
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-2xs ${!canExportDashboard
                 ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-60'
                 : 'bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer disabled:opacity-50'
-              }`}
-            title={!canExportDashboard ? 'Disabled: requires Dashboard Export (Approve) permission' : 'Download multi-sheet clinical audit workbook'}
-          >
-            <FileSpreadsheet className={`w-3.5 h-3.5 ${!canExportDashboard ? 'text-slate-400' : 'text-emerald-100'}`} />
-            <span>{isExporting ? 'Generating Audit...' : 'Export Audit Workbook'}</span>
-          </button>
+                }`}
+              title={!canExportDashboard ? 'Disabled: requires Dashboard Export (Approve) permission' : 'Download multi-sheet clinical audit workbook'}
+            >
+              <FileSpreadsheet className={`w-3.5 h-3.5 ${!canExportDashboard ? 'text-slate-400' : 'text-emerald-100'}`} />
+              <span>{isExporting ? 'Generating Audit...' : 'Export Audit Workbook'}</span>
+            </button>
+          </div>
         </div>
-      </div>
       )}
 
       {/* =========================================================================
@@ -382,8 +382,8 @@ export default function NstemiDashboard({ initialCohort = null, hideHeader = fal
               type="button"
               onClick={() => handleChartFilterToggle('gender', 'Male')}
               className={`px-2 py-0.5 rounded-lg border text-xs transition cursor-pointer flex items-center gap-1 ${chartFilters.gender === 'Male'
-                  ? 'bg-sky-100 border-sky-400 text-sky-900 font-black ring-2 ring-sky-300'
-                  : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                ? 'bg-sky-100 border-sky-400 text-sky-900 font-black ring-2 ring-sky-300'
+                : 'border-slate-200 text-slate-600 hover:bg-slate-50'
                 }`}
               title="Click to filter by Male"
             >
@@ -394,8 +394,8 @@ export default function NstemiDashboard({ initialCohort = null, hideHeader = fal
               type="button"
               onClick={() => handleChartFilterToggle('gender', 'Female')}
               className={`px-2 py-0.5 rounded-lg border text-xs transition cursor-pointer flex items-center gap-1 ${chartFilters.gender === 'Female'
-                  ? 'bg-pink-100 border-pink-400 text-pink-900 font-black ring-2 ring-pink-300'
-                  : 'border-slate-200 text-pink-600 hover:bg-pink-50'
+                ? 'bg-pink-100 border-pink-400 text-pink-900 font-black ring-2 ring-pink-300'
+                : 'border-slate-200 text-pink-600 hover:bg-pink-50'
                 }`}
               title="Click to filter by Female"
             >
@@ -480,7 +480,7 @@ export default function NstemiDashboard({ initialCohort = null, hideHeader = fal
                   {chartFilters.ageGroup ? (
                     <span className="text-amber-600 font-bold">Filtered: {chartFilters.ageGroup} (Click bar to reset)</span>
                   ) : (
-                    'Stratification across all NSTEMI records'
+                    'Stratification across unique NSTEMI patients'
                   )}
                 </p>
               </div>
@@ -495,7 +495,29 @@ export default function NstemiDashboard({ initialCohort = null, hideHeader = fal
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
                   <XAxis dataKey="bracket" tick={{ fontSize: 10, fill: '#64748b' }} axisLine={false} tickLine={false} />
                   <YAxis tick={{ fontSize: 9, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
-                  <Tooltip content={<ChartTooltip />} />
+                  <Tooltip
+                    content={({ active, payload }) => {
+                      if (active && payload && payload.length) {
+                        const d = payload[0].payload;
+                        return (
+                          <div className="bg-slate-900 text-white px-3 py-2 rounded-xl shadow-lg border border-slate-700 text-xs">
+                            <div className="font-bold border-b border-slate-700 pb-1 mb-1">{d.bracket}</div>
+                            <div className="flex justify-between gap-4">
+                              <span className="text-slate-300">Patients:</span>
+                              <span className="font-mono font-bold">{d.count} Patients</span>
+                            </div>
+                            {d.percent !== undefined && (
+                              <div className="flex justify-between gap-4">
+                                <span className="text-slate-300">Percentage:</span>
+                                <span className="font-mono font-bold text-amber-400">{d.percent}%</span>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      }
+                      return null;
+                    }}
+                  />
                   <Bar dataKey="count" radius={[4, 4, 0, 0]} cursor="pointer">
                     {ageDistribution.map((entry, index) => {
                       const isSelected = chartFilters.ageGroup === entry.bracket;
@@ -667,9 +689,8 @@ export default function NstemiDashboard({ initialCohort = null, hideHeader = fal
          ========================================================================= */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-3.5">
         {/* Col 1: Thrombolytic Agents */}
-        <div className={`bg-white border rounded-2xl p-4 sm:p-5 shadow-2xs flex flex-col justify-between transition ${
-          chartFilters.thrombolyticDrug ? 'border-blue-400 ring-2 ring-blue-100' : 'border-slate-200/90'
-        }`}>
+        <div className={`bg-white border rounded-2xl p-4 sm:p-5 shadow-2xs flex flex-col justify-between transition ${chartFilters.thrombolyticDrug ? 'border-blue-400 ring-2 ring-blue-100' : 'border-slate-200/90'
+          }`}>
           <div>
             <div className="flex items-center justify-between mb-2">
               <div>
@@ -883,8 +904,8 @@ export default function NstemiDashboard({ initialCohort = null, hideHeader = fal
                   type="button"
                   onClick={() => handleChartFilterToggle('timiTier', 'Low')}
                   className={`px-1.5 py-0.5 rounded text-[9px] font-bold border transition cursor-pointer ${chartFilters.timiTier === 'Low'
-                      ? 'bg-blue-600 text-white border-blue-700 shadow-xs'
-                      : 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100'
+                    ? 'bg-blue-600 text-white border-blue-700 shadow-xs'
+                    : 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100'
                     }`}
                   title="Filter by Low Risk (0-5)"
                 >
@@ -894,8 +915,8 @@ export default function NstemiDashboard({ initialCohort = null, hideHeader = fal
                   type="button"
                   onClick={() => handleChartFilterToggle('timiTier', 'Intermediate')}
                   className={`px-1.5 py-0.5 rounded text-[9px] font-bold border transition cursor-pointer ${chartFilters.timiTier === 'Intermediate'
-                      ? 'bg-amber-600 text-white border-amber-700 shadow-xs'
-                      : 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100'
+                    ? 'bg-amber-600 text-white border-amber-700 shadow-xs'
+                    : 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100'
                     }`}
                   title="Filter by Intermediate Risk (6-11)"
                 >
@@ -905,8 +926,8 @@ export default function NstemiDashboard({ initialCohort = null, hideHeader = fal
                   type="button"
                   onClick={() => handleChartFilterToggle('timiTier', 'High')}
                   className={`px-1.5 py-0.5 rounded text-[9px] font-bold border transition cursor-pointer ${chartFilters.timiTier === 'High'
-                      ? 'bg-rose-600 text-white border-rose-700 shadow-xs'
-                      : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
+                    ? 'bg-rose-600 text-white border-rose-700 shadow-xs'
+                    : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
                     }`}
                   title="Filter by High Risk (12-21)"
                 >

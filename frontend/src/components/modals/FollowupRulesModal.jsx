@@ -375,7 +375,7 @@ export default function FollowupRulesModal({ isOpen, onClose, canEdit = false, o
 
                 <div className="border border-slate-200 rounded-xl overflow-hidden">
                   <table className="w-full text-xs text-left">
-                    <thead className="bg-slate-50 border-b border-slate-200 text-[10px] font-black uppercase text-slate-500">
+                    <thead className="bg-slate-50 border-b border-slate-200 text-[10px] font-semibold uppercase text-slate-500">
                       <tr>
                         <th className="py-2.5 px-3">Visit No</th>
                         <th className="py-2.5 px-3">Visit Label</th>
@@ -429,7 +429,7 @@ export default function FollowupRulesModal({ isOpen, onClose, canEdit = false, o
               {/* ACS Call Window, Attempts & LTFU */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
                 <div>
-                  <label className="block text-[10px] font-black uppercase text-slate-500 mb-1">
+                  <label className="block text-[10px] font-semibold uppercase text-slate-500 mb-1">
                     Max 'Not Answered'
                   </label>
                   <input
@@ -444,7 +444,7 @@ export default function FollowupRulesModal({ isOpen, onClose, canEdit = false, o
                   <span className="text-[10px] text-slate-400 mt-1 block">Attempts per visit</span>
                 </div>
                 <div>
-                  <label className="block text-[10px] font-black uppercase text-slate-500 mb-1">
+                  <label className="block text-[10px] font-semibold uppercase text-slate-500 mb-1">
                     Min Days Between Calls
                   </label>
                   <input
@@ -459,7 +459,7 @@ export default function FollowupRulesModal({ isOpen, onClose, canEdit = false, o
                   <span className="text-[10px] text-slate-400 mt-1 block">Separate-day retry gap</span>
                 </div>
                 <div>
-                  <label className="block text-[10px] font-black uppercase text-slate-500 mb-1">
+                  <label className="block text-[10px] font-semibold uppercase text-slate-500 mb-1">
                     Lost to Follow-Up (Days)
                   </label>
                   <input
@@ -474,7 +474,7 @@ export default function FollowupRulesModal({ isOpen, onClose, canEdit = false, o
                   <span className="text-[10px] text-slate-400 mt-1 block">No response cutoff</span>
                 </div>
                 <div>
-                  <label className="block text-[10px] font-black uppercase text-slate-500 mb-1">
+                  <label className="block text-[10px] font-semibold uppercase text-slate-500 mb-1">
                     Grace Window (Months)
                   </label>
                   <input
@@ -501,7 +501,7 @@ export default function FollowupRulesModal({ isOpen, onClose, canEdit = false, o
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 bg-slate-50 p-4 rounded-xl border border-slate-200">
                 <div>
-                  <label className="block text-[10px] font-black uppercase text-slate-500 mb-1">
+                  <label className="block text-[10px] font-semibold uppercase text-slate-500 mb-1">
                     Frequency (Months Between Calls)
                   </label>
                   <input
@@ -515,7 +515,7 @@ export default function FollowupRulesModal({ isOpen, onClose, canEdit = false, o
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-black uppercase text-slate-500 mb-1">
+                  <label className="block text-[10px] font-semibold uppercase text-slate-500 mb-1">
                     Max 'Not Answered' Attempts
                   </label>
                   <input
@@ -529,7 +529,7 @@ export default function FollowupRulesModal({ isOpen, onClose, canEdit = false, o
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-black uppercase text-slate-500 mb-1">
+                  <label className="block text-[10px] font-semibold uppercase text-slate-500 mb-1">
                     Min Days Between Attempts
                   </label>
                   <input
@@ -543,7 +543,7 @@ export default function FollowupRulesModal({ isOpen, onClose, canEdit = false, o
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-black uppercase text-slate-500 mb-1">
+                  <label className="block text-[10px] font-semibold uppercase text-slate-500 mb-1">
                     Lost to Follow-Up Cutoff (Days)
                   </label>
                   <input
@@ -557,7 +557,7 @@ export default function FollowupRulesModal({ isOpen, onClose, canEdit = false, o
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-black uppercase text-slate-500 mb-1.5">
+                  <label className="block text-[10px] font-semibold uppercase text-slate-500 mb-1.5">
                     Grace Window (Months)
                   </label>
                   <input

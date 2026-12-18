@@ -425,7 +425,7 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
               </p>
             </div>
             <span className="text-[10.5px] font-mono font-bold bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full border border-slate-200 shrink-0 whitespace-nowrap">
-              Cohort: {kpi.totalHfRecords || kpi.totalPatients} Records
+              Cohort: {kpi.uniquePatients || kpi.totalPatients} Patients
             </span>
           </div>
 
@@ -466,14 +466,14 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
                     if (active && payload && payload.length) {
                       const item = payload[0];
                       const count = item.value;
-                      const total = kpi.totalHfRecords || kpi.totalPatients || 1;
+                      const total = kpi.uniquePatients || (kpi.males + kpi.females) || 1;
                       const pct = Math.round((count / total) * 1000) / 10;
                       const titleColor = item.name === 'Female' ? 'text-pink-400' : 'text-sky-400';
                       return (
                         <div className="bg-slate-900/95 text-white px-3 py-2 rounded-xl shadow-xl border border-slate-700/60 backdrop-blur-xs text-xs pointer-events-none">
                           <p className={`font-bold ${titleColor}`}>{item.name}</p>
                           <p className="text-slate-200 mt-0.5 font-mono">
-                            {count} HF Records ({pct}%)
+                            {count} Patients ({pct}%)
                           </p>
                           <p className="text-[10px] text-teal-300 mt-1 italic font-medium">Click to cross-filter dashboard</p>
                         </div>
@@ -509,7 +509,7 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
               </p>
             </div>
             <span className="text-[10.5px] font-mono font-bold bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full border border-slate-200 shrink-0 whitespace-nowrap">
-              Cohort: {kpi.totalHfRecords || kpi.totalPatients} Records
+              Cohort: {kpi.uniquePatients || kpi.totalPatients} Patients
             </span>
           </div>
 
@@ -578,7 +578,7 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
             </div>
           </div>
 
-          
+
         </div>
 
         {/* Panel 3: NYHA Functional Classification */}
@@ -593,7 +593,7 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
               </p>
             </div>
             <span className="text-[10.5px] font-mono font-bold bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full border border-slate-200 shrink-0 whitespace-nowrap">
-              Cohort: {kpi.totalHfRecords || kpi.totalPatients} Records
+              Cohort: {kpi.uniquePatients || kpi.totalPatients} Patients
             </span>
           </div>
 
@@ -655,7 +655,7 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
             </ResponsiveContainer>
           </div>
 
-          
+
         </div>
 
         {/* Panel 4: Age Distribution Spectrum */}
@@ -670,7 +670,7 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
               </p>
             </div>
             <span className="text-[10.5px] font-mono font-bold bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full border border-slate-200 shrink-0 whitespace-nowrap">
-              Cohort: {kpi.totalHfRecords || kpi.totalPatients} Records
+              Cohort: {kpi.uniquePatients || kpi.totalPatients} Patients
             </span>
           </div>
 
@@ -721,7 +721,7 @@ export default function KeyPointsTab({ analytics, chartFilters = {}, onChartFilt
             </ResponsiveContainer>
           </div>
 
-          
+
         </div>
       </div>
 
