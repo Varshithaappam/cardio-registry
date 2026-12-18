@@ -16,7 +16,7 @@ export default function HFFormView() {
   const formType = String(searchParams.get('formType') || 'HF').trim().toUpperCase();
   const isSupportedFormType = formType === 'HF' || formType === 'STEMI' || formType === 'NSTEMI';
   const { can } = usePermissions();
-  const canPrintClinicalReport = can('CLINICAL_REPORT_EXPORT', 'approve');
+  const canPrintClinicalReport = can('CLINICAL_REPORT_EXPORT', 'view');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [assessmentData, setAssessmentData] = useState(null);
@@ -120,44 +120,31 @@ export default function HFFormView() {
     <div className="min-h-screen bg-slate-50 flex flex-col font-sans print:bg-white print:text-black">
       {/* Print-specific style block */}
       <style dangerouslySetInnerHTML={{ __html: `
-        /* General High Contrast styles for disabled fields */
+        /* Keep disabled fields crisp and identical to edit mode on screen */
         input:disabled, select:disabled, textarea:disabled,
         input[disabled], select[disabled], textarea[disabled] {
           color: #0f172a !important; /* text-slate-900 */
           -webkit-text-fill-color: #0f172a !important;
           opacity: 1 !important;
-          background-color: #f8fafc !important; /* bg-slate-50 */
-        }
-        input[type="radio"], input[type="checkbox"] {
-          accent-color: #000000 !important;
         }
         input[type="radio"]:disabled, input[type="checkbox"]:disabled {
           opacity: 1 !important;
-          accent-color: #000000 !important;
-        }
-        input[type="radio"]:disabled:checked {
-          background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='2.5' fill='%23fff'/%3e%3c/svg%3e") !important;
-          background-color: #000000 !important;
-          border-color: #000000 !important;
-          opacity: 1 !important;
-        }
-        input[type="checkbox"]:disabled:checked {
-          background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3e%3cpath fill='none' stroke='%23fff' stroke-linecap='round' stroke-linejoin='round' stroke-width='3' d='m6 10 3 3 6-6'/%3e%3c/svg%3e") !important;
-          background-color: #000000 !important;
-          border-color: #000000 !important;
-          opacity: 1 !important;
-        }
-        .text-slate-400 {
-          color: #000000 !important;
-        }
-        label, .option-card-active {
-          border-color: #e2e8f0 !important;
-          box-shadow: none !important;
-          --tw-ring-color: transparent !important;
-          --tw-ring-shadow: none !important;
         }
         
         @media print {
+          input[type="radio"], input[type="checkbox"] {
+            accent-color: #000000 !important;
+          }
+          input[type="radio"]:disabled:checked {
+            background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='2.5' fill='%23fff'/%3e%3c/svg%3e") !important;
+            background-color: #000000 !important;
+            border-color: #000000 !important;
+          }
+          input[type="checkbox"]:disabled:checked {
+            background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3e%3cpath fill='none' stroke='%23fff' stroke-linecap='round' stroke-linejoin='round' stroke-width='3' d='m6 10 3 3 6-6'/%3e%3c/svg%3e") !important;
+            background-color: #000000 !important;
+            border-color: #000000 !important;
+          }
           header, footer, aside, .no-print, button {
             display: none !important;
           }
@@ -242,7 +229,7 @@ export default function HFFormView() {
         <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden p-6 text-black">
           {patientRecord && assessmentData && (
             formType === 'STEMI' ? (
-              <div className="pointer-events-none select-none opacity-95">
+              <div className="pointer-events-none select-none">
                 <STEMIForm
                   patientRecord={patientRecord}
                   patient={patientRecord.patient}
@@ -251,7 +238,7 @@ export default function HFFormView() {
                 />
               </div>
             ) : formType === 'NSTEMI' ? (
-              <div className="pointer-events-none select-none opacity-95">
+              <div className="pointer-events-none select-none">
                 <NSTEMIForm
                   patientRecord={patientRecord}
                   patient={patientRecord.patient}

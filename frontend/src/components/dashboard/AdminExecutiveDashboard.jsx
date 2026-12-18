@@ -2837,7 +2837,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
 
                   <div className="h-52 w-full bg-white rounded-xl p-2 border border-slate-200/90 shadow-[inset_0_1px_2px_rgba(15,23,42,0.03)]">
                     <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={ageDistributionData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                      <BarChart data={ageDistributionData} margin={{ top: 18, right: 10, left: -20, bottom: 0 }}>
                         <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
                         <XAxis dataKey="bracket" stroke="#94a3b8" fontSize={9} />
                         <YAxis stroke="#94a3b8" fontSize={9} tickFormatter={(v) => `${v}%`} />
@@ -2853,9 +2853,15 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
                           }}
                         />
                         <Legend wrapperStyle={{ fontSize: '10px' }} />
-                        <Bar dataKey="HF" fill="#2563eb" radius={[3, 3, 0, 0]} cursor="pointer" onClick={(d) => { const b = d?.bracket; if (b) handleAgePreset(filters.agePreset === b ? 'All' : b); }} />
-                        <Bar dataKey="STEMI" fill="#d97706" radius={[3, 3, 0, 0]} cursor="pointer" onClick={(d) => { const b = d?.bracket; if (b) handleAgePreset(filters.agePreset === b ? 'All' : b); }} />
-                        <Bar dataKey="NSTEMI" fill="#7c3aed" radius={[3, 3, 0, 0]} cursor="pointer" onClick={(d) => { const b = d?.bracket; if (b) handleAgePreset(filters.agePreset === b ? 'All' : b); }} />
+                        <Bar dataKey="HF" fill="#2563eb" radius={[3, 3, 0, 0]} cursor="pointer" onClick={(d) => { const b = d?.bracket; if (b) handleAgePreset(filters.agePreset === b ? 'All' : b); }}>
+                          <LabelList dataKey="HF" position="top" formatter={(v) => (v > 0 ? `${v}%` : '')} style={{ fontSize: '9px', fill: '#1e40af', fontWeight: 700 }} />
+                        </Bar>
+                        <Bar dataKey="STEMI" fill="#d97706" radius={[3, 3, 0, 0]} cursor="pointer" onClick={(d) => { const b = d?.bracket; if (b) handleAgePreset(filters.agePreset === b ? 'All' : b); }}>
+                          <LabelList dataKey="STEMI" position="top" formatter={(v) => (v > 0 ? `${v}%` : '')} style={{ fontSize: '9px', fill: '#b45309', fontWeight: 700 }} />
+                        </Bar>
+                        <Bar dataKey="NSTEMI" fill="#7c3aed" radius={[3, 3, 0, 0]} cursor="pointer" onClick={(d) => { const b = d?.bracket; if (b) handleAgePreset(filters.agePreset === b ? 'All' : b); }}>
+                          <LabelList dataKey="NSTEMI" position="top" formatter={(v) => (v > 0 ? `${v}%` : '')} style={{ fontSize: '9px', fill: '#6d28d9', fontWeight: 700 }} />
+                        </Bar>
                       </BarChart>
                     </ResponsiveContainer>
                   </div>
