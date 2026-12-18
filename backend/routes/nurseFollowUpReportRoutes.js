@@ -665,7 +665,7 @@ const getPatientTimelineLogs = async (req, res) => {
           COALESCE(nol.raw_form_json, nfr.raw_form_json) AS raw_form_json,
           CASE 
             WHEN nol.raw_form_json IS NOT NULL OR nol.outcome LIKE '%Detailed%' OR nol.notes LIKE '%Detailed%' THEN 'detailed_nstemi_log'
-            WHEN nfr.followup_record_id IS NOT NULL THEN 'detailed_nstemi_log'
+            WHEN nfr.record_id IS NOT NULL THEN 'detailed_nstemi_log'
             ELSE 'standard_outreach'
           END AS log_type,
           COALESCE(t.timeframe, nf.followup_month, 'Follow-Up') AS timeframe,
@@ -705,7 +705,7 @@ const getPatientTimelineLogs = async (req, res) => {
           ORDER BY CASE WHEN t.source_record_id = nr.nstemi_id THEN 0 ELSE 1 END ASC, nr.nstemi_id DESC
         ) nr
         OUTER APPLY (
-          SELECT TOP 1 nfr.followup_record_id AS record_id, nfr.raw_form_json, nfr.nstemi_id
+          SELECT TOP 1 nfr.record_id, nfr.raw_form_json, nfr.nstemi_id
           FROM nstemi_followup_records nfr
           WHERE (nol.task_id IS NOT NULL AND nfr.task_id = nol.task_id AND ABS(DATEDIFF(SECOND, nol.created_at, nfr.created_at)) <= 10)
              OR (nol.task_id IS NULL AND nfr.task_id IS NULL AND nol.reg_patient_id = nfr.reg_patient_id AND ABS(DATEDIFF(SECOND, nol.created_at, nfr.created_at)) <= 5)
@@ -739,7 +739,7 @@ const getPatientTimelineLogs = async (req, res) => {
           COALESCE(nol.raw_form_json, sfr.raw_form_json) AS raw_form_json,
           CASE 
             WHEN nol.raw_form_json IS NOT NULL OR nol.outcome LIKE '%Detailed%' OR nol.notes LIKE '%Detailed%' THEN 'detailed_stemi_log'
-            WHEN sfr.followup_record_id IS NOT NULL THEN 'detailed_stemi_log'
+            WHEN sfr.record_id IS NOT NULL THEN 'detailed_stemi_log'
             ELSE 'standard_outreach'
           END AS log_type,
           COALESCE(t.timeframe, sf.followup_month, 'Follow-Up') AS timeframe,
@@ -762,7 +762,7 @@ const getPatientTimelineLogs = async (req, res) => {
         LEFT JOIN stemi_followup sf ON (t.source_record_id = sf.stemi_id AND t.timeframe = sf.followup_month)
         LEFT JOIN stemi_registry sr ON (sf.stemi_id = sr.stemi_id OR t.source_record_id = sr.stemi_id)
         OUTER APPLY (
-          SELECT TOP 1 sfr.followup_record_id AS record_id, sfr.raw_form_json, sfr.stemi_id
+          SELECT TOP 1 sfr.record_id, sfr.raw_form_json, sfr.stemi_id
           FROM stemi_followup_records sfr
           WHERE (nol.task_id IS NOT NULL AND sfr.task_id = nol.task_id AND ABS(DATEDIFF(SECOND, nol.created_at, sfr.created_at)) <= 10)
              OR (nol.task_id IS NULL AND sfr.task_id IS NULL AND nol.reg_patient_id = sfr.reg_patient_id AND ABS(DATEDIFF(SECOND, nol.created_at, sfr.created_at)) <= 5)
@@ -869,8 +869,8 @@ const getPatientTimelineLogs = async (req, res) => {
                 WHEN nol.registry_type = 'NSTEMI' OR t.source_registry LIKE '%NSTEMI%' THEN 'detailed_nstemi_log'
                 ELSE 'detailed_hf_log'
               END
-            WHEN (nol.registry_type = 'STEMI' OR (t.source_registry LIKE '%STEMI%' AND t.source_registry NOT LIKE '%NSTEMI%')) AND sfr.followup_record_id IS NOT NULL THEN 'detailed_stemi_log'
-            WHEN (nol.registry_type = 'NSTEMI' OR nol.nstemi_followup_id IS NOT NULL OR t.source_registry LIKE '%NSTEMI%') AND nfr.followup_record_id IS NOT NULL THEN 'detailed_nstemi_log'
+            WHEN (nol.registry_type = 'STEMI' OR (t.source_registry LIKE '%STEMI%' AND t.source_registry NOT LIKE '%NSTEMI%')) AND sfr.record_id IS NOT NULL THEN 'detailed_stemi_log'
+            WHEN (nol.registry_type = 'NSTEMI' OR nol.nstemi_followup_id IS NOT NULL OR t.source_registry LIKE '%NSTEMI%') AND nfr.record_id IS NOT NULL THEN 'detailed_nstemi_log'
             WHEN hfr.record_id IS NOT NULL THEN 'detailed_hf_log'
             ELSE 'standard_outreach'
           END AS log_type,
@@ -913,7 +913,7 @@ const getPatientTimelineLogs = async (req, res) => {
           ORDER BY CASE WHEN nf.nstemi_id = nr.nstemi_id THEN 0 WHEN t.source_record_id = nr.nstemi_id THEN 1 ELSE 2 END ASC, nr.nstemi_id DESC
         ) nr
         OUTER APPLY (
-          SELECT TOP 1 sfr.followup_record_id AS record_id, sfr.raw_form_json, sfr.stemi_id
+          SELECT TOP 1 sfr.record_id, sfr.raw_form_json, sfr.stemi_id
           FROM stemi_followup_records sfr
           WHERE (nol.task_id IS NOT NULL AND sfr.task_id = nol.task_id AND ABS(DATEDIFF(SECOND, nol.created_at, sfr.created_at)) <= 10)
              OR (nol.task_id IS NULL AND sfr.task_id IS NULL AND nol.reg_patient_id = sfr.reg_patient_id AND ABS(DATEDIFF(SECOND, nol.created_at, sfr.created_at)) <= 5)
@@ -927,7 +927,7 @@ const getPatientTimelineLogs = async (req, res) => {
           ORDER BY CASE WHEN sr.stemi_id = COALESCE(nol.stemi_id, sfr.stemi_id, t.source_record_id) THEN 0 ELSE 1 END ASC, sr.stemi_id DESC
         ) sr
         OUTER APPLY (
-          SELECT TOP 1 nfr.followup_record_id AS record_id, nfr.raw_form_json, nfr.nstemi_id
+          SELECT TOP 1 nfr.record_id, nfr.raw_form_json, nfr.nstemi_id
           FROM nstemi_followup_records nfr
           WHERE (nol.task_id IS NOT NULL AND nfr.task_id = nol.task_id AND ABS(DATEDIFF(SECOND, nol.created_at, nfr.created_at)) <= 10)
              OR (nol.task_id IS NULL AND nfr.task_id IS NULL AND nol.reg_patient_id = nfr.reg_patient_id AND ABS(DATEDIFF(SECOND, nol.created_at, nfr.created_at)) <= 5)
