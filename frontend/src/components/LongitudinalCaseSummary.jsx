@@ -258,7 +258,7 @@ export default function LongitudinalCaseSummary({
             stratification: type === 'HF' ? 'HF Clinical Stratification' : 'ACS Stratification',
             timiScoreText: 'Assessed',
             ecgFindings: 'ECG documented',
-            echoFindings: cdItem.lvef !== null ? `LVEF ${cdItem.lvef}%` : '2D Echo recorded',
+            echoFindings: cdItem.lvef !== null ? `EF ${cdItem.lvef}%` : '2D Echo recorded',
             labsFindings: [
               cdItem.hb ? `Hb ${cdItem.hb} g/dL` : null,
               cdItem.creatinine ? `Cr ${cdItem.creatinine} mg/dL` : null,
@@ -325,7 +325,7 @@ export default function LongitudinalCaseSummary({
           admissionVitals: [hr ? `HR ${hr} bpm` : null, sbp ? `BP ${sbp}/${dbp || ''} mmHg` : null].filter(Boolean).join(' · ') || 'Vitals not documented',
           timiScoreText: raw.timi_total_score ? `${raw.timi_total_score} Points` : 'N/A',
           ecgFindings: raw.ecg || 'ECG not documented',
-          echoFindings: lvef !== null ? `LVEF ${lvef}%` : '2D Echo not recorded',
+          echoFindings: lvef !== null ? `EF ${lvef}%` : '2D Echo not recorded',
           labsFindings: [raw.hemoglobin ? `Hb ${raw.hemoglobin} g/dL` : null, raw.creatinine ? `Cr ${raw.creatinine} mg/dL` : null].filter(Boolean).join(', ') || 'Labs not documented',
           primaryReperfusion: raw.strategy || (isStemi ? 'Reperfusion therapy' : 'Medical Management'),
           catheterization: raw.cath || 'Not performed',
@@ -463,8 +463,8 @@ export default function LongitudinalCaseSummary({
   // Dynamic 1-Minute Clinical Handover Note
   const handleCopyClinicalNote = () => {
     const lvefSummary = latestLvef !== null
-      ? (baselineLvef !== null && baselineLvef !== latestLvef ? `LVEF ${baselineLvef}% → ${latestLvef}% (${lvefDelta >= 0 ? '+' : ''}${lvefDelta}% trend)` : `LVEF ${latestLvef}%`)
-      : 'Echo/LVEF not recorded';
+      ? (baselineLvef !== null && baselineLvef !== latestLvef ? `EF ${baselineLvef}% → ${latestLvef}% (${lvefDelta >= 0 ? '+' : ''}${lvefDelta}% trend)` : `EF ${latestLvef}%`)
+      : 'Echo/EF% not recorded';
 
     const bpSummary = bpSys !== null ? `BP ${bpSys}/${bpDia || ''} mmHg` : 'BP not documented';
     const hrSummary = heartRate !== null ? `HR ${heartRate} bpm` : 'HR not documented';
@@ -609,7 +609,7 @@ PRIMARY DIAGNOSIS: ${hfType}${nyhaClass ? ` (${nyhaClass})` : ''} s/p ${stemiCou
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-extrabold text-amber-950 uppercase flex items-center gap-1.5">
                 <Activity className="w-3.5 h-3.5 text-orange-600" />
-                1. Echo / LVEF
+                1. Echo / EF%
               </span>
               <span className="text-[10px] font-black text-amber-900 bg-orange-100/90 px-1.5 py-0.5 rounded border border-orange-300">
                 {lvefDelta !== null ? `${lvefDelta >= 0 ? `+${lvefDelta}%` : `${lvefDelta}%`} Trend` : (latestLvef !== null ? 'Current' : 'No Echo On File')}
@@ -617,7 +617,7 @@ PRIMARY DIAGNOSIS: ${hfType}${nyhaClass ? ` (${nyhaClass})` : ''} s/p ${stemiCou
             </div>
             <div className="space-y-1 text-xs text-slate-700">
               <div className="flex justify-between border-b border-orange-200/60 pb-1">
-                <span className="text-slate-500">LVEF Trajectory:</span>
+                <span className="text-slate-500">EF% Trajectory:</span>
                 <strong className="text-amber-950 font-mono">
                   {latestLvef !== null
                     ? (baselineLvef !== null && baselineLvef !== latestLvef ? `${baselineLvef}% → ${latestLvef}%` : `${latestLvef}%`)
@@ -714,7 +714,7 @@ PRIMARY DIAGNOSIS: ${hfType}${nyhaClass ? ` (${nyhaClass})` : ''} s/p ${stemiCou
             </div>
           </div>
           <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-orange-100 text-orange-900 border border-orange-300 shrink-0 self-start sm:self-auto">
-            {latestLvef !== null ? `${hfType} · High Acuity` : `${hfType || 'Heart Failure'} · LVEF Not Documented`}
+            {latestLvef !== null ? `${hfType} · High Acuity` : `${hfType || 'Heart Failure'} · EF% Not Documented`}
           </span>
         </div>
 
@@ -751,7 +751,7 @@ PRIMARY DIAGNOSIS: ${hfType}${nyhaClass ? ` (${nyhaClass})` : ''} s/p ${stemiCou
             </span>
             <ul className="space-y-1.5 text-xs text-slate-800 leading-snug">
               <li>
-                <strong className="text-amber-950">• 2D Echo (Pump):</strong> {latestLvef !== null ? `LVEF ${baselineLvef !== null && baselineLvef !== latestLvef ? `${baselineLvef}% → ${latestLvef}% (${lvefDelta >= 0 ? '+' : ''}${lvefDelta}% trend)` : `${latestLvef}%`}, ${dossierData?.triad?.wallMotion || 'RWMA evaluated'}, ${dossierData?.triad?.valves || 'Valves evaluated'}.` : '2D Echo not recorded in clinical encounters (Echo required to determine HF phenotype).'}
+                <strong className="text-amber-950">• 2D Echo (Pump):</strong> {latestLvef !== null ? `EF ${baselineLvef !== null && baselineLvef !== latestLvef ? `${baselineLvef}% → ${latestLvef}% (${lvefDelta >= 0 ? '+' : ''}${lvefDelta}% trend)` : `${latestLvef}%`}, ${dossierData?.triad?.wallMotion || 'RWMA evaluated'}, ${dossierData?.triad?.valves || 'Valves evaluated'}.` : '2D Echo not recorded in clinical encounters (Echo required to determine HF phenotype).'}
               </li>
               <li>
                 <strong className="text-amber-950">• Angio &amp; Stents (Pipes):</strong> {culpritVessel ? `${culpritVessel} disease, ${stentSpecs}${timiFlow ? `, TIMI ${timiFlow}` : ''}.` : (stentSpecs && stentSpecs !== 'No Stent Deployed' ? `${stentSpecs} deployed.` : 'No coronary intervention on file.')}
@@ -804,7 +804,7 @@ PRIMARY DIAGNOSIS: ${hfType}${nyhaClass ? ` (${nyhaClass})` : ''} s/p ${stemiCou
                 <strong className="text-slate-900">• Device Window:</strong> {deviceCandidacy}.
               </li>
               <li>
-                <strong className="text-amber-900">• Overdue / Pending Tests:</strong> {[serumK === null ? 'Serum Potassium' : null, serumCr === null ? 'Serum Creatinine' : null, latestLvef === null ? '2D Echocardiogram (LVEF assessment required)' : null].filter(Boolean).join(', ') || 'All core telemetry parameters current.'}
+                <strong className="text-amber-900">• Overdue / Pending Tests:</strong> {[serumK === null ? 'Serum Potassium' : null, serumCr === null ? 'Serum Creatinine' : null, latestLvef === null ? '2D Echocardiogram (EF% assessment required)' : null].filter(Boolean).join(', ') || 'All core telemetry parameters current.'}
               </li>
             </ul>
           </div>
@@ -821,7 +821,7 @@ PRIMARY DIAGNOSIS: ${hfType}${nyhaClass ? ` (${nyhaClass})` : ''} s/p ${stemiCou
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
             <div>
               <h3 className="text-xs font-black tracking-wider uppercase text-slate-800">
-                Unified Longitudinal Trajectory (LVEF · Hemodynamics · Renal Surveillance)
+                Unified Longitudinal Trajectory (EF% · Hemodynamics · Renal Surveillance)
               </h3>
               <p className="text-[11px] text-slate-500">
                 Correlate ejection fraction recovery, cardiorenal laboratory trend, and blood pressure surveillance across encounters
@@ -836,7 +836,7 @@ PRIMARY DIAGNOSIS: ${hfType}${nyhaClass ? ` (${nyhaClass})` : ''} s/p ${stemiCou
         {/* Interactive Clickable Chart Legend Buttons */}
         <div className="flex flex-wrap items-center gap-2 pt-1">
           {[
-            { id: 'lvef', label: 'LVEF (%)', color: '#0d9488', bg: 'bg-teal-50', activeBg: 'bg-teal-600 text-white', text: 'text-teal-700', border: 'border-teal-200' },
+            { id: 'lvef', label: 'EF (%)', color: '#0d9488', bg: 'bg-teal-50', activeBg: 'bg-teal-600 text-white', text: 'text-teal-700', border: 'border-teal-200' },
             { id: 'bp', label: 'BP (SBP/DBP)', color: '#1d4ed8', bg: 'bg-sky-50', activeBg: 'bg-blue-600 text-white', text: 'text-sky-700', border: 'border-sky-200' },
             { id: 'hr', label: 'Heart Rate', color: '#9333ea', bg: 'bg-purple-50', activeBg: 'bg-purple-600 text-white', text: 'text-purple-700', border: 'border-purple-200' },
             { id: 'creatinine', label: 'Creatinine', color: '#d97706', bg: 'bg-amber-50', activeBg: 'bg-amber-600 text-white', text: 'text-amber-700', border: 'border-amber-200' },
@@ -878,7 +878,7 @@ PRIMARY DIAGNOSIS: ${hfType}${nyhaClass ? ` (${nyhaClass})` : ''} s/p ${stemiCou
         {/* Sub-Legend Details */}
         <div className="flex flex-wrap items-center justify-between gap-3 text-[11px] text-slate-500 bg-slate-50 p-2.5 rounded-lg border border-slate-100">
           <div>
-            <strong>Axes Legend:</strong> Left: LVEF (%), BP (mmHg), HR (bpm) · Right: Cr (mg/dL), K+ (mEq/L), Hb (g/dL)
+            <strong>Axes Legend:</strong> Left: EF (%), BP (mmHg), HR (bpm) · Right: Cr (mg/dL), K+ (mEq/L), Hb (g/dL)
           </div>
           <div className="flex items-center gap-3">
             <span className="text-emerald-700 font-semibold">— Target EF &ge;50%</span>
@@ -941,7 +941,7 @@ PRIMARY DIAGNOSIS: ${hfType}${nyhaClass ? ` (${nyhaClass})` : ''} s/p ${stemiCou
                 type="monotone"
                 connectNulls
                 dataKey="lvef"
-                name="LVEF (%)"
+                name="EF (%)"
                 stroke="#0d9488"
                 strokeWidth={highlightedMetric === 'lvef' ? 4.5 : 2.5}
                 strokeOpacity={!highlightedMetric || highlightedMetric === 'lvef' ? 1 : 0.15}
@@ -1439,7 +1439,7 @@ PRIMARY DIAGNOSIS: ${hfType}${nyhaClass ? ` (${nyhaClass})` : ''} s/p ${stemiCou
                         </span>
                       </div>
                       <p className="text-[11px] text-slate-500 mt-1">
-                        LOS: {ep.stayDays !== null ? `${ep.stayDays}d` : "N/A"} · LVEF: {ep.lvef !== null ? `${ep.lvef}%` : "Not Recorded"} · {ep.diagnosis}
+                        LOS: {ep.stayDays !== null ? `${ep.stayDays}d` : "N/A"} · EF%: {ep.lvef !== null ? `${ep.lvef}%` : "Not Recorded"} · {ep.diagnosis}
                       </p>
                     </div>
                   </div>

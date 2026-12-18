@@ -2510,30 +2510,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
 
           {/* Right Action Group: View mode, Filter indicator & Export Button */}
           <div className="flex items-center gap-2.5 flex-wrap">
-            {activeExecTab === 'overview' && canViewExecOverview && (
-              <div className="inline-flex items-center p-0.5 bg-slate-100 rounded-xl border border-slate-200">
-                <button
-                  onClick={() => setExecutiveViewMode('summary')}
-                  className={`px-3 py-1 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${executiveViewMode === 'summary'
-                    ? 'bg-white text-slate-900 shadow-2xs'
-                    : 'text-slate-500 hover:text-slate-800'
-                    }`}
-                  title="Fast 60-second executive scan"
-                >
-                  <span>⚡ 60-Sec Scan</span>
-                </button>
-                <button
-                  onClick={() => setExecutiveViewMode('audit')}
-                  className={`px-3 py-1 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${executiveViewMode === 'audit'
-                    ? 'bg-slate-900 text-white shadow-2xs'
-                    : 'text-slate-500 hover:text-slate-800'
-                    }`}
-                  title="Complete clinical audit report"
-                >
-                  <span>📋 Full Audit</span>
-                </button>
-              </div>
-            )}
+            
 
             {isFilterActive && (
               <div className="text-[11px] font-bold text-blue-700 bg-blue-50 px-2.5 py-1 rounded-lg border border-blue-200 animate-pulse">
