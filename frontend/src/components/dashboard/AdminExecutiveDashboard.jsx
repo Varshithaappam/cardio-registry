@@ -1232,7 +1232,7 @@ export default function AdminExecutiveDashboard({ onSwitchTab, initialHfCohort =
       }
     });
 
-    const total = counts.Govt + counts.Insurance + counts.Arogyasree + counts.Cash;
+    const total = counts.Govt + counts.Insurance + counts.Arogyasree + counts.Cash + counts.Unspecified;
     return schemeToLabel.map(item => {
       const cnt = counts[item.scheme];
       return {
